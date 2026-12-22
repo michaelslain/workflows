@@ -54,6 +54,9 @@ def out(decision, reason=None, ctx=None):
 
 tool = inp.get('tool_name', ''); ti = inp.get('tool_input', {}) or {}
 
+if tool == 'SubagentHandback':
+    sys.exit(0)  # the report itself: a stopped agent must still be able to hand it back
+
 n = calls  # calls already made; the one being decided is not in the transcript yet (verified live 2026-09-15: budget 3 ran 3, refused the 4th)
 if n < budget - 5:
     sys.exit(0)
