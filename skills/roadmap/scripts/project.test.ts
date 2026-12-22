@@ -75,3 +75,17 @@ test('the template itself names no real project', () => {
     for (const f of ['project.md', 'coordinated.md', 'project.json'])
         expect(readFileSync(join(TEMPLATE, f), 'utf8')).not.toMatch(/Documents\/dev|library of/)
 })
+
+test('a project numbers its tickets with its own prefix, and ids of any prefix are read', async () => {
+    const { isTicketId, ticketIdsIn, ticketNum } = await import('./project.ts')
+    expect(isTicketId('T12')).toBe(true)
+    expect(isTicketId('WEB3')).toBe(true)
+    expect(isTicketId('t12')).toBe(false)
+    expect(isTicketId('TOOLONG1')).toBe(false)
+    expect(ticketNum('WEB31')).toBe(31)
+    expect(ticketIdsIn('W3 and W4 land, not T9 or W3', 'W')).toEqual(['W3', 'W4'])
+    const s = scratch()
+    const file = join(s.projects, 'blank/project.json')
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), prefix: 'web' }))
+    expect(s.run('check').stderr + s.run('check').stdout).toContain('"prefix" is one to three capital letters')
+})

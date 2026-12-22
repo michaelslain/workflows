@@ -120,7 +120,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { withFileLock } from './lock.ts'
-import { COLUMNS, project, QUEUED, type Queued } from './project.ts'
+import { COLUMNS, isTicketId, project, QUEUED, ticketIdsIn, ticketNum, type Queued } from './project.ts'
 
 const PROJECT = (() => {
     try {
@@ -131,6 +131,7 @@ const PROJECT = (() => {
     }
 })()
 const REPO = PROJECT.repo
+const PREFIX = PROJECT.prefix
 /** The links of a queued ticket's question (`tk ask --link`); state.ts `askLinks` reads them. */
 const askLinksPath = (ticket: string) => join(REPO, '.claude/bust/asks', `${ticket}.md`)
 const VAULT = PROJECT.vault
@@ -250,11 +251,13 @@ function set(id: string, patch: Record<string, unknown>): void {
 
 function ticketId(raw: string | undefined): string {
     if (!raw) die('ticket id required, e.g. T12')
-    const m = raw!.match(/^T?(\d+)$/i)
-    return m ? `T${m[1]}` : die(`not a ticket id: ${raw}`)
+    // a bare number takes this project's prefix; an id written whole is kept, so a ticket numbered
+    // before the prefix changed is still reachable
+    const m = raw!.match(/^([A-Za-z]{1,3})?(\d+)$/)
+    return m ? `${(m[1] ?? PREFIX).toUpperCase()}${m[2]}` : die(`not a ticket id: ${raw}`)
 }
 
-const num = (id: string) => Number(id.slice(1))
+const num = ticketNum
 const byOrder = (a: Ticket, b: Ticket) => (a.order ?? 1e9) - (b.order ?? 1e9) || num(a.ticket) - num(b.ticket)
 const column = (rows: Ticket[], s: string) => rows.filter(r => r.status === s).sort(byOrder)
 
@@ -281,7 +284,7 @@ function nextIds(rows: Ticket[], count: number): string[] {
     } catch {}
     const first = Math.max(fromRows, saved)
     writeFileSync(NEXT_ID, String(first + count))
-    return Array.from({ length: count }, (_, i) => `T${first + i}`)
+    return Array.from({ length: count }, (_, i) => `${PREFIX}${first + i}`)
 }
 
 // An item line is `- [ ]` open, `- [x]` done or `- [-]` dropped (the last carries a
@@ -954,7 +957,7 @@ async function main(): Promise<void> {
                 console.log(Date.now() >= Date.parse(reset) ? `resume ${t.ticket}: usage reset at ${reset}` : `hold ${t.ticket}: until ${until}`)
                 continue
             }
-            const named = [...new Set(until.match(/\bT\d+\b/g) ?? [])]
+            const named = ticketIdsIn(until, PREFIX)
             const open = named.filter(n => status.get(n) !== 'landed')
             if (!named.length) console.log(`hold ${t.ticket}: until ${until} (names no ticket, so only the user ends it)`)
             else if (open.length) console.log(`hold ${t.ticket}: until ${until} (${open.map(n => `${n} ${status.get(n) ?? 'unknown'}`).join(', ')})`)
@@ -1041,7 +1044,7 @@ async function main(): Promise<void> {
         const home = process.env.HOME ?? ''
         const projects = join(home, '.claude/projects')
         const hand = process.argv.includes('--hand')
-        const only = hand && /^T?\d+$/i.test(process.argv.at(-1) ?? '') ? ticketId(process.argv.at(-1)) : undefined
+        const only = hand && /^([A-Za-z]{1,3})?\d+$/.test(process.argv.at(-1) ?? '') ? ticketId(process.argv.at(-1)) : undefined
         let n = 0
         let handed = 0
         for (const t of column(read(), 'in progress')) {
@@ -1259,19 +1262,19 @@ async function main(): Promise<void> {
                 e.items.every(i => typeof i === 'string' && bare(i)) &&
                 (e.mode === undefined || (MODES as readonly string[]).includes(e.mode)) &&
                 (e.about === undefined || typeof e.about === 'string') &&
-                (e.after === undefined || e.after === null || (typeof e.after === 'string' && /^T\d+$/.test(e.after)))
+                (e.after === undefined || e.after === null || (typeof e.after === 'string' && isTicketId(e.after)))
             if (!ok) die(`malformed entry: ${JSON.stringify(e)}`)
         }
         const already = (answer.already ?? []) as Already[]
         if (
             !Array.isArray(already) ||
-            !already.every(a => a && typeof a.item === 'string' && bare(a.item) && /^T\d+$/.test(a.ticket ?? ''))
+            !already.every(a => a && typeof a.item === 'string' && bare(a.item) && isTicketId(a.ticket ?? ''))
         )
             die('malformed "already" list: each entry is {"item":"<text>","ticket":"T<n>"}')
         const conflicts = (answer.conflicts ?? []) as { ticket: string; ruling: string }[]
         if (
             !Array.isArray(conflicts) ||
-            !conflicts.every(c => c && /^T\d+$/.test(c.ticket ?? '') && typeof c.ruling === 'string' && c.ruling.trim())
+            !conflicts.every(c => c && isTicketId(c.ticket ?? '') && typeof c.ruling === 'string' && c.ruling.trim())
         )
             die('malformed "conflicts" list: each entry is {"ticket":"T<n>","ruling":"<memory>: <why>"}')
         // the new items: one per line; empty or omitted means a re-sort with no new items

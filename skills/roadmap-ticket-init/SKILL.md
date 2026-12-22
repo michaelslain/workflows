@@ -79,6 +79,7 @@ value from this repo. A change to the shared system itself goes through `/workfl
        "repo": "~/Documents/dev/portfolio",
        "vault": "~/Documents/<vault>",
        "base": "projects/Portfolio/Roadmap.base.jsonl",
+       "prefix": "P",
        "push": false,
        "pushTestLabel": null,
        "mergeGate": { "cmd": "<merge verify, $M is the merge>", "pass": ["<its log's last line when green>", "<and when a cached green skips the run>"] },
@@ -95,6 +96,10 @@ value from this repo. A change to the shared system itself goes through `/workfl
    before it changes UI, `ui` the globs of UI files, and `check` a command run in the worktree that exits
    0 when the UI follows the design system, or `null`. `tk waits` enforces all three, and asks
    which of the app's components the UI is built from.
+   `prefix` is the one to three capital letters this project's ticket ids start with (`P12`). Take them
+   from the project's name and pick ones no other project in `project.ts list` uses, so an id names
+   its project when several run at once; `project.ts check` notes two projects that share one. The
+   engine's text writes `T<n>` for an id of any prefix.
    `pushTestLabel` is the test-lock label of the pre-push run, for a repo with a test lock only.
    `cli` is the command that runs the Bismuth CLI (`["bun", "<checkout>/cli/src/index.ts"]` runs it
    from a source checkout). `testLock` is `{ "script": "<the lock script>", "slotsEnv": "<the variable

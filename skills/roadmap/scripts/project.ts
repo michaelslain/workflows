@@ -73,6 +73,9 @@ export type Project = {
     vault: string
     // the Roadmap base, vault-relative
     base: string
+    // the letters a ticket id starts with (T12, W3): one to three capitals, different for each project on
+    // a machine so an id names its project; a bare number given to tk takes it
+    prefix: string
     // true: the roadmap session pushes main to origin when the merge queue empties
     push: boolean
     // the test-lock label of the pre-push test run (mq push-decision); null when the repo has none
@@ -104,6 +107,20 @@ function designOf(file: string, repo: string, d?: Partial<Design> | null): Desig
 
 const expand = (p: string): string => resolve(p.startsWith('~/') ? join(HOME, p.slice(2)) : p)
 
+/** A ticket id of any project: its prefix, then its number. */
+export const TICKET_ID = '[A-Z]{1,3}\\d+'
+export const isTicketId = (s: string): boolean => new RegExp(`^${TICKET_ID}$`).test(s)
+/** The number of a ticket id, whatever its prefix. */
+export const ticketNum = (id: string): number => Number(id.replace(/^\D+/, ''))
+/** The ticket ids of one project that a line of text names. */
+export const ticketIdsIn = (text: string, prefix: string): string[] => [...new Set(text.match(new RegExp(`\\b${prefix}\\d+\\b`, 'g')) ?? [])]
+
+function prefixOf(file: string, raw: unknown): string {
+    if (raw === undefined || raw === null) return 'T'
+    if (typeof raw !== 'string' || !/^[A-Z]{1,3}$/.test(raw)) throw new Error(`${file}: "prefix" is one to three capital letters`)
+    return raw
+}
+
 function load(file: string): Project {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<Project>
     const slug = basename(dirname(file))
@@ -115,6 +132,7 @@ function load(file: string): Project {
         repo: expand(raw.repo!),
         vault: expand(raw.vault!),
         base: raw.base!,
+        prefix: prefixOf(file, raw.prefix),
         push: raw.push ?? true,
         pushTestLabel: raw.pushTestLabel ?? null,
         design: designOf(file, expand(raw.repo!), raw.design),
@@ -203,6 +221,8 @@ function check(p: Project): string[] {
     if (!p.base.endsWith('.base.jsonl')) bad.push(`base ${p.base} is not a .base.jsonl path`)
     const clash = allProjects().filter(o => o.slug !== p.slug && (o.repo === p.repo || (o.vault === p.vault && o.base === p.base)))
     for (const o of clash) bad.push(`shares its repo or Roadmap with project ${o.slug}`)
+    for (const o of allProjects().filter(o => o.slug !== p.slug && o.prefix === p.prefix))
+        console.error(`note: ${p.slug} and ${o.slug} both number tickets ${p.prefix}<n>; give one a "prefix" of its own in project.json before both run at once`)
     return bad
 }
 
@@ -210,7 +230,7 @@ function check(p: Project): string[] {
 
 // what a config key means when a project.json leaves it out; sync writes these, load() applies the same
 const CONFIG_DEFAULTS: Record<string, unknown> = {
-    push: true, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [],
+    prefix: 'T', push: true, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [],
 }
 const sections = (md: string): string[] => [...md.matchAll(/^## (.+)$/gm)].map(m => m[1].trim())
 

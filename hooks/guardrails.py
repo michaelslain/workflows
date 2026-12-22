@@ -82,7 +82,7 @@ if tool == 'Skill':
     try:
         with open(p.get('transcript_path') or '', errors='ignore') as f:
             for line in f:
-                ticket = ticket or bool(re.search(r'skills/ticket/SKILL\.md and follow it for T\d+', line))
+                ticket = ticket or bool(re.search(r'skills/ticket/SKILL\.md and follow it for [A-Z]{1,3}\d+', line))
                 if 'code-review' not in line and 'is_error' not in line:
                     continue
                 content = (json.loads(line).get('message') or {}).get('content')

@@ -65,7 +65,7 @@ const ticketLine = ticket
     ? [ticket, notDone ? `items ${notDone} not done` : 'all items done', dropped && `item ${dropped.replace(/^(\d+):\s*/, '$1 dropped by the user: "')}"`]
           .filter(Boolean)
           .join(' · ')
-          .replace(/^(T\d+) · /, '$1, ')
+          .replace(/^([A-Z]{1,3}\d+) · /, '$1, ')
     : 'none'
 
 const plans = join(main, '.claude/plans')

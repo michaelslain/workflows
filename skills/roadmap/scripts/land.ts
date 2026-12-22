@@ -156,5 +156,5 @@ console.log(done.out)
 function ticketTitle(b: string): string | null {
     const r = spawnSync('bun', [join(import.meta.dir, 'tk.ts'), 'list'], { cwd: repo, encoding: 'utf8' })
     const line = (r.stdout ?? '').split('\n').find(l => l.includes(b))
-    return line?.match(/T\d+\s+(.+?)\s{2,}/)?.[1] ?? null
+    return line?.match(/\b[A-Z]{1,3}\d+\s+(.+?)\s{2,}/)?.[1] ?? null
 }

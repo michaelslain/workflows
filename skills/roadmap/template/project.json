@@ -3,6 +3,7 @@
     "repo": "~/<path to the repo's main checkout>",
     "vault": "~/<path to the vault>",
     "base": "projects/<Name>/Roadmap.base.jsonl",
+    "prefix": "T",
     "push": false,
     "pushTestLabel": null,
     "design": null,

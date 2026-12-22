@@ -17,6 +17,12 @@ Ask one question: would this change be right in every project, on every machine?
 
 - **Yes → the engine.** Run `bun ~/.claude/skills/roadmap/scripts/project.ts edit-engine` before the
   first edit; without it the hook refuses the edit.
+- **Right for every project, but on this machine only → a machine edit.** The same mark, the edit, then
+  `bun ~/.claude/skills/roadmap/scripts/edits.ts record <name> --why "<what this machine changes, and why>"`,
+  which keeps it in `~/.claude/machine-edits/` so an update puts it back (`WORKFLOW.md`, "Machine
+  edits"). After an update prints `redo <name>`: read `machine-edits/<name>.md`, make that change
+  again in the files it names, and record it under the same name. Text a session should merely be
+  told goes in `machine.md` instead.
 - **No → that project's overlay**: a value in `project.json` or `coordinated.json`, a section of
   `project.md` or `coordinated.md`, or a line under `## Only here`. No mark is needed.
 
@@ -38,7 +44,7 @@ and the requests file. A line that is not is left, and its request is closed wit
 | one stage of a ticket (start, brainstorm, plan, build, review, finish) | that stage's file in `skills/ticket/reference/` |
 | a ticket running as a thread of a Claude project | `skills/ticket/reference/claude-project.md` |
 | what a builder or reviewer starts with | `agents/{builder,reviewer}.md`; what one is told for a task is the brief the stage file writes |
-| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `machine`) |
+| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `machine`, `edits`) |
 | the roadmap thread of a Claude project: when it fills places, what it posts | `skills/coordinated-roadmap/SKILL.md` |
 | what the coordinator starts, relays or posts | `skills/coordinated-roadmap/reference/coordinator.md` |
 | how many tickets run at once | `skills/coordinated-roadmap/scripts/capacity.ts`; a number there comes from measured data, and one that does not says so beside it |
@@ -50,6 +56,8 @@ and the requests file. A line that is not is left, and its request is closed wit
 | what a session is refused (engine edits, an agent with no model, a second review, the agent budget) | `hooks/guardrails.py`, `hooks/agent-budget.py` |
 | how every session behaves, in any repo | a file in `rules/`: what to do, the exceptions, one line of why; its stories go in `rule-notes/` |
 | which paths are the engine | `workflow/engine.json` |
+| how a machine installs, updates and keeps its own edits | `workflow/install.sh`, `skills/roadmap/scripts/edits.ts` |
+| the letters a project's ticket ids start with | `prefix` in the overlay's `project.json` |
 | a path, the Roadmap's location, push on or off, what a UI ticket must pass | the overlay's `project.json` |
 | a repo's gates, bypasses, test lock, ranking rule, design files, docs gate | the overlay's `project.md`, in the section that owns it |
 | a repo's links to try, what has nothing to try, its cap | the overlay's `coordinated.{json,md}` |

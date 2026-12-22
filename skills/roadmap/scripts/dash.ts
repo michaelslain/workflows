@@ -145,7 +145,7 @@ function frame(cols: Ticket[][] | null, mq: Mq | null, agents: Agent[], typical:
         let time: string
         if (p.kind === 'queue') time = cyan(`in the merge queue, lands in ${dur(p.at - now)}`)
         else if (p.kind === 'built') time = yellow((t.branch && pausedUntil(t.branch) ? '⏸\uFE0E ' : '') + (p.needs ?? 'built: try it, then tell its session to land it'))
-        else if (p.kind === 'paused') time = /^(T\d+)( and T\d+)* lands?$/.test(p.until) ? `waits for ${p.until.replace(/ lands?$/, '')}` : yellow(`⏸\uFE0E paused until ${p.until}`)
+        else if (p.kind === 'paused') time = /^([A-Z]{1,3}\d+)( and [A-Z]{1,3}\d+)* lands?$/.test(p.until) ? `waits for ${p.until.replace(/ lands?$/, '')}` : yellow(`⏸\uFE0E paused until ${p.until}`)
         else if (p.kind === 'again') time = 'working on your answer'
         else if (p.kind === 'followups') time = 'built, working on follow-ups'
         else if (p.kind === 'own')

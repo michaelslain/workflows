@@ -30,6 +30,10 @@ roadmap:   T10 landed on main.
 | machine | `~/.claude/machine.md`, written on that machine and never synced | what differs on this machine: an employer's review or push policy, tools that are missing, models that are allowed, where repos live |
 | project | `~/.claude/roadmap-projects/<slug>/` | one repo's gates, paths, ports, design files and its `## Only here` rules |
 
+A ticket id is the project's `prefix` (one to three capitals in its `project.json`) and a number: `T12`
+in one project, `W3` in another, so an id names its project when several run at once. This text writes
+`T<n>` for an id of any prefix.
+
 A machine with nothing of its own has no `machine.md`. A session reads the engine text of its skill,
 then `machine.md` when it exists, then the project's notes.
 
@@ -54,6 +58,26 @@ A work laptop's file might read:
 A rule here wins over the engine's text and loses to nothing but the user. The roadmap, ticket and
 coordinated skills read the file at their start, so a change reaches sessions started after it; tell
 a running session directly.
+
+### Machine edits
+
+`machine.md` changes what a session is told. When a machine needs a shared file itself to differ (a
+script's behaviour, a hook, a step of a skill), it makes a machine edit, which an update puts back:
+
+```bash
+bun ~/.claude/skills/roadmap/scripts/project.ts edit-engine          # allow the edit in this session
+# ... change the shared files ...
+bun ~/.claude/skills/roadmap/scripts/edits.ts record <name> --why "<what this machine changes, and why>"
+bun ~/.claude/skills/roadmap/scripts/edits.ts list
+```
+
+Each edit is two files in `~/.claude/machine-edits/`, which is never shared: `<name>.md`, the change
+in words, and `<name>.patch`, the same change as a diff. The words are the edit. After an update the
+install script replays every patch; one that no longer fits prints `redo <name>`, and a session reads
+the words, makes the change again in the new file and records it. A shared file changed without a
+record is copied to `machine-edits/unrecorded/` before the update overwrites it. A machine with
+machine edits installs from the workflows repo and never publishes to it. An edit every machine would
+want is not a machine edit: it is asked for upstream as an option of the shared system.
 
 ## The skills
 
@@ -116,12 +140,14 @@ Every change to the system starts with `/workflow-edit`, which holds the full ta
 | hook scripts | `hooks/` | yes; each machine wires them into its own `settings.json` |
 | which hooks run, permissions, the default model, plugins | `settings.json` | no; `plugins.md` lists the enabled plugins |
 | project overlays | `roadmap-projects/` | no: they hold one machine's paths and ports |
-| this machine's own layer | `machine.md` | no |
+| this machine's own layer | `machine.md`, `machine-edits/` | no |
 | what runs produce: tickets, run files, the merge queue, retro reports | each repo's `.claude/`, `~/.claude/workflow-retro/` | no |
 
 ## Check an install
 
-After copying the shared folders into `~/.claude` on a machine:
+A machine installs and updates from its checkout of the workflows repo: `git pull && bash install.sh`.
+The script copies the shared folders into `~/.claude`, leaves skills and hook scripts of that machine
+alone, wires the two guard hooks into `settings.json`, and replays the machine edits. After it:
 
 ```bash
 bun --version && git --version                                          # both print a version

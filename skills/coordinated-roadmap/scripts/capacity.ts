@@ -260,7 +260,7 @@ function plan() {
         cwd: REPO,
     })
     if (next.status !== 0 && !/no queued ticket/.test(next.stderr)) throw new Error(`tk next failed: ${next.stderr.trim()}`)
-    const ready = [...next.stdout.matchAll(/^\/ticket (T\d+)/gm)].map(m => m[1]).filter(t => !(t in handed))
+    const ready = [...next.stdout.matchAll(/^\/ticket ([A-Z]{1,3}\d+)/gm)].map(m => m[1]).filter(t => !(t in handed))
 
     // a ticket that has only begun will still grow to a usual ticket's size, so that much is spoken for
     const starting = Object.keys(handed).length
@@ -397,7 +397,7 @@ export async function main(args: string[]) {
             console.log(`${arg} can be handed out again`)
         } else if (!cmd || cmd === 'start' || cmd === 'watch') {
             if (arg && !/^[1-9]\d*$/.test(arg)) throw new Error(`"${arg}" is not a number of tickets`)
-            const skipped = new Set(skipList.split(',').filter(t => /^T\d+$/.test(t)))
+            const skipped = new Set(skipList.split(',').filter(t => /^[A-Z]{1,3}\d+$/.test(t)))
             const pick = (r: ReturnType<typeof plan>) => (r.held ? [] : r.ready.filter(t => !skipped.has(t)).slice(0, arg ? Number(arg) : r.start))
             let r: ReturnType<typeof plan>
             let notes: string[] = []

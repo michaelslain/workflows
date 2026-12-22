@@ -79,7 +79,7 @@ function section(title,rows,note){
 function paused(li){const i=el('i','pause');i.setAttribute('aria-hidden','true');li.querySelector('.when').prepend(i);return li}
 function build(t,now){
   const spent=t.startedAt?now-t.startedAt:null
-  if(t.kind==='paused')return /^(T\d+)( and T\d+)* lands?$/.test(t.until||'')?row(t,'waits for '+t.until.replace(/ lands?$/,''),'',t.about):paused(row(t,'paused','','until '+t.until))
+  if(t.kind==='paused')return /^([A-Z]{1,3}\d+)( and [A-Z]{1,3}\d+)* lands?$/.test(t.until||'')?row(t,'waits for '+t.until.replace(/ lands?$/,''),'',t.about):paused(row(t,'paused','','until '+t.until))
   if(t.kind==='queue')return row(t,'lands in '+dur(t.at-now),'go')
   if(t.kind==='again')return row(t,'working on your answer','',t.about)
   if(t.kind==='followups')return row(t,'final checks','',t.about)

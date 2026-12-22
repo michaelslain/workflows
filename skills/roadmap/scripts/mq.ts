@@ -804,7 +804,7 @@ try {
             break
         case 'ticket': {
             const ticket = process.argv[4]
-            if (!pos || !ticket || !/^T\d+$/.test(ticket)) die('usage: ticket <branch> T<n>')
+            if (!pos || !ticket || !/^[A-Z]{1,3}\d+$/.test(ticket)) die('usage: ticket <branch> T<n>')
             withLock(() => {
                 const q = load()
                 q.tickets[pos] = ticket
@@ -929,7 +929,7 @@ try {
             withLock(() => {
                 const q = load()
                 if (!q.paused) die('the queue is not paused; nothing to allow')
-                const b = /^T\d+$/.test(pos ?? '') ? Object.entries(q.tickets).find(([, t]) => t === pos)?.[0] : pos
+                const b = /^[A-Z]{1,3}\d+$/.test(pos ?? '') ? Object.entries(q.tickets).find(([, t]) => t === pos)?.[0] : pos
                 if (!b) die('allow needs <branch> or a ticket the queue knows')
                 q.paused.allow = [...new Set([...(q.paused.allow ?? []), b])]
                 save(q)

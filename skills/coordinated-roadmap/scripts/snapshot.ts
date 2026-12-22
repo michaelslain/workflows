@@ -58,7 +58,7 @@ const data = {
     ready: ready.map(brief),
     waiting: waiting.map(t => ({ ...brief(t), on: waitsOn(t) })),
     asks: asks.map(t => ({ ...brief(t), question: short(t.reason) || t.title, links: askLinks(t.ticket) })),
-    outside: readAsks().map(a => ({ ticket: /^T\d+$/.test(a.id) ? a.id : '', title: a.title, ask: a.ask, links: a.links, held: a.held, kind: a.kind ?? 'question' })),
+    outside: readAsks().map(a => ({ ticket: /^[A-Z]{1,3}\d+$/.test(a.id) ? a.id : '', title: a.title, ask: a.ask, links: a.links, held: a.held, kind: a.kind ?? 'question' })),
     backBurner: backBurner.map(t => ({ ...brief(t), why: short(t.reason) })),
     queue: {
         paused: !!mq.paused,

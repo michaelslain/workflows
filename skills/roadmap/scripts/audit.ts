@@ -31,7 +31,8 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
-import { cpuTimes, pausedUntil, roadmapSessionId, readAgents, readMq, readTickets, REPO, runFinished, sid, waitsFor } from './state.ts'
+import { ticketIdsIn } from './project.ts'
+import { cpuTimes, pausedUntil, PREFIX, roadmapSessionId, readAgents, readMq, readTickets, REPO, runFinished, sid, waitsFor } from './state.ts'
 
 const STALL_MS = 25 * 60_000
 const REPEAT_MS = 30 * 60_000
@@ -111,7 +112,7 @@ export function audit(now = Date.now()): string[] {
         if (until && waitsFor(t.branch))
             out.push(`audit: two-marks ${t.ticket}: paused until ${until} and waiting for the user // do: ask its session which is true, then tk working or tk pause again`)
         if (until) {
-            const named = [...new Set(until.match(/\bT\d+\b/g) ?? [])]
+            const named = ticketIdsIn(until, PREFIX)
             if (named.length && named.every(n => status.get(n) === 'landed'))
                 out.push(`audit: resume ${t.ticket}: ${named.join(' and ')} landed // do: tell its session to go on (tk unpause)`)
             else if (agent.status === 'busy')
@@ -166,7 +167,7 @@ type Seen = Record<string, { at: number; n: number; muted?: boolean } | number>
 /** The faults to print now, by the limits in the header, recorded as printed. */
 export function limited(found: string[], seen: Seen, now: number): string[] {
     // a line's key leaves out its numbers but ticket ids, so a stall growing older or a load moving is the same fault
-    const key = (l: string) => (l.startsWith('audit: stray') ? l : l.replace(/(?<![T\d])\d+(\.\d+)?m?\b/g, '#'))
+    const key = (l: string) => (l.startsWith('audit: stray') ? l : l.replace(/(?<![A-Z\d])\d+(\.\d+)?m?\b/g, '#'))
     const present = new Set(found.map(key))
     // gone for REPEAT_MS: forgotten, so it counts from one when it comes back
     for (const k of Object.keys(seen)) {

@@ -21,6 +21,7 @@ export const PROJECT = (() => {
 // Children (tk, mq) inherit it, so they read the same project whatever their cwd resolves to.
 process.env.TK_PROJECT = PROJECT.slug
 export const REPO = PROJECT.repo
+export const PREFIX = PROJECT.prefix
 const DIR = import.meta.dir
 const CLAUDE = join(homedir(), '.local/bin/claude')
 
