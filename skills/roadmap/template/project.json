@@ -1,0 +1,15 @@
+{
+    "name": "<Name>",
+    "repo": "~/<path to the repo's main checkout>",
+    "vault": "~/<path to the vault>",
+    "base": "projects/<Name>/Roadmap.base.jsonl",
+    "push": false,
+    "pushTestLabel": null,
+    "design": null,
+    "cli": [
+        "bismuth"
+    ],
+    "testLock": null,
+    "mergeGate": null,
+    "own": []
+}

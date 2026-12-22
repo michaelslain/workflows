@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+# Post-mortem timing for one session: where the wall clock went, per agent.
+# Usage: timing [SESSION_JSONL]   (default: this session, via $CLAUDE_CODE_SESSION_ID)
+# Prints: session span, active time and idle time by kind (activeclock.py: asleep, waiting on the
+#   user with nothing in flight, Claude Code closed), then one row per subagent —
+#   wall, turns, tool calls EXECUTED (with the agent's budget and `!` when over
+#   budget+8), denied (attempts the budget hook refused), tool time, tool%,
+#   seconds per call, minutes lost to API stalls (any gap >120s between transcript entries that
+#   is not a tool executing: a first-token wait, or a stream that died and was re-prompted),
+#   minutes waited (a gap >120s that a background-job notice or a message ended: a commit queued
+#   on the test lock, or a finished agent resumed later; neither the API nor the agent),
+#   png reads, multi-call turns, model, task. A run-level line totals the stalls: on
+#   2026-09-15, 32 of 3096 requests took 2-19 min before the first token and were 34% of all wait.
+# Then a controller-side section: per-minute agent concurrency across the whole
+# session, and every span >=3 minutes with zero agents running (the controller
+# working alone, no subagent in flight) with the tool calls made in it.
+# Every number is read from the transcripts; nothing is estimated.
+#
+# "Denied" calls: a tool_use whose matching tool_result contains "BUDGET
+# REACHED" was stopped by the PreToolUse budget hook before it ran. `calls`
+# counts only EXECUTED calls (denied ones excluded); OVER BUDGET fires only
+# when executed calls exceed budget+8 (the hook's wrap-up window), not budget
+# itself. Measured 2026-09-17: 8 of 9 OVER BUDGET flags across four runs were
+# attempts the hook had already refused.
+set -euo pipefail
+if [ $# -ge 1 ]; then f=$1; else
+  [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || { echo "usage: timing SESSION_JSONL (or set CLAUDE_CODE_SESSION_ID)" >&2; exit 2; }
+  f=$(ls ~/.claude/projects/*/"$CLAUDE_CODE_SESSION_ID".jsonl 2>/dev/null | head -1)
+  [ -n "$f" ] || { echo "no transcript for session $CLAUDE_CODE_SESSION_ID" >&2; exit 3; }
+fi
+[ -f "$f" ] || { echo "no such file: $f" >&2; exit 2; }
+case $f in *.jsonl) ;; *) echo "timing takes a session .jsonl, not $f; run it with no argument for this session" >&2; exit 2 ;; esac
+python3 - "$f" "$(cd "$(dirname "$0")" && pwd)" <<'EOF'
+import json, sys, os, glob, datetime as dt
+from collections import Counter
+main = sys.argv[1]
+sys.path.insert(0, sys.argv[2])
+import activeclock
+agents_dir = main[:-len('.jsonl')] + '/subagents'
+
+def ts(d):
+    t = d.get('timestamp')
+    return dt.datetime.fromisoformat(t.replace('Z', '+00:00')) if t else None
+
+def load(path):
+    out = []
+    for l in open(path):
+        l = l.strip()
+        if not l: continue
+        try: out.append(json.loads(l))
+        except Exception: pass
+    return out
+
+def result_text(b):
+    content = b.get('content')
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict) and item.get('type') == 'text':
+                parts.append(item.get('text', ''))
+            elif isinstance(item, str):
+                parts.append(item)
+        return ' '.join(parts)
+    return ''
+
+# --- session span + idle ---------------------------------------------------
+rows = load(main)
+stamped = [d for d in rows if ts(d)]
+start, end = ts(stamped[0]), ts(stamped[-1])
+# idle = asleep, waiting on the user with nothing in flight, or Claude Code closed — one clock, shared
+# with the status line's ETA and bust's log-run (activeclock.py says exactly what counts)
+clock = activeclock.post(main, start.timestamp(), end.timestamp())
+utc = dt.timezone.utc
+idle_windows = [(dt.datetime.fromtimestamp(s, utc), dt.datetime.fromtimestamp(e, utc)) for s, e, _ in clock['idle_spans']]
+print(f"session  {start.astimezone().strftime('%H:%M')}–{end.astimezone().strftime('%H:%M')} local  wall {clock['wall_s']/60:.0f} min  "
+      f"active {clock['active_s']/60:.0f} min  idle: waiting on user {clock['user_s']/60:.0f}  asleep {clock['sleep_s']/60:.0f}  "
+      f"closed {clock['gap_s']/60:.0f} min")
+
+# --- per-agent --------------------------------------------------------------
+files = sorted(glob.glob(os.path.join(agents_dir, 'agent-*.jsonl')))
+if not files:
+    print(f"(no subagent transcripts under {agents_dir})"); sys.exit(0)
+def label(prompt):
+    # the task column is the agent's first prompt; strip the dispatch boilerplate so it names the job
+    s = ' '.join(prompt.split())
+    s = re.sub(r'##\s*Budget:?\s*\d+\s*tool calls\.?\s*', '', s, flags=re.I)
+    s = re.sub(r'Worktree:\s*\S+\s*', '', s)
+    b = re.search(r'\(branch ([^)]+)\)\.?\s*', s)
+    s = re.sub(r'\(branch [^)]+\)\.?\s*', '', s)
+    s = re.sub(r'EVERY path must start with[^.]*\.\s*', '', s)
+    s = re.sub(r'^(You are|You\'re)\s+(an?\s+|the\s+)?', '', s, flags=re.I)
+    s = re.sub(r'^implementing (Task \w+)', r'\1', s, flags=re.I)
+    return ((f"[{b.group(1)}] " if b else '') + s)[:70]
+
+print()
+print(f"{'start':>5} {'wall':>5} {'turns':>5} {'calls':>9} {'denied':>6} {'tool':>6} {'tool%':>5} {'s/call':>6} {'stall':>6} {'wait':>6} {'png':>3} {'multi':>5}  model   task")
+def ended_by(d):
+    # what ended a gap: 'tool' (a result landed), 'wait' (a notice or message woke the agent), 'stall'
+    if d.get('type') not in ('user', 'attachment'): return 'stall'
+    c = (d.get('message') or {}).get('content')
+    if isinstance(c, list) and any(b.get('type') == 'tool_result' for b in c if isinstance(b, dict)): return 'tool'
+    text = json.dumps(c or d.get('attachment'))
+    return 'wait' if any(k in text for k in ('<task-notification>', '[SYSTEM NOTIFICATION', 'sent a message')) else 'stall'
+tot_stall = 0.0; n_stall = 0; stall_times = []; tot_waited = 0.0
+import re
+over = []
+tot_wall = tot_tool = 0.0
+agent_spans = []
+agent_rows = []
+for path in files:
+    rs = load(path)
+    calls = {}; turns = 0; multi = 0; png = 0; model = '?'; task = ''; budget = None
+    denied_ids = set()
+    prev = None; in_tool = False; stall = 0.0; waited = 0.0
+    for d in rs:
+        t = ts(d)
+        if d.get('type') == 'assistant':
+            model = d['message'].get('model', model)
+        if t and prev is not None and not in_tool:
+            wait = (t - prev).total_seconds()
+            kind = ended_by(d) if wait > 120 else None
+            if kind == 'stall': stall += wait; n_stall += 1; stall_times.append((prev, wait))
+            elif kind == 'wait': waited += wait
+        if t: prev = t
+        if d.get('type') == 'assistant':
+            in_tool = any(b.get('type') == 'tool_use' for b in d['message'].get('content', []) or [])
+        elif d.get('type') == 'user':
+            in_tool = False
+        if d.get('type') == 'assistant':
+            tus = [b for b in d['message'].get('content', []) if b.get('type') == 'tool_use']
+            if tus:
+                turns += 1; multi += len(tus) > 1
+                for b in tus:
+                    calls[b['id']] = [t, None]
+                    if b['name'] == 'Read' and str(b.get('input', {}).get('file_path', '')).endswith('.png'): png += 1
+        elif d.get('type') == 'user':
+            c = d.get('message', {}).get('content')
+            if not task:
+                if isinstance(c, str): task = c
+                elif isinstance(c, list) and c and c[0].get('type') == 'text': task = c[0]['text']
+                m = re.search(r'budget:?\s*(\d+)\s*tool calls', task, re.I)
+                if m: budget = int(m.group(1))
+            if isinstance(c, list):
+                for b in c:
+                    if b.get('type') == 'tool_result' and b.get('tool_use_id') in calls:
+                        calls[b['tool_use_id']][1] = t
+                        if any(k in result_text(b) for k in ('BUDGET REACHED', 'FULL SWEEP REFUSED')):
+                            denied_ids.add(b['tool_use_id'])
+    st = [d for d in rs if ts(d)]
+    if not st: continue
+    agent_spans.append((ts(st[0]), ts(st[-1])))
+    wall = (ts(st[-1]) - ts(st[0])).total_seconds()
+    tool = sum((b - a).total_seconds() for cid, (a, b) in calls.items() if b and cid not in denied_ids)
+    tot_wall += wall; tot_tool += tool
+    m = model.replace('claude-', '').split('-')[0]
+    task = label(task)
+    n_denied = len(denied_ids)
+    n = len(calls) - n_denied
+    tot_stall += stall; tot_waited += waited
+    over_flag = bool(budget) and n > budget + 8
+    ctext = f"{n}/{budget}{'!' if over_flag else ' '}" if budget else f"{n}  "
+    if over_flag: over.append((n, budget, task[:40]))
+    spc = wall / n if n else 0
+    agent_rows.append((ts(st[0]), f"{ts(st[0]).astimezone().strftime('%H:%M')} {wall/60:5.1f} {turns:5d} {ctext:>9} {n_denied:6d} {tool/60:6.1f} {100*tool/wall if wall else 0:4.0f}% {spc:6.0f} {stall/60:6.1f} {waited/60:6.1f} {png:3d} {multi:5d}  {m:<7} {task}"))
+for _, line in sorted(agent_rows):
+    print(line)
+print("(start local · wall/tool/stall/wait in minutes · calls executed/budget, ! = past budget+8 · "
+      "denied = refused by the budget hook · multi = turns with >1 call · png = image reads)")
+print()
+print(f"agents: {len(files)}  agent-minutes {tot_wall/60:.0f}  inside tools {tot_tool/60:.0f} ({100*tot_tool/tot_wall if tot_wall else 0:.0f}%)  "
+      f"the rest is model round trips — cut turns, not tool time")
+if n_stall:
+    worst = max(stall_times, key=lambda x: x[1])
+    print(f"API stalls: {n_stall} gaps >2 min with no tool running, {tot_stall/60:.0f} min ({100*tot_stall/tot_wall if tot_wall else 0:.0f}% of agent-minutes); "
+          f"worst {worst[1]/60:.1f} min at {worst[0].astimezone().strftime('%H:%M')} local — upstream, not the agent; see the stall column before blaming a tier")
+if tot_waited:
+    print(f"waited: {tot_waited/60:.0f} min of agent wall clock on its own background job (a commit queued on the test lock) or on a message — not work, not the API")
+for n, b, t in over:
+    print(f"OVER BUDGET: {n} calls executed against budget {b} (>budget+8) — {t}  (the budget hook should have stopped this; check ~/.claude/settings.json)")
+
+# --- controller-only spans ---------------------------------------------------
+print()
+if not agent_spans:
+    print("agents running per minute: (no subagent transcripts)")
+else:
+    main_times = sorted(t for t in (ts(d) for d in rows) if t)
+    # active windows in the MAIN transcript: consecutive entries with gaps
+    # <=60min stay in one window; a >60min gap is user-idle, already counted
+    # above, and is excluded from the per-minute grid entirely (no double count).
+    windows = []
+    w_start = main_times[0]; prev = main_times[0]
+    for t in main_times[1:]:
+        if (t - prev).total_seconds() > 3600:
+            windows.append((w_start, prev))
+            w_start = t
+        prev = t
+    windows.append((w_start, prev))
+
+    def concurrency_at(mstart, mend):
+        return sum(1 for (s, e) in agent_spans if s < mend and e > mstart)
+
+    def user_idle_at(mstart, mend):
+        # a minute inside an idle window (asleep, waiting on the user, closed) is not controller time
+        return any(s < mend and e > mstart for (s, e) in idle_windows)
+
+    minute = dt.timedelta(minutes=1)
+    minute_levels = []  # (minute_start, concurrency), chronological within each window
+    for w_start, w_end in windows:
+        t = w_start.replace(second=0, microsecond=0)
+        while t <= w_end:
+            # -1 marks a user-idle minute: excluded from the histogram and never a controller-only span
+            minute_levels.append((t, -1 if user_idle_at(t, t + minute) else concurrency_at(t, t + minute)))
+            t += minute
+
+    conc_hist = Counter(level for _, level in minute_levels if level >= 0)
+    hist = {k: conc_hist.get(k, 0) for k in range(max(conc_hist) + 1)}
+    print("minutes spent with N agents running: " + '  '.join(f"{k}→{v}m" for k, v in hist.items()))
+
+    # tool_use events from the main transcript's own assistant turns, for
+    # naming what the controller did during a zero-agent span.
+    tool_events = []
+    for d in rows:
+        if d.get('type') == 'assistant':
+            t = ts(d)
+            if not t: continue
+            for b in d['message'].get('content', []) or []:
+                if b.get('type') == 'tool_use':
+                    tool_events.append((t, b.get('name', '?')))
+
+    def tools_in(a, b):
+        c = Counter(name for (tt, name) in tool_events if a <= tt < b)
+        return ', '.join(f'{k} {v}' for k, v in c.most_common()) or '(no tool calls)'
+
+    spans = []
+    run_start = None; run_len = 0; prev_minute = None
+    for m, level in minute_levels:
+        discontinuous = prev_minute is not None and m != prev_minute + minute
+        if discontinuous and run_start is not None:
+            if run_len >= 3: spans.append((run_start, run_len))
+            run_start = None; run_len = 0
+        if level == 0:
+            if run_start is None: run_start = m; run_len = 1
+            else: run_len += 1
+        else:
+            if run_start is not None:
+                if run_len >= 3: spans.append((run_start, run_len))
+                run_start = None; run_len = 0
+        prev_minute = m
+    if run_start is not None and run_len >= 3:
+        spans.append((run_start, run_len))
+
+    if spans:
+        for s, n in spans:
+            e = s + n * minute
+            print(f"{s.astimezone().strftime("%H:%M")}–{e.astimezone().strftime("%H:%M")} ({n}m) controller only: {tools_in(s, e)}")
+        bs, bn = max(spans, key=lambda x: x[1])
+        be = bs + bn * minute
+        print(f"largest controller-only span: {bs.astimezone().strftime("%H:%M")}–{be.astimezone().strftime("%H:%M")} ({bn}m)")
+    else:
+        print("largest controller-only span: none (no span >=3m with zero agents running)")
+EOF

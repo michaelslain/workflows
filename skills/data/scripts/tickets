@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# /data tickets — what each ticket landed in a project cost, and where the time went by stage.
+#   tickets [--days <n>] [--project <slug>]      default: the last 7 days, the project of the current folder
+# Reads the project's Roadmap, run files and session transcripts through roadmap/scripts/numbers.ts
+# (minutes worked and waiting, test-lock runs, reviews, tokens, medians per mode) and retro.ts
+# (minutes and tokens per stage, the retro's signals, whether each earlier retro change moved its number).
+set -u
+days=7 project=()
+while [ $# -gt 0 ]; do
+    case $1 in
+        --days) days=$2; shift 2 ;;
+        --project) project=(--project "$2"); shift 2 ;;
+        *) echo "tickets [--days <n>] [--project <slug>]" >&2; exit 1 ;;
+    esac
+done
+since=$(( ($(date +%s) - days * 86400) * 1000 ))
+s=$HOME/.claude/skills/roadmap/scripts
+bun "$s/numbers.ts" ${project[@]+"${project[@]}"} --since "$since" || exit 1
+echo
+bun "$s/retro.ts" inputs ${project[@]+"${project[@]}"} --since "$since"

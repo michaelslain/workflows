@@ -1,0 +1,32 @@
+{
+    "mcpServers": {
+        "godot": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "@satelliteoflove/godot-mcp"
+            ]
+        },
+        "godotlens": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "godotlens-mcp"
+            ],
+            "env": {
+                "GODOT_BIN": "/Applications/Godot.app/Contents/MacOS/Godot"
+            }
+        },
+        "blender": {
+            "command": "/opt/homebrew/bin/uvx",
+            "args": [
+                "--python",
+                "3.11",
+                "mcp-for-blender"
+            ],
+            "env": {
+                "UV_PYTHON_PREFERENCE": "only-managed"
+            }
+        }
+    }
+}

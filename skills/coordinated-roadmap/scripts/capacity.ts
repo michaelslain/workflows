@@ -1,0 +1,432 @@
+#!/usr/bin/env bun
+// capacity: how many tickets are best to run at once right now, and which ones to start.
+//
+//   capacity.ts [--project <slug>] [--json]      the number, what limits it, the tickets it would start
+//   capacity.ts start [N] --skip T<a>,T<b>        start, passing over those tickets (overnight: the ones with something to try)
+//   capacity.ts start [N] [--project <slug>]     the same, then record those tickets as handed out and
+//                                                print one `/ticket T<n>` line each. N: that many more on
+//                                                top of what runs, whatever the limits say
+//   capacity.ts forget T<n>                      a handed-out ticket whose thread never claimed it
+//   capacity.ts watch                            wait, then print the same once something needs the roadmap
+//                                                thread (hands nothing out: `start` does): a ticket is ready and
+//                                                there is room for it, `unclaimed:` a ticket handed out 15
+//                                                minutes ago is still not claimed, or `queue idle:` a branch is
+//                                                queued and nothing is landing it, or `slow:` a ticket's time
+//                                                looks wrong (roadmap/scripts/slow.ts). A read that fails is tried
+//                                                again; it gives up after 10 in a row, or when its session ends
+//
+// start = the least of: tickets the memory holds, cores left / one ticket's, tickets ready, and the project's
+// maxTickets when it sets one. Memory is counted for all tickets together, since they do not peak at the same
+// moment; cores left are what is free now, less what the tickets already running or handed out will still take. A ticket waiting for the user's look or in the merge queue is not
+// building. Where the repo's test runs take turns on one lock, its free time is a limit too. Nothing starts while the queue is paused or main is being fixed. One ticket's memory and CPU are measured: every run samples the processes working in each
+// building ticket's worktrees into .claude/coord/ticket-load.jsonl.
+import { overlayFile } from '../../roadmap/scripts/project.ts'
+import { spawnSync } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { cpus } from 'node:os'
+import { join } from 'node:path'
+import { withFileLock } from '../../roadmap/scripts/lock.ts'
+import { newlySlow, slowTickets } from '../../roadmap/scripts/slow.ts'
+import { look, sleepWatch } from '../../roadmap/scripts/watch.ts'
+import { describe as usageWhy, pace, readReadings, usageStop } from './usage.ts'
+import { answered, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
+
+const GB = 1024 ** 3
+// Until MIN_SAMPLED finished tickets are sampled: the middle of six tickets sampled 2026-12-14 (peaks
+// 2.1 to 5.5 GB, averages 0.2 to 1.0 cores). Four of the six were still being built, so a peak can be higher.
+const SEED = { bytes: 4.1 * GB, cores: 0.7 }
+const MIN_SAMPLED = 5
+const WATCH_MS = Number(process.env.CAPACITY_WATCH_MS ?? 2 * 60_000)
+const MAX_FAILED_READS = 10
+// the wait coordinated-roadmap/SKILL.md gives a thread to start and claim; an estimate, not measured
+const UNCLAIMED_MS = 15 * 60_000
+
+const COORD = join(REPO, '.claude/coord')
+const HANDED = join(COORD, 'handed-out.json')
+const LOAD = join(COORD, 'ticket-load.jsonl')
+const LOCK = join(COORD, 'capacity.lock')
+const TEST_RUNS = join(COORD, 'test-lock-history.jsonl')
+// Measured 2026-12-14 on 612 runs: a ticket's share of the lock over the last 30 minutes predicts its share of
+// the next hour best (off by 0.033 on average; 0.035 from 1 hour, 0.053 from 3).
+const TEST_WINDOW_MS = 30 * 60_000
+const CPU = join(COORD, 'cpu-readings.json')
+const CPU_WINDOW_MS = 5 * 60_000
+const CPU_MIN_MS = 60_000
+const CPU_SAMPLE_MS = 10_000
+
+type Sample = { ticket: string; at: number; bytes: number; cores: number }
+
+const sh = (cmd: string, args: string[]) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout ?? ''
+
+const readHanded = (): Record<string, number> => {
+    try {
+        return JSON.parse(readFileSync(HANDED, 'utf8'))
+    } catch {
+        return {}
+    }
+}
+const writeHanded = (h: Record<string, number>) => {
+    mkdirSync(COORD, { recursive: true })
+    const tmp = `${HANDED}.${process.pid}.tmp`
+    writeFileSync(tmp, JSON.stringify(h, null, 2) + '\n')
+    renameSync(tmp, HANDED)
+}
+
+// whether the usage pace limits what starts, or is only shown (roadmap-projects/<slug>/coordinated.json paceUsage)
+function paceUsage(): boolean {
+    const f = overlayFile(PROJECT.slug, 'coordinated.json')
+    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).paceUsage === true : false
+}
+
+function maxTickets(): number | null {
+    const f = overlayFile(PROJECT.slug, 'coordinated.json')
+    return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')).maxTickets ?? null) : null
+}
+
+// what every process working in a ticket's worktree, plus its session, uses right now
+function sample(building: Ticket[], pidOf: Map<string, number>): Sample[] {
+    const cwd = new Map<number, string>()
+    let pid = 0
+    for (const l of sh('lsof', ['-a', '-d', 'cwd', '-F', 'pn']).split('\n')) {
+        if (l[0] === 'p') pid = Number(l.slice(1))
+        else if (l[0] === 'n') cwd.set(pid, l.slice(1))
+    }
+    const ps = sh('ps', ['-Ao', 'pid=,rss=,pcpu='])
+        .split('\n')
+        .map(l => l.trim().split(/\s+/).map(Number))
+        .filter(p => p.length === 3)
+    return building.flatMap(t => {
+        const tree = join(REPO, '.claude/worktrees', t.branch ?? '-')
+        const own = pidOf.get(sid(t.session) ?? '')
+        // its own worktree, and the ones its parallel tasks and fixes work in
+        const inTree = (dir = '') => dir.startsWith(tree) && /^(-(task|fix)-[^/]+)?(\/|$)/.test(dir.slice(tree.length))
+        const mine = ps.filter(([p]) => p === own || inTree(cwd.get(p)))
+        if (!mine.length) return []
+        return [{ ticket: t.ticket, at: Date.now(), bytes: mine.reduce((s, p) => s + p[1] * 1024, 0), cores: mine.reduce((s, p) => s + p[2] / 100, 0) }]
+    })
+}
+
+/** One ticket's cost: the middle ticket's peak memory, and its average cores. */
+export function costOf(samples: Sample[]): { bytes: number; cores: number; tickets: number } {
+    const by = Map.groupBy(samples, s => s.ticket)
+    if (by.size < MIN_SAMPLED) return { ...SEED, tickets: by.size }
+    const all = [...by.values()]
+    return {
+        bytes: median(all.map(xs => Math.max(...xs.map(x => x.bytes)))),
+        cores: Math.max(0.1, median(all.map(xs => xs.reduce((s, x) => s + x.cores, 0) / xs.length))),
+        tickets: by.size,
+    }
+}
+
+// Checked 2026-12-14 on 297 moments with 3 to 14 tickets building, each predicted from the other tickets'
+// samples: the total was never over this share's figure, and over the 95% one once, by 0.6 GB.
+const MEMORY_SHARE = 0.99
+const MEMORY_STEP = GB / 10
+// more tickets than this machine ever holds: only where the table stops
+const MOST = 40
+
+/** The memory that holds 1, 2, … `max` tickets building at once in MEMORY_SHARE of moments: each ticket's use
+ *  is a draw from what the sampled tickets used, every ticket weighing the same. */
+export function memoryFor(samples: Sample[], max: number): number[] {
+    const by = [...Map.groupBy(samples, s => s.ticket).values()]
+    const one: number[] = []
+    for (const xs of by)
+        for (const x of xs) {
+            const i = Math.ceil(x.bytes / MEMORY_STEP)
+            one[i] = (one[i] ?? 0) + 1 / xs.length / by.length
+        }
+    const out: number[] = []
+    let all = [1]
+    for (let n = 1; n <= max; n++) {
+        const next: number[] = new Array(all.length + one.length - 1).fill(0)
+        all.forEach((p, i) => one.forEach((q, j) => (next[i + j] += p * q)))
+        all = next
+        let sum = 0
+        out.push(all.findIndex(p => (sum += p) >= MEMORY_SHARE - 1e-9) * MEMORY_STEP)
+    }
+    return out
+}
+
+/** One JSON value a line; a line cut off by a crash is skipped. */
+export const parseLines = <T>(text: string): T[] =>
+    text.split('\n').flatMap(l => {
+        try {
+            return l ? [JSON.parse(l) as T] : []
+        } catch {
+            return []
+        }
+    })
+const readLines = <T>(file: string) => (existsSync(file) ? parseLines<T>(readFileSync(file, 'utf8')) : [])
+const readSamples = () => readLines<Sample>(LOAD)
+
+export type TestRun = { acquiredAt: number; releasedAt: number; waitedMs: number }
+
+/** How many more tickets the test lock has time for, null when nothing was measured. `tickets` are the spans
+ *  in which tickets were being built, `inFlight` how many are now. A lock in use all the time has room for
+ *  none. `waiting` is how many runs stood in line on average. */
+export function testRoom(runs: TestRun[], tickets: [number, number][], inFlight: number, now: number, slots = 1) {
+    const from = now - TEST_WINDOW_MS
+    const within = (a: number, b: number) => Math.max(0, Math.min(b, now) - Math.max(a, from))
+    const held = runs.reduce((s, x) => s + within(x.acquiredAt, x.releasedAt), 0)
+    const waited = runs.reduce((s, x) => s + within(x.acquiredAt - x.waitedMs, x.acquiredAt), 0)
+    const built = tickets.reduce((s, [a, b]) => s + within(a, b), 0)
+    if (!held || !built) return null
+    // runs that share the lock overlap, so `held` can pass the clock: `busy` is a share of all the slots
+    const busy = held / (TEST_WINDOW_MS * slots)
+    const waiting = waited / TEST_WINDOW_MS
+    // at least one ticket's worth of building: lock time from merges and other sessions over a lone ticket
+    // would otherwise read as one ticket needing several runs (327% at 8% busy, 2026-12-15)
+    const share = held / Math.max(built, TEST_WINDOW_MS)
+    return { busy, waiting, share, slots, n: Math.max(0, Math.floor(slots / share + 1e-9) - inFlight) }
+}
+
+export type CpuReading = { at: number; busy: number; all: number }
+
+/** Cores in use on average since the oldest reading of the last 5 minutes, null when none is a minute old. */
+export function busyCores(readings: CpuReading[], now: CpuReading, cores: number): number | null {
+    const from = readings
+        // a restart sets the counters back to zero
+        .filter(x => now.at - x.at <= CPU_WINDOW_MS && now.at - x.at >= CPU_MIN_MS && now.all > x.all && now.busy >= x.busy)
+        .sort((a, b) => a.at - b.at)[0]
+    return from ? ((now.busy - from.busy) / (now.all - from.all)) * cores : null
+}
+
+// CPU time, the unit a ticket's cost is measured in. The load average counts threads that only wait: on this
+// 15-core Mac it read 17 to 20 while 1.5 to 12 cores were in use (2026-12-14). Every run leaves a reading for
+// the next, so `watch` gives `start` a few minutes to average over, and one burst does not decide.
+function readBusyCores(): number {
+    let old: CpuReading[] = []
+    try {
+        old = JSON.parse(readFileSync(CPU, 'utf8'))
+    } catch {}
+    const read = (): CpuReading => ({ at: Date.now(), ...cpuTimes() })
+    let now = read()
+    let busy = busyCores(old, now, cpus().length)
+    if (busy === null) {
+        const from = now
+        Bun.sleepSync(CPU_SAMPLE_MS)
+        now = read()
+        busy = now.all > from.all ? ((now.busy - from.busy) / (now.all - from.all)) * cpus().length : 0
+    }
+    mkdirSync(COORD, { recursive: true })
+    const tmp = `${CPU}.${process.pid}.tmp`
+    writeFileSync(tmp, JSON.stringify([...old.filter(x => now.at - x.at <= CPU_WINDOW_MS), now]))
+    renameSync(tmp, CPU)
+    return busy
+}
+
+type Seen = { start: number; handed: Record<string, number>; idleQueue: string[] }
+
+/** What `watch` ends for, given the read before this one. A handed-out ticket is named once, as it passes
+ *  UNCLAIMED_MS; a queued branch once two reads in a row found nothing landing it. */
+export function needsThread(prev: Seen | null, r: Seen, now: number, since: number): string[] {
+    const late = Object.entries(r.handed).filter(([, at]) => now - at >= UNCLAIMED_MS && since - at < UNCLAIMED_MS)
+    const idle = r.idleQueue.filter(b => prev?.idleQueue.includes(b))
+    return [
+        ...late.map(([t, at]) => `unclaimed: ${t}, handed out ${Math.round((now - at) / 60_000)}m ago`),
+        ...(idle.length ? [`queue idle: ${idle.join(', ')} queued, nothing merging`] : []),
+    ]
+}
+
+function plan() {
+    const cols = readTickets()
+    const mq = readMq()
+    if (!cols || !mq) throw new Error("can't read the Roadmap or the merge queue")
+    const [queued, running] = cols.map(c => c.tickets)
+    const agents = readAgents()
+    // never empty when it can be read: the session running this is in it
+    if (!agents.length) throw new Error("can't read the live sessions (claude agents --json)")
+    const status = new Map(agents.map(a => [a.sessionId, a.status]))
+    const inQueue = new Set([...(mq.merging ? [mq.merging] : []), ...mq.queued].map(s => s.branch))
+    const building = running.filter(
+        t => !t.branch || (!inQueue.has(t.branch) && !((runFinished(t.branch) || (waitsFor(t.branch) && !answered(t))) && status.get(sid(t.session) ?? '') !== 'busy')),
+    )
+
+    const isQueued = new Set(queued.map(t => t.ticket))
+    const before = readHanded()
+    const handed = Object.fromEntries(Object.entries(before).filter(([t]) => isQueued.has(t)))
+    if (Object.keys(handed).length !== Object.keys(before).length) writeHanded(handed)
+
+    const now = sample(building, new Map(agents.flatMap(a => (a.pid ? [[a.sessionId, a.pid] as const] : []))))
+    if (now.length) appendFileSync(LOAD, now.map(s => JSON.stringify(s) + '\n').join(''))
+    // only tickets that are done building show a whole ticket's peak and average
+    const unfinished = new Set(building.map(t => t.ticket))
+    const finished = readSamples().filter(x => !unfinished.has(x.ticket))
+    const cost = costOf(finished)
+
+    // tk next owns what may be handed out: it skips every queued ticket outside ready
+    const next = spawnSync('bun', [join(import.meta.dir, '../../roadmap/scripts/tk.ts'), 'next', String(Math.max(1, queued.length))], {
+        encoding: 'utf8',
+        cwd: REPO,
+    })
+    if (next.status !== 0 && !/no queued ticket/.test(next.stderr)) throw new Error(`tk next failed: ${next.stderr.trim()}`)
+    const ready = [...next.stdout.matchAll(/^\/ticket (T\d+)/gm)].map(m => m[1]).filter(t => !(t in handed))
+
+    // a ticket that has only begun will still grow to a usual ticket's size, so that much is spoken for
+    const starting = Object.keys(handed).length
+    const growth = (of: 'bytes' | 'cores') =>
+        starting * cost[of] + building.reduce((s, t) => s + Math.max(0, cost[of] - (now.find(x => x.ticket === t.ticket)?.[of] ?? 0)), 0)
+    const free = freeMemory()
+    const busy = readBusyCores()
+    const spare = { bytes: free - growth('bytes'), cores: cpus().length - busy - growth('cores') }
+    const max = maxTickets()
+    const using = now.reduce((s, x) => s + x.bytes, 0)
+    const going = building.length + starting
+    const gb = (n: number) => (n / GB).toFixed(1)
+    const memory = () => {
+        if (cost.tickets < MIN_SAMPLED)
+            return { n: Math.floor(spare.bytes / cost.bytes), why: `${gb(free)} GB of memory free, ${gb(growth('bytes'))} of it for the ${inFlight}, about ${gb(cost.bytes)} a ticket` }
+        const need = memoryFor(finished, MOST)
+        const fit = need.filter(b => b <= free + using).length
+        return { n: fit - going, why: `${gb(free)} GB of memory free and ${gb(using)} in use by the ${inFlight}, enough for ${fit} at once (${fit + 1} can need ${gb(need[fit] ?? need.at(-1)!)})` }
+    }
+    const inFlight = `${building.length} building and ${starting} starting`
+    const at = Date.now()
+    const tests = testRoom(
+        readLines<TestRun>(TEST_RUNS),
+        [
+            ...building.map(t => [Date.parse(t.started ?? ''), at] as [number, number]),
+            ...cols[2].tickets.map(t => [Date.parse(t.started ?? ''), Date.parse(t.landedAt ?? '')] as [number, number]),
+        ].filter(([a, b]) => a < b),
+        building.length + starting,
+        at,
+        testSlots(),
+    )
+    const use = pace(readReadings(), at)
+    // a ticket started now runs a typical ticket's hours at the measured burn; it must finish under the stop
+    const stop = usageStop()
+    const ticketHours = median(cols[2].tickets.slice(-20).map(t => (Date.parse(t.landedAt ?? '') - Date.parse(t.started ?? '')) / 3600_000).filter(h => h > 0)) ?? 2
+    // 3 points until a burn is measured: the user's estimate of a ticket's share, 2026-12-15
+    const perTicket = use?.perTicketHour != null ? use.perTicketHour * ticketHours : 3
+    // every ticket building plus each new one burns until it finishes; all of it must land under the stop
+    const underStop = stop !== null && use !== null ? Math.floor((stop - use.pct) / perTicket) - running.filter(t => !t.branch || !runFinished(t.branch)).length - starting : null
+    // 1-9 am local the user is asleep: what needs their look would pile up unseen (SKILL.md "Overnight")
+    const hour = new Date(at).getHours()
+    const night = hour >= 1 && hour < 9
+    const held = mq.paused ? 'the queue is paused (STOP)' : mq.fixingMain ? 'main is being fixed' : null
+    const limits = [
+        ...(held ? [{ n: 0, why: held }] : []),
+        ...(underStop !== null ? [{ n: underStop, why: `usage stop ${stop}%: ${use!.pct}% used, about ${perTicket.toFixed(1)} points a ticket (${ticketHours.toFixed(1)}h typical) for each unfinished ticket, paused ones included` }] : []),
+        memory(),
+        { n: Math.floor(spare.cores / cost.cores), why: `${Math.max(0, cpus().length - busy).toFixed(1)} of ${cpus().length} cores free, ${growth('cores').toFixed(1)} of them for the ${inFlight}, about ${cost.cores.toFixed(1)} a ticket` },
+        ...(tests
+            ? [{ n: tests.n, why: `the test lock (${tests.slots} run${tests.slots === 1 ? '' : 's'} at once) was in use ${Math.round(tests.busy * 100)}% of the last 30 minutes, ${tests.waiting.toFixed(1)} runs waiting on average, about ${Math.round(tests.share * 100)}% of a run a ticket` }]
+            : []),
+        ...(use?.tickets != null && paceUsage() ? [{ n: use.tickets - building.length - starting, why: `usage: ${usageWhy(use)}` }] : []),
+        { n: ready.length, why: `${ready.length} tickets ready to start` },
+        ...(max === null ? [] : [{ n: max - building.length - starting, why: `the project's maxTickets, ${max}` }]),
+    ].map(l => ({ ...l, n: Math.max(0, l.n) }))
+    const start = Math.min(...limits.map(l => l.n))
+    return {
+        start,
+        held,
+        night,
+        usage: use && !paceUsage() ? usageWhy(use) : null,
+        slow: held ? [] : slowTickets(running, mq, agents, typicalTimes(cols[2].tickets), Date.now()),
+        idleQueue: held || mq.merging || mq.push ? [] : mq.queued.map(q => q.branch),
+        limits,
+        building: building.map(t => t.ticket),
+        handed,
+        ready,
+        sampledTickets: cost.tickets,
+        titles: Object.fromEntries(queued.map(t => [t.ticket, t.title])),
+    }
+}
+
+let stopSaid = ''
+// once a week, the moment the weekly share reaches the stop
+function usageStopNote(): string[] {
+    const stop = usageStop()
+    const last = readReadings().at(-1)
+    if (stop === null || !last || last.pct < stop || stopSaid === last.resetsAt) return []
+    stopSaid = last.resetsAt
+    const until = `usage resets ${last.resetsAt.slice(0, 16)}Z`
+    return [`usage-stop: ${last.pct}% of the week used, the stop is ${stop}% // do: tell every building ticket to park at a safe point (commit its work on its branch, never mid-merge or mid-test, no new test run), run tk pause T<n> --until "${until}" for each, stop your own timers and watchers, and spend no usage credits`]
+}
+
+async function watch(found: (notes: string[]) => void) {
+    const parent = process.ppid
+    const since = Date.now()
+    let prev: ReturnType<typeof plan> | null = null
+    let failed = 0
+    // a tick is WATCH_MS long here, so a sleep is a tick a minute late, over at the next tick on time
+    const slept = sleepWatch(since, WATCH_MS + 60_000, WATCH_MS / 2)
+    const fixed: string[] = []
+    for (;;) {
+        // the session that started it is gone, so nobody would read the answer
+        if (process.ppid !== parent) process.exit(1)
+        try {
+            const r = plan()
+            failed = 0
+            const seen = look(() => newlySlow(r.slow))
+            fixed.push(...seen.fixed)
+            const woke = slept()
+            const notes = [...(woke ? [woke] : []), ...needsThread(prev, r, Date.now(), since), ...seen.wake, ...usageStopNote()]
+            if (r.start || notes.length) {
+                found([...notes, ...fixed])
+                return r
+            }
+            prev = r
+        } catch (e) {
+            if (++failed >= MAX_FAILED_READS) throw e
+        }
+        await Bun.sleep(WATCH_MS)
+    }
+}
+
+export async function main(args: string[]) {
+    const p = args.indexOf('--project')
+    if (p >= 0) args.splice(p, 2)
+    const asJson = args.includes('--json')
+    const k = args.indexOf('--skip')
+    const skipList = k >= 0 ? args.splice(k, 2)[1] ?? '' : ''
+    const [cmd, arg] = args.filter(a => a !== '--json')
+    const fail = (msg: string): never => {
+        throw new Error(msg)
+    }
+    // held around reading and writing handed-out.json, so two runs never give out the same ticket
+    const locked = <T>(fn: () => T) => withFileLock(LOCK, fail, fn)
+    try {
+        if (cmd === 'forget') {
+            locked(() => {
+                const h = readHanded()
+                if (!arg || !(arg in h)) throw new Error(`${arg ?? 'no ticket'} is not handed out`)
+                delete h[arg]
+                writeHanded(h)
+            })
+            console.log(`${arg} can be handed out again`)
+        } else if (!cmd || cmd === 'start' || cmd === 'watch') {
+            if (arg && !/^[1-9]\d*$/.test(arg)) throw new Error(`"${arg}" is not a number of tickets`)
+            const skipped = new Set(skipList.split(',').filter(t => /^T\d+$/.test(t)))
+            const pick = (r: ReturnType<typeof plan>) => (r.held ? [] : r.ready.filter(t => !skipped.has(t)).slice(0, arg ? Number(arg) : r.start))
+            let r: ReturnType<typeof plan>
+            let notes: string[] = []
+            if (cmd === 'watch') r = await watch(found => (notes = found))
+            else
+                r = locked(() => {
+                    const p = plan()
+                    if (cmd === 'start') writeHanded({ ...p.handed, ...Object.fromEntries(pick(p).map(t => [t, Date.now()])) })
+                    return p
+                })
+            const picks = pick(r)
+            if (asJson) console.log(JSON.stringify({ ...r, picks, notes }, null, 2))
+            else {
+                console.log(arg ? `starting ${picks.length} more (asked for ${arg})` : `start ${picks.length} now`)
+                for (const n of notes) console.log(n)
+                if (r.usage) console.log(`  (not limiting: usage, ${r.usage})`)
+                if (r.night && picks.length) console.log('night: 1-9 am, start only tickets with nothing to try (the notes\' Nothing to try); skip the rest with --skip T<n>,...')
+                for (const l of r.limits) console.log(`  ${l.n === r.start && !arg ? '>' : ' '} room for ${l.n}: ${l.why}`)
+                for (const [t, at] of Object.entries(r.handed)) console.log(`  handed out ${Math.round((Date.now() - at) / 60000)}m ago, not claimed yet: ${t}`)
+                for (const t of picks) console.log(cmd === 'start' ? `/ticket ${t}  ${r.titles[t]}` : `  next: ${t} ${r.titles[t]}`)
+                // A restart of the roadmap thread kills its background tasks (2026-12-15: no watch for 56 h).
+                if (cmd !== 'watch' && !r.held && spawnSync('pgrep', ['-f', 'scripts/(watch.ts --coordinated|capacity.ts watch)']).status !== 0)
+                    console.log('watch: no watch.ts --coordinated is running; start it again in the background')
+            }
+        } else throw new Error(`unknown command ${cmd}: use start [N], watch, forget T<n>, or no command`)
+    } catch (e) {
+        console.error(`capacity: ${(e as Error).message}`)
+        process.exit(1)
+    }
+}
+
+if (import.meta.main) await main(process.argv.slice(2))

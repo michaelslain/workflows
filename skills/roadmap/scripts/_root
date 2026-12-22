@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Print the main checkout's root (the dir holding .git), from any worktree.
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || { echo "not inside a git repository" >&2; exit 2; }
+[ -n "$common" ] || { echo "not inside a git repository" >&2; exit 2; }
+dirname "$common"

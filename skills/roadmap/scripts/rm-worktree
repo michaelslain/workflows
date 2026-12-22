@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Remove a MERGED worktree + its branch. Unlocks it (mk-worktree locks every
+# worktree it makes; `git worktree remove` refuses a locked one), unlinks any
+# node_modules symlinks (worktrees made before 2026-10-06 are symlinked; new
+# ones are real installs and have none), then a plain `git worktree remove` —
+# never --force, so any other leftover file still refuses, which is the signal we
+# want. Proves the branch is an ancestor of INTEGRATION_REF before deleting
+# it: the main checkout is usually on main, which does not contain the
+# task's merge, so a bare `git branch -d` there would always refuse.
+# Usage: rm-worktree NAME INTEGRATION_REF     (NAME as given to mk-worktree)
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+[ $# -eq 2 ] || { echo "usage: rm-worktree NAME INTEGRATION_REF" >&2; exit 2; }
+name=$1; integ=$2
+root=$("$here/_root")
+dir="$root/.claude/worktrees/$name"
+[ -d "$dir" ] || { echo "no such worktree dir: $dir" >&2; exit 2; }
+# unlink node_modules symlinks FIRST (old symlinked worktrees only) — a repo that does not ignore node_modules would otherwise report them as dirt, and removal must never follow a link into main's install
+for l in "$dir/node_modules" "$dir"/*/node_modules; do [ -L "$l" ] && rm "$l"; done
+[ -z "$(git -C "$dir" status --porcelain)" ] || { echo "refusing: worktree is dirty — someone left work in it:" >&2; git -C "$dir" status --porcelain >&2; exit 3; }
+git -C "$root" merge-base --is-ancestor "$name" "$integ" || { echo "refusing: branch $name is not merged into $integ" >&2; exit 3; }
+# stop what still runs from the worktree (a task's Storybook, dev server, esbuild) — removing the
+# directory does not stop a process, it orphans it to launchd for days. Found by path: the command
+# line names it, or the cwd is inside it. Only node/bun/esbuild/vite/Chrome, so a caller's shell or a
+# claude session whose cwd is the worktree is never touched.
+pids=$( { pgrep -f "$dir/" || true
+          lsof -a -d cwd -Fn 2>/dev/null | awk -v d="$dir" '/^p/{p=substr($0,2)} /^n/{n=substr($0,2); if (n==d || index(n, d"/")==1) print p}'
+        } | sort -u | grep -vxE "$$|$PPID" || true)
+srv=""
+for p in $pids; do
+  ps -o command= -p "$p" 2>/dev/null | grep -qE '(^|/)(node|bun|esbuild|vite)( |$)|Google Chrome' && srv="$srv $p"
+done
+if [ -n "$srv" ]; then
+  echo "stopping processes still running from $dir:$srv"
+  kill $srv 2>/dev/null || true; sleep 2; kill -9 $srv 2>/dev/null || true
+fi
+# unlock only after every refusal check passed, so a refused removal leaves the lock (still marked live); `|| true` — worktrees made before locks existed are not locked
+git -C "$root" worktree unlock "$dir" 2>/dev/null || true
+if ! git -C "$root" worktree remove "$dir"; then
+  # re-lock so it still reads as live; if git already dropped the registration mid-remove this fails too
+  git -C "$root" worktree lock --reason "$name (re-locked after a failed remove)" "$dir" 2>/dev/null || {
+    echo "remove failed partway: registration is gone, branch $name kept. Recover: rm -rf '$dir' && git -C '$root' worktree prune, then (merge already proven above) git -C '$root' branch -D $name" >&2; }
+  exit 3
+fi
+# `git branch -d` judges "merged" against the HEAD of the checkout it runs in. The main checkout is
+# usually on main, which does not contain this merge, so run it from the worktree that has the
+# integration branch checked out. The ancestor check above already proved it is merged, so if no
+# such worktree exists, -D is the same deletion with the proof done by hand.
+integ_wt=$(git -C "$root" worktree list --porcelain | awk -v b="refs/heads/$integ" '/^worktree /{w=$2} $0=="branch "b{print w; exit}')
+if [ -n "$integ_wt" ]; then git -C "$integ_wt" branch -d "$name" >/dev/null; else git -C "$root" branch -D "$name" >/dev/null; fi
+git -C "$root" worktree prune
+echo "removed $dir + branch $name"

@@ -1,0 +1,6 @@
+{
+    "name": "roadmap-dashboard",
+    "version": "0.1.0",
+    "description": "The Roadmap dashboard in a panel beside the roadmap thread",
+    "types": "./types/index.d.ts"
+}

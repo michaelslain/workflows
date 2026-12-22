@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Git hook dispatcher for repos that opt in locally (nothing lands in the repo itself):
+#   git config core.hooksPath ~/.claude/hooks/git
+#   git config workflowretro.enabled true   (skillretro.enabled also counts)
+# Every hook name here is a symlink to this file. It runs the repo's own tracked hook
+# (.githooks/<name>, else .git/hooks/<name>) with the same args and stdin and keeps its exit
+# status; after a passing pre-push it notes the pushed commits for the next workflow retro. If the repo's install script resets
+# core.hooksPath to .githooks, the repo hooks keep working and only the retro stops.
+name=$(basename "$0")
+top=$(git rev-parse --show-toplevel) || exit 0
+input=$(cat)
+
+own=""
+for c in "$top/.githooks/$name" "$(git rev-parse --git-common-dir)/hooks/$name"; do
+    [ -x "$c" ] && { own=$c; break; }
+done
+if [ -n "$own" ]; then
+    printf '%s' "$input" | "$own" "$@" || exit $?
+fi
+
+if [ "$name" = pre-push ] && { [ "$(git config --bool workflowretro.enabled)" = true ] || [ "$(git config --bool skillretro.enabled)" = true ]; }; then
+    printf '%s\n' "$input" | "$HOME/.claude/hooks/workflow-retro-on-push.sh" "$top" || true
+fi
+exit 0

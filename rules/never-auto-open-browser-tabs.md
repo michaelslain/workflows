@@ -1,0 +1,12 @@
+# Never Auto Open Browser Tabs
+
+_No tool an agent starts may open a browser tab, unless the user explicitly asked in that message to have something opened_
+
+- Storybook: `storybook dev -p <port> --no-open` (`bun run storybook -- -p <port> --no-open`). Vite: no `--open`. Check the project's script for a baked-in one. Set `BROWSER=none` as well, always.
+- Put this in every dispatch that starts a server, and in the plan's `## Rules for builders`.
+- Never edit the project's own script for this: when the user runs it, the tab is wanted.
+- Tabs already open → leave the servers running; suppress it on later starts and tell running agents.
+
+**Why:** tabs steal focus on the user's own machine, and agents verify with headless Chrome. Related: [[storybook-is-the-visual-surface]].
+
+Examples and history: `~/.claude/rule-notes/never-auto-open-browser-tabs.md`

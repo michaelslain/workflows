@@ -1,0 +1,363 @@
+#!/usr/bin/env bun
+// project: which project a roadmap command is for, and the line between the engine and a project.
+// The engine (the skills, scripts, rules and hooks under ~/.claude) is global: it holds no project's
+// names, paths, ports or commands. Each project's own facts live in its overlay, one folder
+// ~/.claude/roadmap-projects/<slug>/ (TK_PROJECTS overrides) made from ../template/:
+//   project.json      config (read here, by tk, mq and dash)
+//   project.md        notes: gates, sorter evidence, traps, and `## Only here` for rules of this project alone
+//   coordinated.json  ticket cap and dashboard page of the coordinated roadmap
+//   coordinated.md    how its links are made and what has nothing to try
+//
+// Resolution, first hit wins:
+//   TK_PROJECT=<slug>                     that project
+//   TK_REPO=<dir>                         the project whose repo is <dir>; with TK_PROJECT too, that
+//                                         project with its repo swapped for <dir> (the scratch-testing seam)
+//   the cwd's main checkout               the project whose repo it is (any worktree of it resolves
+//                                         to the main checkout through git's common dir)
+//   cwd outside any git repo              the only project, when there is exactly one
+// No project found is an error from project(), null from findProject().
+// TK_VAULT then overrides the vault of whichever project resolved.
+//
+//   bun project.ts                        the resolved project as JSON (exit 1 when none)
+//   bun project.ts list                   every project: slug, repo, Roadmap path
+//   bun project.ts check [<slug>]         validate a config: repo is a main checkout on `main`,
+//                                         vault and notes exist, remote matches `push`, .claude/ ignored
+//   bun project.ts sync [--all]           bring the overlay up to the template: add each missing notes
+//                                         section (as `none`) and config key (as its default), print what
+//                                         was added, and print `Only here` lines two projects share
+//   bun project.ts leaks [--staged]       fail when an engine file names something of one project (its
+//                                         repo, vault, gate, env variables, or a word its config lists
+//                                         under "own"); --staged checks only what the commit holds
+//   bun project.ts edit-engine            mark this session as allowed to edit the engine (the guardrails
+//                                         hook records it; run only from /workflow-edit)
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+
+const HOME = homedir()
+// the folder the engine lives in; TK_ENGINE points the leak check and sync at a scratch copy (tests)
+const CLAUDE = process.env.TK_ENGINE ? resolve(process.env.TK_ENGINE) : join(HOME, '.claude')
+export const PROJECTS = process.env.TK_PROJECTS ? resolve(process.env.TK_PROJECTS) : join(HOME, '.claude/roadmap-projects')
+/** A file of a project's overlay: project.json, project.md, coordinated.json or coordinated.md. */
+export const overlayFile = (slug: string, name: string): string => join(PROJECTS, slug, name)
+// which paths are the engine, shared with hooks/guardrails.py
+export const ENGINE = join(CLAUDE, 'workflow/engine.json')
+// the template a new project's files are copied from (/roadmap-ticket-init)
+export const TEMPLATE = join(import.meta.dir, '..', 'template')
+// The Roadmap's columns. The first four hold the tickets nobody builds yet: one ranked queue (`order`
+// runs through all four), called `queued` as a whole by tk and its readers. ready: can start now;
+// waiting: needs another ticket or something outside first; question: needs the user's answer first;
+// back burner: the user paused it. The card's `reason` says what it waits for, asks or was paused for.
+export const QUEUED = ['ready', 'waiting', 'question', 'back burner'] as const
+export type Queued = (typeof QUEUED)[number]
+export const COLUMNS = [...QUEUED, 'in progress', 'landed'] as const
+
+
+export type Design = {
+    // files the ticket's own session reads whole before its first UI edit; in the overlay a path of
+    // the repo is written relative to it
+    read: string[]
+    // repo globs of the files that are UI
+    ui: string[]
+    // a command run in the worktree that exits 0 when the UI follows the design system; null: none
+    check: string | null
+}
+
+export type Project = {
+    slug: string
+    name: string
+    // the repo's main checkout, absolute
+    repo: string
+    // the vault holding the Roadmap, absolute
+    vault: string
+    // the Roadmap base, vault-relative
+    base: string
+    // true: the roadmap session pushes main to origin when the merge queue empties
+    push: boolean
+    // the test-lock label of the pre-push test run (mq push-decision); null when the repo has none
+    pushTestLabel: string | null
+    // what a ticket that changes the UI must read and pass (tk waits checks both); null: no design skill
+    design: Design | null
+    // the merge verify land.ts runs on a merged tip ($M is the merge), and the text its log's last line
+    // holds when it passed; null: land.ts refuses and the roadmap session lands by hand (reference/landing.md)
+    mergeGate: { cmd: string; pass: string | string[] } | null
+    // the command that runs the Bismuth CLI, which reads and writes the Roadmap base; default the
+    // installed `bismuth`. A path in it may start with ~/
+    cli: string[]
+    // the repo's machine-wide test lock, which mq and the dashboard read to estimate waits: the script
+    // that declares DEFAULT_SLOTS, and the variable that overrides it; null: tests run one at a time
+    testLock: { script: string; slotsEnv: string | null } | null
+    // the project's notes file, absolute
+    notes: string
+    // words that belong to this project alone (an env prefix, a script name, a port), which the leak
+    // check refuses in the engine on top of the paths and commands above
+    own: string[]
+}
+
+function designOf(file: string, repo: string, d?: Partial<Design> | null): Design | null {
+    if (!d) return null
+    if (!d.read?.length || !d.ui?.length) throw new Error(`${file}: "design" needs "read" and "ui" lists`)
+    // a path that starts with neither / nor ~ is a file of the repo itself
+    return { read: d.read.map(f => (/^[~/]/.test(f) ? expand(f) : join(repo, f))), ui: d.ui, check: d.check ?? null }
+}
+
+const expand = (p: string): string => resolve(p.startsWith('~/') ? join(HOME, p.slice(2)) : p)
+
+function load(file: string): Project {
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<Project>
+    const slug = basename(dirname(file))
+    for (const k of ['name', 'repo', 'vault', 'base'] as const)
+        if (typeof raw[k] !== 'string' || !raw[k]) throw new Error(`${file}: "${k}" is missing`)
+    return {
+        slug,
+        name: raw.name!,
+        repo: expand(raw.repo!),
+        vault: expand(raw.vault!),
+        base: raw.base!,
+        push: raw.push ?? true,
+        pushTestLabel: raw.pushTestLabel ?? null,
+        design: designOf(file, expand(raw.repo!), raw.design),
+        mergeGate: raw.mergeGate?.cmd && raw.mergeGate.pass ? raw.mergeGate : null,
+        cli: (raw.cli?.length ? raw.cli : ['bismuth']).map(a => (a.startsWith('~/') ? expand(a) : a)),
+        testLock: raw.testLock?.script ? { script: raw.testLock.script, slotsEnv: raw.testLock.slotsEnv ?? null } : null,
+        notes: overlayFile(slug, 'project.md'),
+        own: raw.own ?? [],
+    }
+}
+
+export function allProjects(): Project[] {
+    if (!existsSync(PROJECTS)) return []
+    return readdirSync(PROJECTS)
+        .filter(d => existsSync(overlayFile(d, 'project.json')))
+        .sort()
+        .map(d => load(overlayFile(d, 'project.json')))
+}
+
+function mainCheckoutOf(dir: string): string | null {
+    const r = spawnSync('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], {
+        encoding: 'utf8',
+    })
+    return r.status === 0 ? dirname(r.stdout.trim()) : null
+}
+
+type Found = { project: Project | null; repo: string | null; why: string }
+
+function find(): Found {
+    const all = allProjects()
+    const bySlug = (s: string) => all.find(p => p.slug === s) ?? null
+    const byRepo = (r: string) => all.find(p => p.repo === r) ?? null
+    const env = process.env
+    if (env.TK_PROJECT) {
+        const p = bySlug(env.TK_PROJECT)
+        const repo = env.TK_REPO ? resolve(env.TK_REPO) : null
+        return { project: p && repo ? { ...p, repo } : p, repo, why: `TK_PROJECT=${env.TK_PROJECT}` }
+    }
+    if (env.TK_REPO) {
+        const repo = resolve(env.TK_REPO)
+        const hit = byRepo(repo)
+        if (hit) return { project: hit, repo, why: `TK_REPO=${repo}` }
+        return { project: null, repo, why: `TK_REPO=${repo}: no project has this repo` }
+    }
+    const repo = mainCheckoutOf(process.cwd())
+    // outside any repo (a dashboard started from ~): the only project there is, if there is one
+    if (!repo) return { project: all.length === 1 ? all[0] : null, repo: null, why: 'outside any git repo' }
+    return { project: byRepo(repo), repo, why: `cwd repo ${repo}` }
+}
+
+const withEnv = (p: Project): Project => (process.env.TK_VAULT ? { ...p, vault: resolve(process.env.TK_VAULT) } : p)
+
+/** The project this command is for, or null (mq works without one). */
+export function findProject(): Project | null {
+    const f = find()
+    return f.project && withEnv(f.project)
+}
+
+/** The project this command is for; throws a message naming the fix when there is none. */
+export function project(): Project {
+    const f = find()
+    if (f.project) return withEnv(f.project)
+    const known = allProjects()
+        .map(p => `${p.slug} (${p.repo})`)
+        .join(', ')
+    if (process.env.TK_PROJECT) throw new Error(`no project "${process.env.TK_PROJECT}" in ${PROJECTS}; set up: ${known}`)
+    if (!f.repo) throw new Error(`outside any git repo: run this from a project's repo, or set TK_PROJECT to one of ${known}`)
+    throw new Error(
+        `no Roadmap is set up for ${f.repo}: run /roadmap-ticket-init there, or run this from inside a set-up repo (${known})`,
+    )
+}
+
+function check(p: Project): string[] {
+    const bad: string[] = []
+    const git = (...a: string[]) => spawnSync('git', ['-C', p.repo, ...a], { encoding: 'utf8' })
+    if (!existsSync(p.repo)) return [`repo ${p.repo} does not exist`]
+    const main = mainCheckoutOf(p.repo)
+    if (main !== p.repo) bad.push(`repo ${p.repo} is not a main checkout (its main checkout is ${main ?? 'none'})`)
+    if (git('rev-parse', '--verify', '--quiet', 'refs/heads/main').status !== 0) bad.push('the repo has no branch `main`')
+    const origin = git('remote', 'get-url', 'origin').status === 0
+    if (p.push && !origin) bad.push('"push": true but the repo has no remote `origin`')
+    if (git('check-ignore', '-q', '.claude/coord/x').status !== 0) bad.push('.claude/ is not gitignored in the repo')
+    if (!existsSync(p.vault)) bad.push(`vault ${p.vault} does not exist`)
+    if (!existsSync(p.notes)) bad.push(`notes ${p.notes} do not exist`)
+    for (const f of p.design?.read ?? []) if (!existsSync(f)) bad.push(`design file ${f} does not exist`)
+    if (!p.base.endsWith('.base.jsonl')) bad.push(`base ${p.base} is not a .base.jsonl path`)
+    const clash = allProjects().filter(o => o.slug !== p.slug && (o.repo === p.repo || (o.vault === p.vault && o.base === p.base)))
+    for (const o of clash) bad.push(`shares its repo or Roadmap with project ${o.slug}`)
+    return bad
+}
+
+// ---- sync: bring an overlay up to the template --------------------------------------------------
+
+// what a config key means when a project.json leaves it out; sync writes these, load() applies the same
+const CONFIG_DEFAULTS: Record<string, unknown> = {
+    push: true, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [],
+}
+const sections = (md: string): string[] => [...md.matchAll(/^## (.+)$/gm)].map(m => m[1].trim())
+
+function syncNotes(slug: string, name: string, title: string, repo: string): string[] {
+    const template = readFileSync(join(TEMPLATE, name), 'utf8')
+    const file = overlayFile(slug, name)
+    if (!existsSync(file)) {
+        writeFileSync(file, template.replaceAll('<Name>', title).replaceAll('<repo>', repo))
+        return [`${name} (new, from the template)`]
+    }
+    const md = readFileSync(file, 'utf8')
+    const have = new Set(sections(md))
+    const missing = sections(template).filter(h => !have.has(h))
+    if (missing.length) writeFileSync(file, md.replace(/\s*$/, '\n') + missing.map(h => `\n## ${h}\n\nnone\n`).join(''))
+    return missing.map(h => `${name} "## ${h}"`)
+}
+
+function syncConfig(slug: string, name: string, defaults: Record<string, unknown>): string[] {
+    const file = overlayFile(slug, name)
+    const raw = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>) : {}
+    const missing = Object.keys(defaults).filter(k => !(k in raw))
+    for (const k of missing) raw[k] = defaults[k]
+    if (missing.length || !existsSync(file)) writeFileSync(file, JSON.stringify(raw, null, 4) + '\n')
+    return missing.map(k => `${name} "${k}"`)
+}
+
+/** The lines under `## Only here` of a project's notes that say something. */
+function onlyHere(p: Project): string[] {
+    if (!existsSync(p.notes)) return []
+    const m = readFileSync(p.notes, 'utf8').match(/^## Only here\n([\s\S]*?)(?=^## |(?![\s\S]))/m)
+    return (m?.[1] ?? '').split('\n').map(l => l.trim()).filter(l => l && l !== 'none')
+}
+
+function sync(ps: Project[]): void {
+    const coordinated = JSON.parse(readFileSync(join(TEMPLATE, 'coordinated.json'), 'utf8')) as Record<string, unknown>
+    for (const p of ps) {
+        const added = [
+            ...syncConfig(p.slug, 'project.json', CONFIG_DEFAULTS),
+            ...syncNotes(p.slug, 'project.md', p.name, p.repo),
+            ...syncConfig(p.slug, 'coordinated.json', coordinated),
+            ...syncNotes(p.slug, 'coordinated.md', p.name, p.repo),
+        ]
+        console.log(added.length ? `sync: ${p.slug} added ${added.join(', ')}` : `sync: ${p.slug} matches the template`)
+    }
+    // a line two projects both keep under `Only here` is probably the engine's: file it for promotion
+    const seen = new Map<string, string[]>()
+    for (const p of allProjects()) for (const l of onlyHere(p)) seen.set(l, [...(seen.get(l) ?? []), p.slug])
+    // a line that names a path or word of its project cannot be the engine's, however many keep it
+    const named = allProjects().flatMap(ownTerms)
+    for (const [l, slugs] of seen)
+        if (slugs.length > 1 && !named.some(t => l.includes(t))) console.log(`promote? ${slugs.join(' + ')} both keep: ${l}`)
+    installCommitCheck()
+}
+
+// the ~/.claude repo refuses a commit that puts a project's names into the engine
+function installCommitCheck(): void {
+    const hooks = join(CLAUDE, '.git/hooks')
+    const hook = join(hooks, 'pre-commit')
+    if (!existsSync(hooks) || existsSync(hook)) return
+    writeFileSync(hook, '#!/bin/sh\n# installed by project.ts sync\nexec bun "$HOME/.claude/skills/roadmap/scripts/project.ts" leaks --staged\n')
+    chmodSync(hook, 0o755)
+    console.log('sync: installed the leak check as the pre-commit hook of ~/.claude')
+}
+
+// ---- leaks: the engine names nothing of one project -------------------------------------------
+
+type Engine = { paths: string[]; skip: string[] }
+export function engine(): Engine {
+    return existsSync(ENGINE) ? (JSON.parse(readFileSync(ENGINE, 'utf8')) as Engine) : { paths: [], skip: [] }
+}
+
+const TEXT = /\.(md|ts|tsx|js|mjs|py|sh|json|html|css|txt)$|\/[^./]+$/
+function engineFiles(): string[] {
+    const root = CLAUDE
+    const { paths, skip } = engine()
+    const out: string[] = []
+    const walk = (rel: string) => {
+        if (skip.some(s => rel === s || rel.startsWith(s + '/')) || /(^|\/)(node_modules|__pycache__|\.git)$/.test(rel)) return
+        const abs = join(root, rel)
+        if (!existsSync(abs)) return
+        if (statSync(abs).isDirectory()) for (const f of readdirSync(abs)) walk(`${rel}/${f}`)
+        else if (TEXT.test(abs)) out.push(rel)
+    }
+    for (const p of paths) walk(p)
+    return out
+}
+
+/** What only this project has, as the strings an engine file must not hold. */
+function ownTerms(p: Project): string[] {
+    const tail = (abs: string) => (abs.startsWith(HOME + '/') ? abs.slice(HOME.length + 1) : abs)
+    return [tail(p.repo), tail(p.vault), p.testLock?.slotsEnv, ...p.own].filter((t): t is string => !!t && t.length > 3)
+}
+
+function leaks(staged: boolean): string[] {
+    const root = CLAUDE
+    let files = engineFiles()
+    if (staged) {
+        const r = spawnSync('git', ['-C', root, 'diff', '--cached', '--name-only', '--diff-filter=ACMR'], { encoding: 'utf8' })
+        const names = new Set(r.stdout.split('\n'))
+        files = files.filter(f => names.has(f))
+    }
+    const terms = allProjects().flatMap(p => ownTerms(p).map(t => ({ t, slug: p.slug })))
+    const hits: string[] = []
+    for (const f of files) {
+        const lines = readFileSync(join(root, f), 'utf8').split('\n')
+        lines.forEach((l, i) => {
+            const hit = terms.find(x => l.includes(x.t))
+            if (hit) hits.push(`${f}:${i + 1}: "${hit.t}" belongs to ${hit.slug}`)
+        })
+    }
+    return hits
+}
+
+if (import.meta.main) {
+    const [cmd, arg] = process.argv.slice(2)
+    try {
+        if (!cmd) console.log(JSON.stringify(project(), null, 2))
+        else if (cmd === 'list') {
+            for (const p of allProjects()) console.log(`${p.slug}\t${p.repo}\t${join(p.vault, p.base)}`)
+        } else if (cmd === 'check') {
+            const p = arg ? allProjects().find(x => x.slug === arg) : project()
+            if (!p) throw new Error(`no project "${arg}" in ${PROJECTS}`)
+            const bad = check(p)
+            for (const b of bad) console.log(`bad: ${b}`)
+            if (bad.length) process.exit(1)
+            console.log(`ok: ${p.slug} (${p.repo}, Roadmap ${join(p.vault, p.base)}, push ${p.push ? 'on' : 'off'})`)
+        } else if (cmd === 'sync') {
+            sync(arg === '--all' ? allProjects() : [project()])
+        } else if (cmd === 'leaks') {
+            const hits = leaks(arg === '--staged')
+            for (const h of hits) console.log(h)
+            if (hits.length) {
+                console.log(
+                    `leaks: ${hits.length} engine line(s) name one project. The engine is global: move each to that project's ` +
+                        `overlay (${PROJECTS}/<slug>/project.md, "## Only here" or the section that owns it) and have the engine read the section`,
+                )
+                process.exit(1)
+            }
+            console.log('leaks: none')
+        } else if (cmd === 'edit-engine') {
+            console.log(
+                'engine edits are allowed in this session for 12 hours. A line that names one project still goes in its overlay; ' +
+                    'run `project.ts leaks` before committing',
+            )
+        } else throw new Error(`unknown command ${cmd}: use list, check [<slug>], sync [--all], leaks [--staged], edit-engine, or no command`)
+    } catch (e) {
+        console.error(`project: ${(e as Error).message}`)
+        process.exit(1)
+    }
+}

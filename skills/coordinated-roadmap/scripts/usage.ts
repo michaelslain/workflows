@@ -1,0 +1,136 @@
+#!/usr/bin/env bun
+// usage: paces tickets so the weekly plan limit lasts until it resets.
+//   bun usage.ts log <percent used> <resets at, ISO> [--building N] [--at <ISO>]
+//                                  record one reading of the weekly all-models limit; the dashboard mod
+//                                  logs one when the figure moves, a session can log get_usage's
+//   bun usage.ts                   the pace now, one line
+// Readings go to <main checkout>/.claude/coord/usage.jsonl with how many tickets were building, so the
+// burn per ticket-hour is measured, never assumed.
+import { overlayFile } from '../../roadmap/scripts/project.ts'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PROJECT, readTickets, REPO, runFinished, waitsFor, pausedUntil } from '../../roadmap/scripts/state.ts'
+
+export type Reading = { at: number; pct: number; resetsAt: string; building: number }
+export const USAGE = join(REPO, '.claude/coord/usage.jsonl')
+// kept back for the roadmap thread, the coordinator and the user's own chats, in points of the week
+export const RESERVE = 5
+// readings this far back measure the burn; older ones describe a different mix of tickets
+const WINDOW_MS = 6 * 3600_000
+// a gap longer than this between readings (the Mac asleep overnight, the app closed) is not counted; the mod
+// logs every 15 minutes while it runs, so a longer gap is time nothing was measured
+const GAP_MS = 3 * 3600_000
+const H = 3600_000
+
+// a one-off weekly share at which every ticket parks (roadmap-projects/<slug>/coordinated.json usageStop: { pct, until }),
+// null when none is set or its `until` has passed
+export function usageStop(): number | null {
+    const f = overlayFile(PROJECT.slug, 'coordinated.json')
+    const s = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).usageStop : null
+    if (!s || typeof s.pct !== 'number') return null
+    return s.until && Date.now() >= Date.parse(s.until) ? null : s.pct
+}
+
+export function readReadings(): Reading[] {
+    if (!existsSync(USAGE)) return []
+    return readFileSync(USAGE, 'utf8')
+        .split('\n')
+        .flatMap(l => {
+            try {
+                return l ? [JSON.parse(l) as Reading] : []
+            } catch {
+                return []
+            }
+        })
+}
+
+/** tickets building now: in progress, not paused, not waiting on the user, not finished */
+export function buildingNow(): number {
+    const cols = readTickets()
+    if (!cols) return 0
+    return cols[1].tickets.filter(t => !t.branch || !(pausedUntil(t.branch) || waitsFor(t.branch) || runFinished(t.branch))).length
+}
+
+export type Pace = {
+    pct: number
+    resetsAt: string
+    hoursLeft: number
+    // points of the week used per hour lately, and per building ticket-hour; null before an hour of readings
+    perHour: number | null
+    perTicketHour: number | null
+    // points per hour that last until the reset with RESERVE kept back
+    budget: number
+    projected: number | null
+    // how many tickets that budget holds in all, null before there is a measurement
+    tickets: number | null
+}
+
+export function pace(readings: Reading[], now: number): Pace | null {
+    const last = readings.at(-1)
+    if (!last) return null
+    const hoursLeft = Math.max(0.1, (Date.parse(last.resetsAt) - now) / H)
+    // the user's weekly stop when set, else everything but the reserve
+    const budget = Math.max(0, ((usageStop() ?? 100 - RESERVE) - last.pct) / hoursLeft)
+    // one week's readings only: a reset starts the count again
+    const week = readings.filter(r => r.resetsAt === last.resetsAt && now - r.at <= WINDOW_MS)
+    let points = 0
+    let hours = 0
+    let ticketHours = 0
+    for (let i = 1; i < week.length; i++) {
+        const a = week[i - 1]
+        const b = week[i]
+        const dt = b.at - a.at
+        if (dt <= 0 || dt > GAP_MS || b.pct < a.pct) continue
+        points += b.pct - a.pct
+        hours += dt / H
+        ticketHours += ((a.building + b.building) / 2) * (dt / H)
+    }
+    const measured = hours >= 1 && ticketHours >= 1
+    const perHour = measured ? points / hours : null
+    const perTicketHour = measured ? points / ticketHours : null
+    return {
+        pct: last.pct,
+        resetsAt: last.resetsAt,
+        hoursLeft,
+        perHour,
+        perTicketHour,
+        budget,
+        projected: perHour === null ? null : Math.round(last.pct + perHour * hoursLeft),
+        tickets: perTicketHour ? Math.floor(budget / perTicketHour) : null,
+    }
+}
+
+export const describe = (p: Pace) =>
+    `${p.pct}% of the week used, resets in ${Math.round(p.hoursLeft)}h; ` +
+    (p.perTicketHour === null
+        ? 'no hour of readings yet to measure the burn'
+        : `${p.perHour!.toFixed(1)} points an hour lately, ${p.perTicketHour.toFixed(2)} a ticket-hour; ` +
+          `${p.budget.toFixed(2)} an hour lasts until the reset under ${usageStop() ?? 100 - RESERVE}%, ${p.tickets} tickets at once` +
+          (p.projected! > 100 ? ` (at this rate it runs out in ${Math.round((100 - p.pct) / p.perHour!)}h)` : ` (at this rate ${p.projected}% by the reset)`))
+
+if (import.meta.main) {
+    const [cmd, pct, resetsAt] = process.argv.slice(2)
+    const flag = (n: string) => {
+        const i = process.argv.indexOf(`--${n}`)
+        return i > 0 ? process.argv[i + 1] : undefined
+    }
+    if (cmd === 'log') {
+        const p = Number(pct)
+        if (!(p >= 0 && p <= 100) || !resetsAt || Number.isNaN(Date.parse(resetsAt))) {
+            console.error('usage: log <percent used> <resets at, ISO> [--building N] [--at ISO]')
+            process.exit(1)
+        }
+        const at = flag('at') ? Date.parse(flag('at')!) : Date.now()
+        const building = flag('building') !== undefined ? Number(flag('building')) : buildingNow()
+        // resetsAt rounded to the minute: the app reports 06:59:59.901 and 07:00 for the same reset
+        const reset = new Date(Math.round(Date.parse(resetsAt) / 60_000) * 60_000).toISOString()
+        appendFileSync(USAGE, JSON.stringify({ at, pct: p, resetsAt: reset, building }) + '\n')
+        console.log(`logged ${p}% with ${building} building`)
+    } else if (!cmd) {
+        const p = pace(readReadings(), Date.now())
+        console.log(p ? describe(p) : 'no usage readings yet: bun usage.ts log <percent> <resets at>')
+    } else {
+        console.error(`unknown command ${cmd}: log, or nothing`)
+        process.exit(1)
+    }
+}

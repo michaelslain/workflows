@@ -1,0 +1,6 @@
+node_modules/
+.DS_Store
+rules/relay.md
+__pycache__/
+.claude/
+skills/synced/

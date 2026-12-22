@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roadmap</title>
+<meta name="claude:search" content="A live roadmap dashboard: tickets waiting for you with the links to open, tickets being built with time left, the merge queue, what is next and what landed today. A quiet single-column status panel made for a narrow sidebar.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#181818);--ink:light-dark(#1b1b1b,#ececec);--soft:light-dark(#666,#9c9c9c);--line:light-dark(#e6e6e6,#2d2d2d);--go:light-dark(#1f6f43,#7fd1a0);--you:light-dark(#a8480f,#ffac70);--bad:light-dark(#b3261e,#ff8f86)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:20px 18px 32px}
+h1{font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin:0}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+#rate{margin-left:auto!important}#rate,#turn{flex:none;margin:0;text-align:right;color:var(--soft);font-size:13px}#rate[hidden],#turn[hidden]{display:none}#rate b,#turn b{display:block;color:var(--ink);font-size:26px;line-height:1.15;font-weight:600}
+#sub{color:var(--soft);margin:4px 0 0}
+h2{font-size:14px;font-weight:600;margin:26px 0 2px}
+h2 span{color:var(--soft);font-weight:400}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:3.1em minmax(0,1fr) auto;gap:2px 8px;padding:9px 0;border-bottom:1px solid var(--line)}
+li:last-child{border:0}
+.id,.more,.when{color:var(--soft)}
+.more{grid-column:2/-1;font-size:13.5px}
+.when{text-align:right;white-space:nowrap}
+#body a{color:var(--you);text-underline-offset:3px;overflow-wrap:anywhere}
+#body a:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.links{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px}.links a{padding:5px 0}
+.pause{display:inline-block;width:8px;height:10px;border:solid;border-width:0 3px;margin-right:6px}
+.you{color:var(--you)}.go{color:var(--go)}.bad{color:var(--bad)}
+.bar{grid-column:2/-1;height:3px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--go)}
+#pc{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:12px;margin:18px 0 0}
+#pc[hidden]{display:none}
+#pc b{display:block;font-weight:600}#pc span{color:var(--soft);font-size:13px}
+#pc .bar{display:block;position:relative}#pc .bar i{background:var(--soft)}#pc .bar i.stop{position:absolute;top:0;width:2px;background:var(--bad)}
+#stale{margin:14px 0 0;color:var(--you)}
+#use{margin:8px 0 0;color:var(--soft);font-size:13px}
+#app{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px;margin:14px 0 0;cursor:pointer}
+#app:hover{border-color:var(--soft)}#app:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+</style>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay"]}</script>
+</head><body><main>
+<header><div><h1 id="head">Loading the roadmap…</h1>
+<p id="sub"></p></div><p id="rate" title="Tickets landed in the last day, per hour the Mac was on" hidden></p><p id="turn" title="A turn is how long a ticket works before it comes back to you: from its start or your answer to its next wait or its landing. The last turn, and the average of the turns that ended in the last day, counting only time the Mac was on" hidden></p></header>
+<p id="stale" hidden></p>
+<div id="pc" hidden></div>
+<p id="use" hidden></p>
+<button id="app" hidden></button>
+<div id="body"></div>
+</main><script>{
+const $=id=>document.getElementById(id), MIN=60000, STALE=12*MIN
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+const dur=ms=>{const m=Math.max(0,Math.round(ms/MIN));return m<60?m+'m':Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'}
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+const plural=(n,w)=>n+' '+w+(n===1?'':'s')
+let doc=null
+function row(t,when,cls,more,pct){
+  const li=el('li');li.append(el('span','id',t.ticket??''),el('span','',t.title),el('span','when '+(cls??''),when??''))
+  if(more)li.append(el('span','more',more))
+  const links=(t.links??[]).filter(l=>/^https?:\/\//.test(l.url))
+  if(links.length){
+    const box=el('span','links')
+    for(const l of links){const a=el('a','',l.label);a.href=l.url;a.title=l.url;a.target='_blank';a.rel='noopener';box.append(a)}
+    li.append(box)
+  }
+  if(pct!=null){const b=el('span','bar'),i=el('i');i.style.width=pct+'%';b.append(i);li.append(b)}
+  return li
+}
+function gauge(name,value,pct){
+  const g=el('div'),b=el('span','bar'),i=el('i');i.style.width=pct+'%';b.append(i)
+  g.append(el('b','',value),el('span','',name),b)
+  return g
+}
+function stopMark(g,stop){if(stop){const m=el('i','stop');m.style.left=stop+'%';g.querySelector('.bar').append(m)}return g}
+function section(title,rows,note){
+  if(!rows.length)return
+  const h=el('h2','',title);if(note)h.append(el('span','',' '+note))
+  const ul=el('ul');ul.append(...rows);$('body').append(h,ul)
+}
+function paused(li){const i=el('i','pause');i.setAttribute('aria-hidden','true');li.querySelector('.when').prepend(i);return li}
+function build(t,now){
+  const spent=t.startedAt?now-t.startedAt:null
+  if(t.kind==='paused')return /^(T\d+)( and T\d+)* lands?$/.test(t.until||'')?row(t,'waits for '+t.until.replace(/ lands?$/,''),'',t.about):paused(row(t,'paused','','until '+t.until))
+  if(t.kind==='queue')return row(t,'lands in '+dur(t.at-now),'go')
+  if(t.kind==='again')return row(t,'working on your answer','',t.about)
+  if(t.kind==='followups')return row(t,'final checks','',t.about)
+  if(t.at&&t.at>now)return row(t,'~'+dur(t.at-now)+' left','',t.about,spent===null?null:Math.round(100*spent/(t.at-t.startedAt)))
+  return row(t,spent===null?'':dur(spent)+' so far',t.at?'you':'',t.about)
+}
+function draw(){
+  if(!doc)return
+  const d=doc.data,now=Date.now(),tryIt=d.building.filter(t=>t.kind==='built'),busy=d.building.filter(t=>t.kind!=='built').sort((a,b)=>(a.kind==='paused')-(b.kind==='paused')),asks=d.asks??[],outside=d.outside??[],you=tryIt.length+asks.length+outside.filter(a=>!a.held).length
+  $('head').textContent=you?plural(you,'ticket')+' waiting for you':busy.length?plural(busy.length,'ticket')+' being built':'Nothing being built'
+  $('sub').textContent=(d.done?'everything lands '+(d.done.late?'no sooner than ':'around ')+clock(d.done.at)+' // ':'')+d.ready.length+' ready'
+  $('rate').hidden=d.perHour==null;$('rate').replaceChildren(el('b','',d.perHour),'tickets an hour');{const m=n=>n<60?n+' min':Math.floor(n/60)+'h '+n%60+'m',u=d.turns;$('turn').hidden=!u;if(u)$('turn').replaceChildren(el('b','',m(u.last.minutes)),u.last.ticket+"'s last turn // average "+m(u.average))}
+  const old=now-doc.at>STALE;$('stale').hidden=!old
+  $('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
+  const c=d.computer;$('pc').hidden=!c
+  if(c)$('pc').replaceChildren(
+    gauge('cpu',c.cpu+'%',c.cpu),
+    ...(c.cores?[gauge('load',c.load+'/'+c.cores,Math.min(100,100*c.load/c.cores))]:[]),
+    gauge('memory',c.memUsed+'/'+c.memTotal+' GB',100*c.memUsed/c.memTotal),
+    gauge('disk free',c.diskFree+' GB',100*(1-c.diskFree/c.diskTotal)),
+    ...(d.usage?[stopMark(gauge(d.usage.stop?'usage, stops at '+d.usage.stop+'%':'usage this week',d.usage.pct+'%',d.usage.pct),d.usage.stop)]:[]))
+  const u=d.usage;$('use').hidden=!u
+  if(u)$('use').textContent='usage resets '+new Date(u.resetsAt).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})+(u.perHour==null?' // measuring the burn':' // '+u.perHour+' points an hour, '+u.budget+' lasts // '+(u.pace==='ahead'?'too fast to last':'lasts until the reset')+(u.runsOutAt?', runs out '+new Date(u.runsOutAt).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):', about '+u.projected+'% by the reset'))
+  $('body').replaceChildren()
+  section('Waiting for you',[...tryIt.map(t=>t.until?paused(row(t,'paused','',(t.needs||t.about)+' (building waits until '+t.until+')')):row(t,t.needs?'':'try it','you',t.needs||t.about)),...asks.map(t=>row(t,'question','you',t.question)),...outside.filter(a=>!a.held).map(a=>row(a,a.kind==='todo'?'to do':'question','you',a.ask))],'links open on the Mac')
+  section('Being built',busy.map(t=>build(t,now)))
+  section('Agents',(d.agents??[]).map(a=>row(a,a.minutes?'~'+a.minutes+'m':'just started','',a.model)),'started by the sessions above, running now')
+  const q=d.queue
+  const rows=q.rows.map(r=>row({ticket:r.ticket,title:r.branch},r.at===null?'after RESUME':(r.merging?'merging, ':'')+(r.at>now?dur(r.at-now):'any moment'),r.merging?'go':''))
+  for(const b of q.failed)rows.push(row({title:b},'failed its tests','bad'))
+  if(q.pushing)rows.push(row({title:'pushing main'},q.pushing>now?dur(q.pushing-now):'any moment','go'))
+  else if(q.unpushed&&!q.rows.length)rows.push(row({title:plural(q.unpushed,'commit')+' on main, not pushed yet'}))
+  section('Merge queue',rows,q.paused?'paused':q.fixingMain?'waiting while main is fixed':'')
+  section('Ready',d.ready.map(t=>row(t)))
+  section('Waiting',d.waiting.map(t=>row(t,'','',t.on||'after '+t.after)),'for another ticket or something outside')
+  section('Back burner',(d.backBurner??[]).map(t=>row(t,'','',t.why)),'paused, nothing needed from you')
+  section('Held',outside.filter(a=>a.held).map(a=>paused(row(a,'held','',a.ask))),'waits for your word, nothing asked')
+  section('Landed in the last day',d.landed.map(t=>row(t,clock(t.at))))
+}
+const fail=m=>{if(!doc){$('head').textContent='No roadmap data yet';$('sub').textContent=m}}
+const timer=setTimeout(()=>fail('It fills in once the roadmap thread runs on the Mac.'),10000)
+setInterval(draw,20000)
+;(window.claude?claude.use('db'):Promise.resolve(null)).then(db=>{
+  if(!db)return fail('This view cannot read the data. Open the page signed in.')
+  db.doc('dashboard/now').onSnapshot(s=>{clearTimeout(timer);if(!s.exists)return fail('It fills in once the roadmap thread runs on the Mac.');doc=s.data();draw()},()=>fail('The data could not be read. Reopen the page to try again.'))
+}).catch(()=>fail('The data could not be read. Reopen the page to try again.'))
+
+// The same page as its own small window: installed from here, then kept on top at the right edge.
+const FLOAT={alwaysOnTop:true,width:380,height:760,minWidth:280,minHeight:320}
+const offer=(label,act)=>{const b=$('app');b.hidden=!label;b.textContent=label??'';b.onclick=act??null}
+function icon(){
+  const c=document.createElement('canvas');c.width=c.height=256
+  const x=c.getContext('2d');x.fillStyle='#1b1b1b';x.beginPath();x.roundRect(16,16,224,224,52);x.fill()
+  ;[['#ffac70',120],['#7fd1a0',88],['#ececec',136]].forEach(([color,w],i)=>{x.fillStyle=color;x.beginPath();x.roundRect(60,74+i*44,w,20,10);x.fill()})
+  return c.toDataURL('image/png')
+}
+async function inWindow(desktop){
+  desktop.app.dock.setIcon(icon()).catch(()=>{})
+  const float=async()=>{
+    const r=await desktop.window.setOptions(FLOAT)
+    if(r.applied==='next_open')offer('Quit and reopen this window to keep it on top')
+    else{offer();if(!r.reloading)await desktop.window.place({anchor:'top_right',margin:12}).catch(()=>{})}
+  }
+  const {applied}=await desktop.window.getOptions()
+  if(applied.alwaysOnTop)return
+  const ask=()=>float().catch(()=>offer('Keep on top',ask))
+  if(await desktop.permissions.state('overlay')==='granted')ask();else offer('Keep on top',ask)
+}
+async function inClaude(install){
+  const state=await install.state()
+  if(state==='available')offer('Open as its own window',async()=>{if(await install.request()==='installed')inClaude(install)})
+  else if(state==='installed'&&install.open)offer('Open the Roadmap window',()=>install.open())
+  else offer()
+}
+if(window.claude)claude.use('desktop').then(d=>d?.window?inWindow(d):d?.install&&inClaude(d.install)).catch(()=>{})
+}</script></body></html>

@@ -1,0 +1,20 @@
+{
+    "paths": [
+        "skills",
+        "rules",
+        "hooks",
+        "agents",
+        "CLAUDE.md",
+        "WORKFLOW.md",
+        "statusline.sh",
+        "workflow/writing-standard.md"
+    ],
+    "skip": [
+        "skills/synced",
+        "skills/.trash",
+        "skills/godot-init/vendor",
+        "hooks/daemon-retro.sh",
+        "hooks/daemon-retro-prompt.md",
+        "hooks/daemon-retro-build-prompt.md"
+    ]
+}

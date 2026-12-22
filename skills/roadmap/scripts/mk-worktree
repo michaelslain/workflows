@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Create a worktree with its own installed dependencies, and lock it as live.
+# Usage: mk-worktree [--install] NAME BASE_REF
+#   NAME     dir under <main-checkout>/.claude/worktrees/ AND the new branch name
+#            hyphens only, no '/'
+#   BASE_REF what to branch from: local main (never origin/main, which local main is usually ahead of)
+#   --install accepted and ignored: install is now the only behavior.
+#
+# A worktree never shares node_modules with the main checkout: workspace links inside node_modules
+# are relative, so a shared one runs the main checkout's source, and a shared bundler cache breaks
+# the other checkout's dev server. The install is the lockfile's own manager; a repo with no
+# lockfile gets none.
+#
+# Lock: the worktree is `git worktree lock`ed at creation so "clean + 0 commits
+# ahead" can be told apart as LIVE (locked) vs abandoned (unlocked). `git worktree
+# remove` refuses a locked tree; rm-worktree unlocks first.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+args=()
+for a in "$@"; do
+  case "$a" in
+    --install) ;;   # no-op, kept for callers that still pass it
+    *) args+=("$a") ;;
+  esac
+done
+set -- ${args[@]+"${args[@]}"}   # bash 3.2 + set -u: a bare "${args[@]}" on an empty array is unbound
+[ $# -eq 2 ] || { echo "usage: mk-worktree [--install] NAME BASE_REF" >&2; exit 2; }
+name=$1; base=$2
+case "$name" in */*) echo "refusing: NAME must not contain '/' " >&2; exit 2;; esac
+root=$("$here/_root")
+dir="$root/.claude/worktrees/$name"
+[ ! -e "$dir" ] || { echo "already exists: $dir" >&2; exit 3; }
+! git -C "$root" show-ref --verify --quiet "refs/heads/$name" || { echo "branch already exists: $name" >&2; exit 3; }
+git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "bad BASE_REF: $base" >&2; exit 2; }
+git -C "$root" worktree add -q -b "$name" "$dir" "$base"
+git -C "$root" worktree lock --reason "$name (created $(date +%Y-%m-%d))" "$dir"
+# a failed install must not leave a locked, half-made worktree that blocks a retry under the same name
+log=$(mktemp -t mk-worktree)
+install=""
+if [ -f "$dir/bun.lock" ] || [ -f "$dir/bun.lockb" ]; then install="bun install"
+elif [ -f "$dir/pnpm-lock.yaml" ]; then install="pnpm install --frozen-lockfile"
+elif [ -f "$dir/yarn.lock" ]; then install="yarn install --frozen-lockfile"
+elif [ -f "$dir/package-lock.json" ]; then install="npm ci"
+fi
+if [ -n "$install" ] && ! (cd "$dir" && $install) >"$log" 2>&1; then
+  cat "$log" >&2; rm -f "$log"
+  git -C "$root" worktree unlock "$dir" 2>/dev/null || true
+  git -C "$root" worktree remove --force "$dir"
+  git -C "$root" branch -D "$name" >/dev/null
+  echo "$install failed — worktree and branch removed: $name" >&2
+  exit 4
+fi
+# gitignored files the dev flow reads (a .env), named in .worktreeinclude at the repo root
+if [ -f "$root/.worktreeinclude" ]; then
+  (cd "$root" && git ls-files --others --ignored --exclude-from=.worktreeinclude 2>/dev/null) | while IFS= read -r f; do
+    mkdir -p "$dir/$(dirname "$f")" && cp -p "$root/$f" "$dir/$f"
+  done
+fi
+rm -f "$log"
+echo "$dir"

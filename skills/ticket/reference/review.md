@@ -1,0 +1,60 @@
+# Review — in this order, each one only after the last passes
+
+## 1. The gate and the tests the change reaches
+
+The repo's gate (the notes' Gates), the focused tests of every piece the change adds, and the slow
+suites the gate leaves for later, run once the branch is final. Typecheck every workspace the
+change touched. A later fix reruns only what changed since the last full pass.
+
+## 2. The look, for anything a person sees
+
+Claude looks; the user is never the first to see it.
+
+- Start the project's visual surface from this worktree, on a port of this ticket's block. A
+  running one sees only the checkout it was started in.
+- Run the design skill's `look.ts` with this worktree's surface as `--head` and main's as `--base`
+  (`~/.claude/skills/design-system/reference/look.md`). It shoots every story the branch can
+  affect on both and names the frames that differ.
+- This session reads every changed and new frame, before and after, and judges it as design against
+  the plan's What-a-person-sees list: alignment, contrast, labels, spacing, hierarchy, clipped
+  text, and at x3 where edges meet. No other model judges a frame. A count or a passing interaction
+  test proves it mounted, not that it looks right.
+- States a story does not hold at load (hover, editing, selected, error) are driven and shot with
+  the project's visual tools, and read the same way.
+
+**A behaviour change is run, not typechecked:** drive the flow headless in the worktree's app, on
+input as hard as the goal's words and of the kind the feature reads, in every state the words
+cover. What only the packaged or desktop app has (a restart, a native dialog, a window state) is
+run there. A probe never puts a window on the user's screen and never raises a system prompt.
+
+## 3. One fresh review
+
+One `reviewer` agent, `model: opus`, `effort: high`, once per ticket. A hook refuses a second full
+review: fix what the first found, then have a reviewer check only those fixes.
+
+```
+Worktree: <absolute path>, branch <slug>, base <sha>.
+Run the built-in /code-review at high on `git diff <base>..HEAD` in that worktree.
+Read first: <the plan's path> (the goal quoted at its top is what the change must do; Rules for
+builders are the conventions it must keep).
+Evidence: the gate log at <path>; the proof output of each step, below.
+<the proof lines>
+
+Report findings most severe first, each with file, line, what goes wrong and with what input.
+Say which you verified by running something. Change no files. Start no reviewers of your own.
+```
+
+**A security review as well**, the built-in `/security-review` run the same way by a second
+`reviewer`, when the diff touches access checks, tokens, secrets, routes, anything that parses
+outside input, or anything that runs a command.
+
+## 4. A benchmark, only when the plan named a number
+
+Run it on the branch and on the base, the same way, and report both. A gain is the difference, not
+the branch's number alone. A skipped or unsafe result is not a pass.
+
+## What comes out
+
+Every finding goes through Repeat: fixed as a new plan step, own work for the next round, bound for
+the Roadmap, or dropped with a reason. A finding the reviewer could not verify is checked before it
+is acted on. The End report's "Review caught" names each one that was fixed.

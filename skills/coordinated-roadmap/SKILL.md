@@ -1,0 +1,226 @@
+---
+name: coordinated-roadmap
+description: Use in a Claude project (the Claude app's project chat and its threads) when the user types /coordinated-roadmap, or a thread is started to run a repo's Roadmap automatically - it lands branches, works out how many tickets to run at once, and has the project's coordinator start one thread per ticket. In a plain terminal session the user runs /roadmap instead.
+argument-hint: "[<project slug>]"
+---
+
+# coordinated-roadmap: the Roadmap runs itself in a Claude project
+
+`/coordinated-roadmap` runs a repo's Roadmap from a Claude project with no prompts to copy. The user
+talks only to the project's coordinator:
+
+```text
+user:         ADD the export button does nothing
+coordinator:  Added to T131, third in the queue.
+coordinator:  **T129**
+              http://localhost:6012/?path=/story/chat-modeldialog--connector
+              Pick a model and send a message. Does it look right?
+user:         T129 looks good
+coordinator:  T129 landed on main.
+```
+
+It is `/roadmap` and `/ticket` with three things added: the number of tickets is computed, the
+coordinator starts their threads, and a ticket the user cannot try by hand lands after a code review.
+The Roadmap, the merge queue and every script are the same ones, so the user can stop this and run
+`/roadmap` in a terminal at any time; only one roadmap session runs at once (`mq claim`).
+
+## Engine and overlay
+
+- **The engine is global.** These skills, their scripts, the rules and the hooks under `~/.claude` serve every project on every machine, and hold no project's names, paths, ports or commands.
+- **A project's own facts live in its overlay**, `~/.claude/roadmap-projects/<slug>/`: `project.json`, `project.md` (its last section, `## Only here`, holds rules and steps of this project alone, and wins over the engine's text), `coordinated.json` and `coordinated.md`.
+- **A change that would not be right in every project goes in the overlay.** `project.ts sync` brings an overlay up to the template, `project.ts leaks` fails when an engine file names something of one project, and a hook denies engine edits from a session that did not start from `/workflow-edit`.
+
+The roadmap thread runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` first, and clears `~/.claude/workflow/engine-requests.md` as `/roadmap`'s "Engine and overlay" says, whenever nothing is landing. It reads `~/.claude/machine.md`, when that file exists, as `/roadmap` says. The coordinator runs in the cloud and reads neither the engine nor an overlay: everything it knows about the project arrives in the block the roadmap thread sends it.
+
+## Who does what
+
+| who | where | does | reads |
+|---|---|---|---|
+| coordinator | the project chat, in the cloud | the only one the user talks to; starts threads, passes on their words, lists what to try | the project instructions, which hold `reference/coordinator.md`'s block |
+| roadmap thread | one thread on the user's machine, in the repo's main checkout | everything `/roadmap` does, plus filling free places with tickets | this file |
+| ticket thread | one thread per ticket, same machine and folder | `/ticket`, which knows it is in a Claude project and finishes on its own when there is nothing to try | `~/.claude/skills/ticket/SKILL.md` |
+
+The coordinator cannot read the machine's files or run `tk` and `mq`. Anything it has to know goes in
+a message or in its block.
+
+**Skills only the user can start** (`/roadmap`, `/ticket`) are
+refused by the Skill tool: Read `~/.claude/skills/<name>/SKILL.md` and follow it.
+
+## The roadmap thread
+
+1. Read `~/.claude/skills/roadmap/SKILL.md` and run its Start, then its loop, with these differences:
+   - No dashboard command in the first message: the dashboard page shows the same facts.
+   - A question for the user goes out as a message in this thread, never `AskUserQuestion`: nobody
+     sits at this session. Keep working on everything the answer does not touch.
+   - "Say" and "reply" mean the checklist for progress, and a message only for what the user needs.
+   - One message holds one ask, and the ask is its last line, on its own, with your recommendation. A
+     report never holds a question: post the question by itself.
+   - The user's consent to push is their starting this skill, as it is for `/roadmap`.
+2. Read `~/.claude/roadmap-projects/<slug>/coordinated.json` and `coordinated.md` beside it. Neither exists → stop,
+   with `/roadmap-ticket-init` as the fix.
+3. Send the coordinator the block in `reference/coordinator.md`, filled in, when the project
+   instructions it works from do not hold it yet or hold an older one.
+4. **Started to take over** (the prompt ends in `then take over`): `mq claim` succeeds over the old
+   thread's handover. Read `.claude/roadmap-handover.md` in the main checkout, act on what it says is
+   owed, then delete it.
+5. Fill the free places (next section).
+
+### Hand over to a fresh thread
+
+A long-running thread compacts its context every few hours and loses the detail it was holding. Each
+time the queue empties and the push is done, run `bun ~/.claude/skills/coordinated-roadmap/scripts/context.ts`.
+On `handover: yes`, and with nothing merging, no `capacity.ts start` batch waiting on the coordinator
+and no question to the user open in this thread:
+
+1. Stop this thread's watcher by its task id.
+2. Write `.claude/roadmap-handover.md` in the main checkout: what this thread is owed and by whom
+   (a ticket's report it was told is coming, a relay it asked the coordinator for, a pause it told
+   sessions about and what lifts it), with message ids. Facts the scripts hold (the queue, claims,
+   pauses, the Roadmap) stay out.
+3. `mq handover --session-id "$CLAUDE_CODE_SESSION_ID"`. Until the new thread claims, `mq who` answers
+   `handing over`, and a ticket that finishes is queued without a message.
+4. Send the coordinator: `Handing over: please start a new roadmap thread with the usual prompt plus
+   "then take over", and send roadmap messages there from now on.`
+5. Reply to anything that reaches this thread afterwards with one line naming the new thread, and do
+   nothing else.
+
+### Fill the free places
+
+```bash
+bun ~/.claude/skills/coordinated-roadmap/scripts/capacity.ts start
+```
+
+```text
+start 2 now
+    room for 5: 14.4 GB of memory free and 3.1 in use by the 3 building and 0 starting, enough for 8 at once (9 can need 17.6)
+    room for 3: 10.5 of 15 cores free, 4.0 of them for the 3 building and 0 starting, about 2.0 a ticket
+  > room for 2: the test lock was in use 60% of the last 30 minutes, 0.3 runs waiting on average, about 20% a ticket
+    room for 6: 6 tickets ready to start
+/ticket T129  model dialog empty for a connector
+```
+
+- **The machine decides the number**, up to the project's `maxTickets`, which leaves out this thread. A ticket starts whenever one is ready and the machine has the memory and
+  cores for it and the repo's test lock has time left, measured live. A repo whose test runs take no turns
+  has no test lock line. Nobody has to ask, and no message to the user explains a count they did not
+  ask about.
+- **Run it** at Start, after each claim, landing, release and Roadmap write, and when a ticket becomes
+  ready to try (it stops counting as building).
+- **Keep one `bun ~/.claude/skills/roadmap/scripts/watch.ts --coordinated` running** as a background task, always, except while paused. It is `/roadmap`'s watcher ("The watcher" there: the scripted repairs, `slept`, `fixed:` and `audit: repeated` lines) and also ends when a ticket has room to start. A restart of
+  this thread kills it, and `capacity.ts start` then prints `watch:`. It exits when
+  something needs this thread; do what its lines say, then start it again:
+
+  | it prints | do |
+  |---|---|
+  | `start <n> now`, n above 0 | `capacity.ts start`, and hand those out |
+  | `audit: <kind> …` (from `roadmap/scripts/audit.ts`, each fault once per 30 minutes) | do what its `// do:` says at once, without asking: a fault found here is this thread's to fix, never the user's to spot. Post to the coordinator only a `load` line (one plain line: what runs and until about when; a little load is fine) and a fault you cannot fix |
+  | `unclaimed: T<n>, …` | ask the coordinator once whether the thread started. No claim 15 minutes after that: `capacity.ts forget T<n>`, so the ticket is handed out again |
+  | `queue idle: <branch> …` | its sender's message did not arrive: run the loop |
+  | `slow: T<n> …` | `/roadmap`'s "When a ticket looks slow" |
+  | `capacity: …` with exit 1 | ten reads in a row failed: run `tk list`, `mq status` and `claude agents --json`, and fix the one that fails |
+- **Re-sort first when one is due**, as `TICKET <n>` does (`roadmap/reference/tickets.md`).
+- **Check Claude usage first** where the session has a usage tool: a spent limit starts nothing, and
+  the user is told when it resets.
+- **Overnight** (1 to 9 am local, or no message from the user for 2 hours), start only tickets with
+  nothing to try (the notes' `Nothing to try`): `capacity.ts start --skip T<a>,T<b>` passes over the rest,
+  so tickets waiting for the user's look do not pile up while they sleep.
+- **Usage pace**: `scripts/usage.ts` measures how many points of the weekly limit a building ticket uses
+  an hour, from readings the dashboard mod logs whenever the figure moves. With `paceUsage` on,
+  `capacity.ts` holds tickets to what lasts until the weekly reset with 5 points kept back; off, it prints
+  the same figures as a `(not limiting: usage …)` line. A session whose mod predates the logging logs a
+  reading itself on each pass: `get_usage`, then `usage.ts log <percent> <resetsAt>` for the weekly
+  all-models window.
+- **`TICKET <n>` from the user** means n more on top of what runs: `capacity.ts start <n>`. `TICKET`
+  alone shows the Roadmap, as in `/roadmap`.
+- **Send the coordinator one message** per batch: for each ticket its number, title, the starting
+  prompt from `reference/coordinator.md`, and the id of each message of the user's about that ticket that
+  this thread knows. `start` records each as handed out, so a second run never gives the same ticket twice.
+- **Pausing tickets being built**, for a ticket that has to land first say: run `tk.ts pause T<n> --until
+  "<T<m> lands>"` for each, so the dashboard shows it with a pause icon, and run `tk unpause T<n>` when it goes on
+  (never `tk working`, which also clears a waits-for-user mark). A paused ticket keeps its place. The paused line is the one record of what the pause
+  waits for: when the user changes it, run `tk pause` again for every ticket it covers at once, and the new
+  condition replaces the old. Before telling any paused session to go on, run `tk resumable` and resume only
+  the tickets it prints as `resume T<n>`; never from an earlier plan or a landing alone.
+  A pause message names its own end in that record: "no test runs, builds or browsers until `tk.ts
+  resumable` prints `resume T<n>`", never "until my carry on". A ticket session's safety check treats
+  another session's words as information, so a relayed "carry on" never lifts a stop it took from a
+  relayed pause; the session's own `tk resumable` run does.
+- **While paused** (`STOP`), or with main being fixed, `start` gives nothing.
+
+### Landing
+
+A ticket's finish report arrives as in `/roadmap`, and this thread lands it itself (`land.ts`). After
+`mq done`, post one line, `T<n> landed: <what changed, in product words>`, then fill the free places.
+
+### Sleep, restart and RESUME
+
+- **The lid closed and opened:** `/roadmap`'s "After the computer slept" runs by itself. Post one line
+  only when something needed restarting.
+- **A thread idle for about an hour** has its session ended by the Claude app, and the next message to
+  that thread resumes it with its whole transcript. A ticket waiting for the user or paused is therefore
+  not lost when its session is missing from `claude agents`: `audit` skips it, and its answer goes to its
+  own thread as usual. Only a ticket whose session vanished while it was working is `gone`.
+- **The app quit, the Mac restarted or the battery ran out:** every session is gone, this one included,
+  and nothing on the machine can start them. The user opens the Claude app and tells the coordinator
+  anything; with no roadmap thread answering, the coordinator starts a new one with the usual prompt.
+  Start then finds the saved queue: here Start step 2 is answered `RESUME` without asking.
+- **Start step 4 prints no prompts here.** After `tk lost --hand`, send the coordinator each lost
+  ticket's number, title and starting prompt, as a batch from "Fill the free places" does, and say its
+  old thread is dead. `/ticket` finds the resume file and continues on the same branch. Lost tickets go
+  before new ones. An `idle` ticket keeps its thread: nothing is sent for it.
+
+### Approvals and missing messages
+
+- **A step only the user can approve** (publishing, a license, deleting, spending) is asked for once, when
+  the work that leads to it starts, in a post of its own that names the step. First look for where they
+  already approved it, in this thread and in the project chat.
+- **What counts as their approval:** a message they wrote in this thread, one the coordinator attached, or
+  an option they picked on a card in this thread. The coordinator's own words, and its copy of a card
+  answered in the project chat, do not.
+- **A message the coordinator mentions did not arrive attached:** ask the coordinator, never the user, to
+  send it again by its id. `mcp__hearthbot__read_messages_by_id` shows its words meanwhile: use them for
+  ordinary work, and hold only the step that needs approval. Everything else goes on.
+- **The user's go-ahead for T<n>** ("looks good", "land it") arrives here too, attached. Its branch already
+  in the queue → land it at its turn. Not yet finished → send the ticket's session the go-ahead with the
+  message id, so it finishes now even when the coordinator's copy to its thread is slow.
+- **A refused merge, push or command** is reported with its exact words, never worked around.
+
+## The dashboard
+
+The same facts and estimates show in three places, all read through `roadmap/scripts/state.ts`:
+
+- **The dashboard page**, an artifact in the Claude project, which the user keeps open beside the project
+  chat. It lists what waits for them, with the links to open (`tk waits --link`), what is being built and for how long, the merge queue, what is
+  next, what landed today, the computer's CPU, load, memory and disk, and the week's usage: the share used, when
+  it resets, the points used an hour, and whether that rate lasts until the reset. Its button opens it as its own window, which can stay on top of the app;
+  a mod's panel cannot draw on a Claude project's page.
+- **A panel beside the roadmap thread**, when that thread is open in the Claude app's Code tab.
+  `/roadmap-dash` opens it again after it is closed.
+- **`dash.ts` in a terminal**, as with `/roadmap`.
+
+All three list the agents each session has running now, under `Agents`: its type, what it was
+started for, its model and how long it has run. `roadmap/scripts/tree.ts` prints the whole tree,
+finished agents counted, and is what the roadmap thread reads when the user asks what is running.
+The coordinator reports each ticket's thread ("T<n> runs in thread <id>"): run `tk.ts thread T<n>
+<id>`, and the tree names it on the ticket's line, so a ticket is steered by its thread, never by a guess.
+
+The `roadmap-dashboard` mod (`~/.claude/skills/roadmap-dashboard/`) loads by itself in every session and
+acts only in the one that claimed the roadmap role outside a terminal. There it draws the panel and
+sends `scripts/snapshot.ts`'s output to the page's database whenever it changes. The page says how old
+its data is once it goes 12 minutes without any. No step of the loop updates it by hand.
+
+## Per project
+
+`~/.claude/roadmap-projects/<slug>/coordinated.json` holds `maxTickets` (a cap on tickets at once, or `null` for as many as the machine holds,
+by the measured limits: memory, cores, and the test lock's free time across the runs it lets share it, which the
+repo's lock declares as `DEFAULT_SLOTS` and the variable in its config's `testLock` overrides)
+`paceUsage` (`true` to hold tickets to the weekly usage pace, see the roadmap thread's "Usage pace"),
+and `dashboardPage` (the dashboard artifact's slug). With `dashboardPage` null, the roadmap thread makes
+the page at its start: publish `page/index.html` as a private artifact titled `Roadmap`, declare on
+it `db` with one rule (path `""`, read `view`, write `owner`) and `desktop` with `{}`, save the slug, commit it, and post the page in
+the thread.
+
+`<slug>/coordinated.md` beside it says how this repo's links are made and which tickets have nothing to try. The repo,
+Roadmap, gates and ranking stay in `/roadmap`'s own project files. `/roadmap-ticket-init` writes all four
+files; `/workflow-edit` says where a change goes.
+
+Source: `~/.claude/skills/coordinated-roadmap/scripts/capacity.ts`, `~/.claude/skills/roadmap/scripts/state.ts`
