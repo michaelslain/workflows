@@ -180,11 +180,15 @@ function fit(host){
   // --tile-h is the tile's height in the panel's own pixels, for a panel that stretches a graph to fill it
   const at=z=>{host.style.minHeight='';host.style.removeProperty('--tile-h');if(P)host.style.setProperty('--u',p/Math.max(z,SMALL*p/P[0])+'px');host.style.width=W/z+'px';host.style.transform=z===1?'':'scale('+z+')';dispatchEvent(new Event('resize'));const ok=host.offsetHeight*z<=H+1;host.style.minHeight=H/z+'px';host.style.setProperty('--tile-h',H/z+'px');return ok}
   const cut=r=>drops.forEach(e=>e.style.display=+e.dataset.drop>=r?'none':'')
+  delete host.dataset.tight
   cut(Infinity)
   // alone, a panel is full size with nothing dropped, and scrolls when it is longer than the window
   if(view){at(BIG*READ);return}
   if(at(BIG))return
   for(const r of [Infinity,...ranks]){cut(r);if(at(SMALL)){let lo=SMALL,hi=BIG;for(let i=0;i<5;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo);return}}
+  // a panel that names a part of itself to scroll ([data-scroll]) stays at the smallest readable size: it is
+  // told so with data-tight, takes the tile's height from --tile-h and scrolls that part inside it
+  if(root.querySelector('[data-scroll]')){at(SMALL);host.dataset.tight='';return}
   // past that a ruled panel leaves the sheet's lines: its squares shrink with it, so it still fits
   let lo=.2,hi=SMALL;for(let i=0;i<7;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo)
 }

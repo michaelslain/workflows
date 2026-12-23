@@ -44,13 +44,16 @@ h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin
 :host([data-solo]) #tree{flex:1;min-height:0;padding:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 :host([data-solo]) #tree.drag{cursor:grabbing}
 :host([data-solo]) #canvas{margin:0;transform-origin:0 0}
+/* a tree too tall for its tile even at the smallest size scrolls inside it */
+:host([data-tight]) main{display:flex;flex-direction:column;height:var(--tile-h);box-sizing:border-box}
+:host([data-tight]) #tree{flex:1;min-height:0;overflow:auto}
 /* on a phone's home the diagram is a list: one box under another, indented by its depth, as wide as the tile */
 :host([data-phone]:not([data-solo])) #canvas .node{max-width:100%}
 #key{color:var(--soft);font-size:13px;margin:0 0 18px}#key i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin:0 6px 0 0}#key i+i,#key span i{margin-left:14px}#key .o{background:none;border:1px solid var(--soft)}
 </style></head><body><main>
 <header><div id="n" hidden></div><div><h1 id="head">Loading the agents…</h1><p id="sub"></p><p id="stale" hidden></p></div></header>
 <p id="key" hidden><i></i>running<span><i class="o"></i>not running</span><button id="fit" type="button">whole tree</button></p>
-<div id="tree"><div id="canvas"></div></div>
+<div id="tree" data-scroll><div id="canvas"></div></div>
 </main><script>{
 const $=id=>document.getElementById(id),MIN=60000,STALE=12*MIN
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -73,18 +76,13 @@ function sessionOf(s,now,extra){
   const kids=[...agentsOf(s,null,now),...extra]
   return box(run?'on':'off',s.role==='roadmap'?'Roadmap':s.role==='session'?s.title:s.ticket+' '+s.title,[s.state==='working'?'':on,s.model,s.startedAt?dur(now-s.startedAt):''].filter(Boolean).join(' // '),kids,run)
 }
-// a tidy tree: leaves take the next column, a parent sits over the middle of its children
-function place(n,depth,st){
-  n.y=depth*(H+GY);st.depth=Math.max(st.depth,depth)
-  if(!n.kids.length)n.x=st.next++*(W+GX)
-  else{for(const k of n.kids)place(k,depth+1,st);n.x=(n.kids[0].x+n.kids.at(-1).x)/2;if(U)n.x=Math.round(n.x/U)*U}
-}
-// the list on a phone's home: a box a line down from the last, a step in from its parent
+// a box's height: an idle childless one is a single line until opened
+const tall=n=>n.cls==='off'&&!n.kids.length&&!open.has(n.name)?(U?U+1:26):(U?3*U+1:H)
+// a list, for a column and for a phone's home: a box a line down from the last, a step in from its parent
 function stack(n,depth,st){
-  n.x=depth*st.step;n.y=st.y
-  n.w=U?Math.floor((st.wide-n.x)/U)*U+1:st.wide-n.x
-  n.h=n.cls==='off'&&!n.kids.length&&!open.has(n.name)?(U?U+1:26):(U?3*U+1:H)
-  st.y+=n.h-(U?1:0)+st.gap
+  n.list=true;n.x=st.x+depth*st.step;n.y=st.y;n.h=tall(n)
+  if(st.wide)n.w=U?Math.floor((st.wide-n.x)/U)*U+1:st.wide-n.x
+  st.deep=Math.max(st.deep,depth);st.y+=n.h-(U?1:0)+st.gap
   for(const k of n.kids)stack(k,depth+1,st)
 }
 function paint(n,svg,into){
@@ -95,7 +93,7 @@ function paint(n,svg,into){
   d.style.left=n.x+'px';d.style.top=n.y+'px';if(n.w)d.style.width=n.w+'px';into.append(d)
   for(const k of n.kids){
     const x1=n.x+W/2,y1=n.y+H,x2=k.x+W/2,y2=k.y,m=(y1+y2)/2
-    const line=n.w?`M${n.x+(k.x-n.x)/2},${n.y+n.h} V${k.y+(U||26)/2} H${k.x}`:`M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`
+    const line=n.list?`M${n.x+(k.x-n.x)/2},${n.y+n.h} V${k.y+(U||26)/2} H${k.x}`:`M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`
     const p=document.createElementNS(NS,'path');p.setAttribute('d',line);if(k.live)p.classList.add('live');svg.append(p)
     paint(k,svg,into)
   }
@@ -112,7 +110,7 @@ function draw(){
   $('sub').textContent=live.length?'for '+plural(live.length,'ticket')+' in progress':'no ticket in progress'
   $('stale').hidden=!old;$('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
   const kids=[...live,...rest].map(s=>sessionOf(s,now,[]))
-  const top=root?sessionOf(root,now,kids):box('off','Roadmap','',kids,false),st={next:0,depth:0}
+  const top=root?sessionOf(root,now,kids):box('off','Roadmap','',kids,false)
   // on a ruled sheet a box is eight squares by three, a square apart, two between the rows
   U=document.documentElement.dataset?.paper?parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u'))||0:0
   if(U){W=8*U;H=3*U;GX=U;GY=2*U}
@@ -122,22 +120,26 @@ function draw(){
   const tops=d.root?[box('off',d.root.title,d.root.where,under,under.some(k=>k.live))]:under
   const c=$('canvas'),svg=document.createElementNS(NS,'svg')
   if(phone()&&!solo()){
-    const at={y:0,step:U||18,gap:U||10,wide:$('tree').clientWidth}
+    const at={x:0,y:0,deep:0,step:U||18,gap:U||10,wide:$('tree').clientWidth}
     for(const t of tops)stack(t,0,at)
     cam=null;moved=false
     c.style.cssText='width:'+at.wide+'px;height:'+(at.y-at.gap)+'px'
     c.replaceChildren(svg);for(const t of tops)paint(t,svg,c)
     return
   }
-  for(const t of tops)place(t,0,st)
-  const w=st.next*(W+GX)-GX,h=st.depth*(H+GY)+H
+  // the root on top, its children side by side, all that is under each of them a list in its column
+  const cols=d.root?tops[0].kids:tops,step=U||18,gap=U||10
+  let x=0,h=H
+  for(const t of cols){const at={x,y:d.root?H+GY:0,deep:0,step,gap};stack(t,0,at);x+=W+at.deep*step+GX;h=Math.max(h,at.y-gap)}
+  const w=x-GX
+  if(d.root){const r=tops[0],m=(cols[0].x+cols.at(-1).x)/2;r.x=U?Math.round(m/U)*U:m;r.y=0}
   // shrink to fit its tile or window, down to 45%; past that, and when the panel is shown alone, the diagram scrolls sideways
   c.style.width=w+'px';c.style.height=h+'px';c.style.zoom=solo()?1:Math.max(.45,Math.min(1,$('tree').clientWidth/w))
   // the diagram stands in the middle of its tile, moved whole squares
   if(U&&!solo())c.style.marginLeft=(+c.style.zoom===1?Math.max(0,Math.floor(($('tree').clientWidth-w)/2/U)*U):0)+'px'
   c.replaceChildren(svg);for(const t of tops)paint(t,svg,c)
   // a phone's canvas opens at full size on the root, where its words can be read; the others open on the whole tree
-  if(solo()){c.style.marginLeft='';cam&&moved?show():phone()?on(tops[0]):whole()}else{cam=null;moved=false;c.style.transform=''}
+  if(solo()){c.style.marginLeft='';cam&&moved?show():phone()?on(tops[0]):fitted()}else{cam=null;moved=false;c.style.transform=''}
   // a diagram wider than the window opens with the roadmap in view
   if(!seen){seen=true;const z=+c.style.zoom;$('tree').scrollLeft=(top.x+W/2)*z-$('tree').clientWidth/2}
 }
@@ -153,10 +155,12 @@ const scale=()=>{const h=$('tree'),w=h.offsetWidth;return w?h.getBoundingClientR
 const show=()=>{$('canvas').style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.k})`}
 // the whole tree in view, never larger than its own size, on the sheet's lines when it has room
 function whole(){
-  const t=$('tree'),c=$('canvas'),w=c.offsetWidth+(phone()?1:0),h=c.offsetHeight;if(!w||!h||!t.clientWidth)return
+  const t=$('tree'),c=$('canvas'),w=c.offsetWidth+(phone()?1:0),h=c.offsetHeight+1;if(!w||!h||!t.clientWidth)return
   const k=Math.min(1,t.clientWidth/w,t.clientHeight/h),x=(t.clientWidth-w*k)/2
   cam={x:U&&k===1?Math.floor(x/U)*U:x,y:0,k};moved=false;show()
 }
+// fitted now and again a moment later, when the dashboard has given the panel its height
+const fitted=()=>{whole();setTimeout(()=>{if(solo()&&!moved)whole()})}
 // a phone keeps the whole tree once asked for it, through the next redraw
 const all=()=>{whole();moved=phone()}
 $('fit').addEventListener('click',all)
