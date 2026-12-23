@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { busy, draw, endsOf, lastOf, subsOf, type Node } from './tree.ts'
+import { busy, draw, ended, endsOf, lastOf, subsOf, type Node } from './tree.ts'
 
 const line = (at: string, body: string) => `{"timestamp":"${at}",${body}}\n`
 
@@ -43,6 +43,15 @@ test('an agent its session stopped is done, and running again once it writes aft
     const subs = subsOf(join(root, 'sess.jsonl'), now)
     expect(subs.map(s => [s.id, s.state, s.parent])).toEqual([['b', 'running', 'a'], ['a', 'done', undefined]])
     expect(endsOf('no notices here', ['a']).size).toBe(0)
+})
+
+test('an agent whose parent ended after its last write is done', () => {
+    const subs = ended([
+        { type: 'reviewer', what: '', model: '', state: 'done', minutes: 5, last: '', id: 'a', endedAt: 2_000_000 },
+        { type: 'agent', what: '', model: '', state: 'running', minutes: 5, last: '', id: 'b', parent: 'a', endedAt: 1_000_000 },
+        { type: 'agent', what: '', model: '', state: 'running', minutes: 5, last: '', id: 'c', parent: 'b', endedAt: 900_000 },
+    ])
+    expect(subs.map(s => [s.id, s.state])).toEqual([['a', 'done'], ['b', 'done'], ['c', 'done']])
 })
 
 test('the last model and tool of a transcript', () => {

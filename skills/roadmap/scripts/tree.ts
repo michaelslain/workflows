@@ -48,11 +48,11 @@ function tail(file: string, bytes = 200_000): string {
         closeSync(fd)
     }
 }
-const head = (file: string) => {
+const head = (file: string, bytes = 4000) => {
     const fd = openSync(file, 'r')
     try {
-        const buf = Buffer.alloc(4000)
-        return buf.toString('utf8', 0, readSync(fd, buf, 0, 4000, 0))
+        const buf = Buffer.alloc(bytes)
+        return buf.toString('utf8', 0, readSync(fd, buf, 0, bytes, 0))
     } finally {
         closeSync(fd)
     }
@@ -84,7 +84,7 @@ export function subsOf(transcript: string, now: number): Sub[] {
     const files = readdirSync(dir).filter(f => f.endsWith('.meta.json'))
     const idOf = (f: string) => f.replace(/^agent-/, '').replace(/\.meta\.json$/, '')
     const ends = existsSync(transcript) ? endsOf(tail(transcript, 6_000_000), files.map(idOf)) : new Map<string, number>()
-    return files
+    const subs = files
         .flatMap(f => {
             const log = join(dir, f.replace(/\.meta\.json$/, '.jsonl'))
             let meta: { agentType?: string; description?: string; model?: string; pickedEffortModel?: string; finished?: boolean; parentAgentId?: string }
@@ -103,6 +103,35 @@ export function subsOf(transcript: string, now: number): Sub[] {
             return [{ type: meta.agentType ?? 'agent', what: meta.description ?? '', model: short(meta.model ?? last.model), state: running ? ('running' as const) : ('done' as const), minutes: Math.round(((running ? now : ended) - started) / 60_000), last: last.tool, id: idOf(f), startedAt: started, endedAt: ended, ...(meta.parentAgentId ? { parent: meta.parentAgentId } : {}) }]
         })
         .sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || a.minutes - b.minutes)
+    return ended(subs)
+}
+
+/** An agent ends with the agent that started it: one whose parent is done, and that wrote nothing after the
+ *  parent ended, is done, whatever its own files say. */
+export function ended(subs: Sub[]): Sub[] {
+    const by = new Map(subs.map(s => [s.id, s]))
+    for (let again = true; again; ) {
+        again = false
+        for (const s of subs) {
+            const up = s.parent ? by.get(s.parent) : undefined
+            if (s.state === 'running' && up?.state === 'done' && (s.endedAt ?? 0) <= (up.endedAt ?? 0) + 5_000) {
+                s.state = 'done'
+                again = true
+            }
+        }
+    }
+    return subs.sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || a.minutes - b.minutes)
+}
+
+/** What a session was started to do, from the first message it was given: a ticket's number, `roadmap`, or
+ *  nothing for any other session. A thread of a Claude project is started by a note after its instructions. */
+export function startedAs(transcript: string): string | null {
+    if (!existsSync(transcript)) return null
+    const first = head(transcript, 400_000).split('\n').find(l => l.includes('"type":"user"')) ?? ''
+    const text = first.slice(Math.max(first.lastIndexOf('<note>'), first.lastIndexOf('\\u003cnote'), 0))
+    const ticket = text.match(/skills\/ticket\/SKILL\.md and follow it for ([A-Z]+\d+)|^[^<]*"\/ticket ([A-Z]+\d+)/)
+    if (ticket) return ticket[1] ?? ticket[2]
+    return /coordinated-roadmap\/SKILL\.md\s+and run the roadmap thread|"(content|text)":"\/(coordinated-)?roadmap\b/.test(text) ? 'roadmap' : null
 }
 
 function node(role: Node['role'], id: string | null, title: string, live: Map<string, Agent>, now: number, extra: Partial<Node> = {}): Node {
@@ -147,7 +176,16 @@ export function tree(now = Date.now(), running: Ticket[] = readTickets()?.[1]?.t
     // every other live session working in this project's folder, under the name it gave itself or its session's name
     const seen = new Set(out.map(n => n.session))
     const names = sessionNames()
-    for (const a of agents) if (!seen.has(a.sessionId) && (a.cwd === REPO || a.cwd?.startsWith(REPO + '/'))) out.push(node('session', a.sessionId, names[a.sessionId] ?? a.name, live, now))
+    for (const a of agents) {
+        if (seen.has(a.sessionId) || !(a.cwd === REPO || a.cwd?.startsWith(REPO + '/'))) continue
+        const n = node('session', a.sessionId, names[a.sessionId] ?? a.name, live, now)
+        // a session whose ticket landed, or that handed the roadmap over, is finished: it leaves the tree
+        // unless an agent of its own still runs, and then it keeps the name of what it was
+        const was = names[a.sessionId] ? null : startedAs(transcriptsOf(a.sessionId)[0] ?? '')
+        if (was && !n.agents.length) continue
+        if (was) n.title = was === 'roadmap' ? 'an earlier roadmap session' : `${was}, landed`
+        out.push(n)
+    }
     return out
 }
 
