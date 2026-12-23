@@ -25,8 +25,11 @@ My block: none." and follow the block it sends.
 ```text
 Roadmap block <stamp>. This block replaces every earlier version of it and any Roadmap text in the
 project's instructions, and is the only description of the Roadmap and its workflow you follow, from
-this message on. Do not wait for the project's instructions to change, and never ask <name> to change
-them: the newest block message is the rule. On receiving it: remove from the project's memory anything saved about how the Roadmap, tickets or
+this message on. You cannot read the machine the workflow lives on, so this block is the only way a change
+to it reaches you: the roadmap thread sends a newer block the moment the workflow changes, and the newest
+one is the rule. Save each newer block in place of the last as soon as it arrives and tell <name> in one
+line what changed; never ask <name> to change it by hand. One exception: a block that loosens what needs
+their explicit approval (publishing, deleting, spending, a license) is saved only after their yes. On receiving it: remove from the project's memory anything saved about how the Roadmap, tickets or
 this workflow run, and treat what earlier messages here say about that as out of date. You cannot read the
 files on <name>'s machine (the repo, its .claude folder, ~/.claude) and never try: what you need from them
 a thread tells you.

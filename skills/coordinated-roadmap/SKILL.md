@@ -62,7 +62,9 @@ refused by the Skill tool: Read `~/.claude/skills/<name>/SKILL.md` and follow it
    block. The prompt that started this thread ends `My block: <stamp>`. When it names another stamp, `none`,
    or nothing, send the coordinator the block `block.ts` prints, with every other `<…>` filled in, as a
    message. The coordinator follows it from that message on; the project's instructions are not edited
-   and the user is not asked. After any change to the block while this thread runs, send it again.
+   and the user is not asked. After sending it, run `capacity.ts block-sent`. When the watcher ends with
+   `block:`, the block changed while this thread runs: send the filled block again in that turn, then
+   `capacity.ts block-sent`.
    **A message from the coordinator that starts `workflow fault:`** is filed, not answered: append it as
    one line, `- <its words> (from: the coordinator of <slug>)`, to `~/.claude/workflow/engine-requests.md`,
    and reply `filed`. `/roadmap`'s "Engine requests" takes it from there.
@@ -242,6 +244,9 @@ With `dashboardPage` null, the roadmap thread makes the artifact at its start:
 `.claude/coord/dashboard/` and prints the file list; publish those files as a private artifact titled `Roadmap`, declare on
 it `db` with one rule (path `""`, read `view`, write `owner`) and `desktop` with `{}`, save the slug, commit it, and post the page in
 the thread. After a change to `panels` or to a panel's page, stage and publish the files again to the same artifact.
+
+**On a phone** (a window narrower than 700px) Home stacks the tiles in one column and scrolls, each panel at its natural height, and its host carries `data-phone`. A project's own panel
+adapts to that width itself, and is looked at headless at 390px wide, light and dark, before it is published (`~/.claude/rules/artifacts-work-on-a-phone.md`).
 
 **Who changes what.** The shell, the two built-in panels and the scripts are the engine: a change to them goes through
 `/workflow-edit`, from the session that owns workflow changes (a project's workflow engineer thread where it has one). The project's own

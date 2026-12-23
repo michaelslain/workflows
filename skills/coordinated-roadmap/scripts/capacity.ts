@@ -28,6 +28,7 @@ import { join } from 'node:path'
 import { withFileLock } from '../../roadmap/scripts/lock.ts'
 import { newlySlow, slowTickets } from '../../roadmap/scripts/slow.ts'
 import { look, sleepWatch } from '../../roadmap/scripts/watch.ts'
+import { stampOf, template } from './block.ts'
 import { describe as usageWhy, pace, readReadings, usageStop } from './usage.ts'
 import { answered, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, pausedUntil, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
 
@@ -369,6 +370,15 @@ export function readyWaiting(r: { start: number; ready: string[]; held: string |
     return due ? [`ready-waiting: ${waiting.length} ready, none started for ${Math.round((now - next.since) / 60_000)}m // why: ${why} // do: if this limit is wrong or stale, fix it or file a workflow fault; otherwise tell the coordinator in one line why nothing starts`] : []
 }
 
+// The coordinator cannot read this machine: a block that changed under a running thread is sent at once.
+const BLOCK_SENT = join(COORD, 'block-sent')
+export function blockNote(now = stampOf(template()), file = BLOCK_SENT): string[] {
+    const sent = existsSync(file) ? readFileSync(file, 'utf8').trim() : null
+    // no record yet: the thread's start sends the block, so the current one counts as sent
+    if (sent === null) writeFileSync(file, now + '\n')
+    return sent !== null && sent !== now ? [`block: the coordinator's block changed (${sent} to ${now}) // do: send the coordinator the block block.ts prints, every <…> filled in, then run capacity.ts block-sent`] : []
+}
+
 async function watch(found: (notes: string[]) => void) {
     const parent = process.ppid
     const since = Date.now()
@@ -386,7 +396,7 @@ async function watch(found: (notes: string[]) => void) {
             const seen = look(() => newlySlow(r.slow))
             fixed.push(...seen.fixed)
             const woke = slept()
-            const notes = [...(woke ? [woke] : []), ...needsThread(prev, r, Date.now(), since), ...seen.wake, ...usageStopNote(), ...readyWaiting(r, Date.now())]
+            const notes = [...(woke ? [woke] : []), ...needsThread(prev, r, Date.now(), since), ...seen.wake, ...usageStopNote(), ...readyWaiting(r, Date.now()), ...blockNote()]
             if (r.start || notes.length) {
                 found([...notes, ...fixed])
                 return r
@@ -412,7 +422,11 @@ export async function main(args: string[]) {
     // held around reading and writing handed-out.json, so two runs never give out the same ticket
     const locked = <T>(fn: () => T) => withFileLock(LOCK, fail, fn)
     try {
-        if (cmd === 'forget') {
+        if (cmd === 'block-sent') {
+            mkdirSync(COORD, { recursive: true })
+            writeFileSync(BLOCK_SENT, stampOf(template()) + '\n')
+            console.log(`block ${stampOf(template())} recorded as sent`)
+        } else if (cmd === 'forget') {
             locked(() => {
                 const h = readHanded()
                 if (!arg || !(arg in h)) throw new Error(`${arg ?? 'no ticket'} is not handed out`)
@@ -447,7 +461,7 @@ export async function main(args: string[]) {
                 if (cmd !== 'watch' && !r.held && spawnSync('pgrep', ['-f', 'scripts/(watch.ts --coordinated|capacity.ts watch)']).status !== 0)
                     console.log('watch: no watch.ts --coordinated is running; start it again in the background')
             }
-        } else throw new Error(`unknown command ${cmd}: use start [N], watch, forget T<n>, or no command`)
+        } else throw new Error(`unknown command ${cmd}: use start [N], watch, forget T<n>, block-sent, or no command`)
     } catch (e) {
         console.error(`capacity: ${(e as Error).message}`)
         process.exit(1)

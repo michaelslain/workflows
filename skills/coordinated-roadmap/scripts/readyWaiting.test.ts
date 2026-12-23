@@ -18,3 +18,12 @@ test('ready tickets that do not start are said once after ten minutes, with what
     expect(readyWaiting({ ...r, start: 1 }, t0 + 73 * 60_000, file)).toEqual([])
     expect(readyWaiting({ ...r, handed: { T1: 1, T2: 1 } }, t0 + 99 * 60_000, file)).toEqual([])
 })
+
+test('a block that changed under a running thread is said until it is sent', async () => {
+    const { blockNote } = await import('./capacity.ts')
+    const file = join(mkdtempSync(join(tmpdir(), 'bl-')), 'sent')
+    expect(blockNote('aaaa1111', file)).toEqual([])
+    expect(blockNote('aaaa1111', file)).toEqual([])
+    expect(blockNote('bbbb2222', file)[0]).toStartWith("block: the coordinator's block changed (aaaa1111 to bbbb2222)")
+    expect(blockNote('bbbb2222', file).length).toBe(1)
+})
