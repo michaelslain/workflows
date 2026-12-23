@@ -2,8 +2,10 @@
 
 ## 1. The gate and the tests the change reaches
 
-The repo's gate (the notes' Gates), the focused tests of every piece the change adds, and the slow
-suites the gate leaves for later, run once the branch is final. Typecheck every workspace the
+The repo's gate (the notes' Gates), the focused tests of every piece the change adds, and those slow
+suites the gate leaves for later that the change's files reach, run once the branch is final. A ticket
+never runs the repo's whole test set on its branch: the push runs it once for everything that landed,
+and every ticket's tests wait in one line behind it. Typecheck every workspace the
 change touched. A later fix reruns only what changed since the last full pass.
 
 ## 2. The look, for anything a person sees
