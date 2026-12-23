@@ -12,19 +12,25 @@ body{background:var(--bg);color:var(--ink);font:15px/1.45 "IBM Plex Mono",ui-mon
 /* one screen: equal tiles fill the window exactly and nothing scrolls. A panel too big for its tile first drops
    the sections it marks with data-drop, highest number first, then is drawn smaller. The seam is one faint line. */
 html,body{overflow:hidden}
-#grid{display:grid;gap:1px;background:var(--seam);height:100vh;grid-auto-rows:1fr}
+#grid{display:grid;gap:1px;background:var(--seam);height:100vh;grid-auto-rows:1fr;padding-top:28px}
+/* the views: home, then each panel alone; the one shown is in ink */
+#bar{position:fixed;left:0;top:0;height:28px;z-index:1;display:flex;align-items:center;gap:20px;padding:0 12px;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
+#bar:empty{display:none}#bar a{color:var(--soft);text-decoration:none}#bar a:hover,#bar a[aria-current]{color:var(--ink)}#bar a[aria-current]{text-decoration:underline;text-underline-offset:3px}
+/* a panel alone may be longer or wider than the window: it scrolls */
+body[data-view] .pane{overflow:auto}body[data-view] .tab{display:none!important}
 .cell{background:var(--bg);overflow:hidden;min-width:0;min-height:0;display:flex;flex-direction:column}
 .pane{flex:1;min-height:0;overflow:hidden;position:relative}
 .pane>div{display:block;position:absolute;top:0;left:0;transform-origin:0 0}
 /* a tile's title strip, for a look that frames its tiles */
-.tab{display:none}
+.tab{display:none;color:inherit;text-decoration:none}
 /* a project's look: graph paper is a sheet ruled in even fine lines; the panels are drawn on it bare */
 body.graph-paper{--bg:light-dark(#fbfaf4,#0c1222);--fine:light-dark(rgba(38,84,196,.10),rgba(150,172,255,.07));
-  background:linear-gradient(var(--fine) 1px,transparent 1px) 0 0/16px 16px,linear-gradient(90deg,var(--fine) 1px,transparent 1px) 0 0/16px 16px,var(--bg)}
+  background:linear-gradient(var(--fine) 1px,transparent 1px) 0 0/var(--p,16px) var(--p,16px),linear-gradient(90deg,var(--fine) 1px,transparent 1px) 0 0/var(--p,16px) var(--p,16px),var(--bg)}
 /* one ink on the sheet: every tile is a framed plate with its title in a strip, as on a drawing */
 body.graph-paper{--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4)}
 /* every frame, strip and row sits on the sheet's lines: tile() sizes the tiles in whole squares and a panel's own page starts on a line */
 body.graph-paper #grid{background:none;gap:15px;align-content:start;justify-content:start}
+body.graph-paper #bar{padding:0 15px}
 body.graph-paper .pane>div{top:-1px;left:-1px}
 body.graph-paper .cell{background:none;border:1px solid var(--ink)}
 body.graph-paper .tab{display:flex;flex:none;align-items:center;height:16px;padding:0 15px;border-bottom:1px solid var(--ink);font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
@@ -33,7 +39,7 @@ body.graph-paper .tab{display:flex;flex:none;align-items:center;height:16px;padd
 </style>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay"]}</script>
 </head><body>
-<div id="grid"></div><p id="note">Loading the dashboard…</p>
+<nav id="bar"></nav><div id="grid"></div><p id="note">Loading the dashboard…</p>
 <script>{
 // Each panel is an ordinary page file of this artifact. The shell draws it inside a tile, in the page
 // itself: its styles stay inside the tile, its script sees the tile as its document, and the
@@ -44,6 +50,8 @@ const MIN_W=280
 const SMALL=.55
 // and no larger than this share: the dashboard is read at a glance, so its text is small
 const BIG=.68
+// a panel alone is drawn this many times larger than in a tile at its largest, on squares as much larger
+const READ=1.5
 // math is typeset by KaTeX: the shell loads it once, and a panel's script finds it as window.katex
 const KATEX='https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min'
 // one typeface for the whole dashboard, whatever each panel's page asks for
@@ -59,34 +67,50 @@ const EMPTY=.35
 const grid=document.getElementById('grid'),note=document.getElementById('note')
 const say=t=>{note.hidden=!t;note.textContent=t??''}
 window.__panels={}
+// the view: '' is home, every panel in a tile; a panel's name is that panel alone, full size, in the address after #
+let view=''
+const bar=document.getElementById('bar'),cells=()=>[...grid.children]
+function go(){
+  const want=decodeURIComponent(location.hash.slice(1)),had=view;view=cells().some(c=>c.dataset.name===want)?want:''
+  for(const c of cells()){c.style.display=view&&c.dataset.name!==view?'none':'';const p=c.querySelector('.pane');if(view!==had)p.scrollTop=p.scrollLeft=0;p.firstChild.toggleAttribute('data-solo',!!view)}
+  for(const a of bar.children)a.toggleAttribute('aria-current',a.dataset.name===view)
+  document.body.toggleAttribute('data-view',!!view)
+  tile()
+}
 function tile(){
-  const n=grid.children.length;if(!n)return
-  const W=grid.clientWidth,H=innerHeight
+  const n=view?1:grid.children.length;if(!grid.children.length)return
+  const W=innerWidth,H=innerHeight
   let cols=1,best=Infinity
   for(let c=1;c<=Math.min(n,Math.max(1,Math.floor(W/MIN_W)));c++){const r=Math.ceil(n/c),off=Math.abs(Math.log((W/c)/(H/r)))+EMPTY*(r*c-n);if(off<best){best=off;cols=c}}
   grid.style.gridTemplateColumns='repeat('+cols+',1fr)'
   const P=PAPER[document.body.className]
   if(P){
-    // a tile is a whole number of squares, frame on a line at each side; what the window has left over is split around the sheet
-    const p=P[0],snap=(S,k)=>{const c=Math.max(1,Math.floor((S-2*p-1-(k-1)*p)/(k*p))),e=Math.max(0,Math.floor((S-(k*c*p+(k-1)*p+1)-2*p)/2));return[c*p+1,p+e,e%p]}
-    const [w,px,ox]=snap(W,cols),[h,py,oy]=snap(H,Math.ceil(n/cols))
-    grid.style.gridTemplateColumns='repeat('+cols+','+w+'px)';grid.style.gridAutoRows=h+'px';grid.style.padding=py+'px '+px+'px'
-    document.body.style.backgroundPosition=ox+'px '+oy+'px'
-    for(const host of grid.querySelectorAll('.pane>div'))host.dataset.paper=[...P,ox,oy].join(',')
+    // a tile is a whole number of squares, frame on a line at each side; what the window has left over is split around the sheet.
+    // The bar of views takes the row of squares above the tiles. A panel alone is read on a sheet of larger squares.
+    const p=pitch(),snap=(S,k,top)=>{const c=Math.max(1,Math.floor((S-top-p-1-(k-1)*p)/(k*p))),e=Math.max(0,Math.floor((S-(k*c*p+(k-1)*p+1)-top-p)/2));return[c*p+1,top+e,e%p]}
+    const [w,px,ox]=snap(W,cols,p),[h,py,oy]=snap(H,Math.ceil(n/cols),2*p)
+    grid.style.gridTemplateColumns='repeat('+cols+','+w+'px)';grid.style.gridAutoRows=h+'px';grid.style.padding=py+'px '+px+'px';grid.style.gap=(p-1)+'px'
+    document.body.style.setProperty('--p',p+'px');document.body.style.backgroundPosition=ox+'px '+oy+'px'
+    bar.style.cssText='left:'+px+'px;top:'+(py-p)+'px;height:'+p+'px'
+    for(const host of grid.querySelectorAll('.pane>div'))host.dataset.paper=[p,P[1],ox,oy].join(',')
   }
   fitAll()
 }
+const pitch=()=>{const P=PAPER[document.body.className];return P?P[0]*(view?READ:1):0}
 // fit one panel to its tile: sections back, then dropped one rank at a time, then the scale that fits
 const hosts=[]
 let fitting=false,queued=0
 function fit(host){
   const cell=host.parentElement,P=PAPER[document.body.className],W=cell.clientWidth+(P?1:0),H=cell.clientHeight+(P?1:0),root=host.shadowRoot;if(!W||!H)return
+  const p=pitch()
   const drops=[...root.querySelectorAll('[data-drop]')],ranks=[...new Set(drops.map(e=>+e.dataset.drop))].sort((a,b)=>b-a)
   // the panel's own background fills the tile once the scale is settled
   // --tile-h is the tile's height in the panel's own pixels, for a panel that stretches a graph to fill it
-  const at=z=>{host.style.minHeight='';host.style.removeProperty('--tile-h');if(P)host.style.setProperty('--u',P[0]/Math.max(z,SMALL)+'px');host.style.width=W/z+'px';host.style.transform=z===1?'':'scale('+z+')';dispatchEvent(new Event('resize'));const ok=host.offsetHeight*z<=H+1;host.style.minHeight=H/z+'px';host.style.setProperty('--tile-h',H/z+'px');return ok}
+  const at=z=>{host.style.minHeight='';host.style.removeProperty('--tile-h');if(P)host.style.setProperty('--u',p/Math.max(z,SMALL*p/P[0])+'px');host.style.width=W/z+'px';host.style.transform=z===1?'':'scale('+z+')';dispatchEvent(new Event('resize'));const ok=host.offsetHeight*z<=H+1;host.style.minHeight=H/z+'px';host.style.setProperty('--tile-h',H/z+'px');return ok}
   const cut=r=>drops.forEach(e=>e.style.display=+e.dataset.drop>=r?'none':'')
   cut(Infinity)
+  // alone, a panel is full size with nothing dropped, and scrolls when it is longer than the window
+  if(view){at(BIG*READ);return}
   if(at(BIG))return
   for(const r of [Infinity,...ranks]){cut(r);if(at(SMALL)){let lo=SMALL,hi=BIG;for(let i=0;i<5;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo);return}}
   // past that a ruled panel leaves the sheet's lines: its squares shrink with it, so it still fits
@@ -101,8 +125,8 @@ const later=()=>{if(fitting)return;clearTimeout(queued);queued=setTimeout(fitAll
 // a panel's stylesheet, moved from a whole page onto its tile
 const scoped=css=>css.replace(/:root\[([^\]]+)\]/g,':host([$1])').replace(/:root\b/g,':host').replace(/(^|[},])\s*(?:html|body)(?=[\s,{])/g,'$1:host')
 async function mount(p,db,i){
-  const cell=document.createElement('div'),tab=document.createElement('div'),pane=document.createElement('div'),host=document.createElement('div')
-  tab.className='tab';tab.textContent=p.title??p.name
+  const cell=document.createElement('div'),tab=document.createElement('a'),pane=document.createElement('div'),host=document.createElement('div')
+  tab.className='tab';tab.textContent=p.title??p.name;tab.href='#'+encodeURIComponent(p.name);cell.dataset.name=p.name
   cell.className='cell';pane.className='pane';pane.append(host);cell.append(tab,pane);grid.append(cell)
   const theme=document.documentElement.dataset.theme;if(theme)host.dataset.theme=theme
   const root=host.attachShadow({mode:'open'})
@@ -138,9 +162,14 @@ async function show(list,db,look,font){
     FONT='"'+font.family+'",'+(/^[\w ,-]+$/.test(font.fallback??'')?font.fallback:'serif');document.body.style.fontFamily=FONT
     await Promise.race([Promise.all(font.faces.map(f=>document.fonts.load((f.style==='italic'?'italic ':'')+(+f.weight||400)+' 15px "'+font.family+'"'))).catch(()=>{}),new Promise(r=>setTimeout(r,3000))])
   }
-  document.body.className=/^[a-z-]+$/.test(look??'')?look:'';say();list.forEach((p,i)=>mount(p,db,i));tile()
+  document.body.className=/^[a-z-]+$/.test(look??'')?look:'';say();list.forEach((p,i)=>mount(p,db,i))
+  for(const [name,title] of [['','Home'],...list.map(p=>[p.name,p.title??p.name])]){const a=document.createElement('a');a.href='#'+encodeURIComponent(name);a.dataset.name=name;a.textContent=title;bar.append(a)}
+  go()
 }
 addEventListener('resize',()=>{if(!fitting)tile()})
+addEventListener('hashchange',go)
+// a scrolled panel comes to rest on the sheet's lines
+let rest=0;grid.addEventListener('scroll',e=>{const p=pitch(),t=e.target;if(!p)return;clearTimeout(rest);rest=setTimeout(()=>{t.scrollTop=Math.round(t.scrollTop/p)*p;t.scrollLeft=Math.round(t.scrollLeft/p)*p},140)},true)
 const fail=m=>{if(!key)say(m)}
 ;(window.claude?claude.use('db'):Promise.resolve(null)).then(db=>{
   if(!db)return fail('This view cannot read the data. Open the page signed in.')

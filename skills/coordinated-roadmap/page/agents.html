@@ -94,8 +94,8 @@ function draw(){
   if(U){W=8*U;H=3*U;GX=U;GY=2*U}
   place(top,0,st)
   const w=st.next*(W+GX)-GX,h=st.depth*(H+GY)+H,c=$('canvas'),svg=document.createElementNS(NS,'svg')
-  // shrink to fit its tile or window, down to 45%; past that the diagram scrolls sideways
-  c.style.width=w+'px';c.style.height=h+'px';c.style.zoom=Math.max(.45,Math.min(1,$('tree').clientWidth/w))
+  // shrink to fit its tile or window, down to 45%; past that, and when the panel is shown alone, the diagram scrolls sideways
+  c.style.width=w+'px';c.style.height=h+'px';c.style.zoom=document.documentElement.hasAttribute?.('data-solo')?1:Math.max(.45,Math.min(1,$('tree').clientWidth/w))
   // the diagram stands in the middle of its tile, moved whole squares
   if(U)c.style.marginLeft=(+c.style.zoom===1?Math.max(0,Math.floor(($('tree').clientWidth-w)/2/U)*U):0)+'px'
   c.replaceChildren(svg);paint(top,svg,c)

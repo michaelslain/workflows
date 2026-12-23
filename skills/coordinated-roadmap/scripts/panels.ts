@@ -13,6 +13,8 @@
 // document. The script prints the panel's data as JSON.
 // In a tile the page's styles sit in a shadow tree, so a rule that starts `:host` holds only there: it drops a
 // heading the tile's strip already shows, takes the tile's margins, or sizes a graph to `--tile-h`, the tile's height.
+// The dashboard has a bar of views: home with every panel in a tile, and each panel alone at reading size, where the
+// tile carries `data-solo`, nothing is dropped and a long panel scrolls.
 // On a ruled sheet the tile's `data-paper` is "<pitch of the fine lines in px>,<fine lines to one step of a graph's axes>".
 //
 // `font` in the same file sets the dashboard's typeface, for a project with its own: { "family", "fallback",
