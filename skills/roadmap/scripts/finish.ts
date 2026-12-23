@@ -68,22 +68,29 @@ const ticketLine = ticket
           .replace(/^([A-Z]{1,3}\d+) · /, '$1, ')
     : 'none'
 
-const plans = join(main, '.claude/plans')
-const roadmap = existsSync(plans)
-    ? [
-          ...new Set(
-              readdirSync(plans)
-                  .filter(f => f.endsWith('-input.md'))
-                  .flatMap(f => {
-                      const t = readFileSync(join(plans, f), 'utf8')
-                      const where = t.match(/\*\*Where to continue:\*\*([^\n]*\n?){1,4}/)?.[0] ?? ''
-                      if (!new RegExp(`\\b${branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(where)) return []
-                      const sec = t.split(/\n## /).find(s => s.startsWith('Roadmap')) ?? ''
-                      return sec.split('\n').slice(1).filter(l => l.startsWith('- '))
-                  }),
-          ),
-      ]
-    : []
+// the follow-ups written during the run: the `## Roadmap` items of the worktree's own plans, and of any
+// input plan in the main checkout that names this branch under "Where to continue"
+const roadmapItems = (text: string) =>
+    (text.split(/\n## /).find(s => s.startsWith('Roadmap')) ?? '')
+        .split('\n')
+        .slice(1)
+        .filter(l => l.startsWith('- '))
+const plansIn = (folder: string, keep: (f: string, text: string) => boolean) =>
+    existsSync(folder)
+        ? readdirSync(folder)
+              .filter(f => f.endsWith('.md'))
+              .flatMap(f => {
+                  const t = readFileSync(join(folder, f), 'utf8')
+                  return keep(f, t) ? roadmapItems(t) : []
+              })
+        : []
+const named = new RegExp(`\\b${branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`)
+const roadmap = [
+    ...new Set([
+        ...(dir === main ? [] : plansIn(join(dir, '.claude/plans'), () => true)),
+        ...plansIn(join(main, '.claude/plans'), (f, t) => f.endsWith('-input.md') && named.test(t.match(/\*\*Where to continue:\*\*([^\n]*\n?){1,4}/)?.[0] ?? '')),
+    ]),
+]
 
 // what still runs from the worktree: listening processes whose cwd or command line is inside it
 const pids = new Set(
