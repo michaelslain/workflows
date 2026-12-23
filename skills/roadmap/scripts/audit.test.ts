@@ -46,3 +46,12 @@ test('a sleep is reported once the ticks have run on time for the settle span', 
     expect(slept(121.6 * MIN)).toMatch(/^slept .* \(2h 0m\)$/)
     expect(slept(122 * MIN)).toBeNull()
 })
+
+test('a stray process growing older is one fault, said again only after the limit', () => {
+    const seen = {}
+    const stray = (m: number) => `audit: stray pid 27444: bun dev in website, whose ticket is not running, for ${m}m // do: the session that started it stops it`
+    expect(limited([stray(6474)], seen, 100 * MIN)).toHaveLength(1)
+    expect(limited([stray(6476)], seen, 102 * MIN)).toEqual([])
+    expect(limited([stray(6490)], seen, 116 * MIN)).toEqual([])
+    expect(limited([stray(6474).replace('27444', '37950')], seen, 116 * MIN)).toHaveLength(1)
+})

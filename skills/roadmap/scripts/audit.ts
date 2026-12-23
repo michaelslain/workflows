@@ -170,7 +170,7 @@ type Seen = Record<string, { at: number; n: number; muted?: boolean } | number>
 /** The faults to print now, by the limits in the header, recorded as printed. */
 export function limited(found: string[], seen: Seen, now: number): string[] {
     // a line's key leaves out its numbers but ticket ids, so a stall growing older or a load moving is the same fault
-    const key = (l: string) => (l.startsWith('audit: stray') ? l : l.replace(/(?<![A-Z\d])\d+(\.\d+)?m?\b/g, '#'))
+    const key = (l: string) => (l.startsWith('audit: stray') ? l.replace(/, for \d+m(?= \/\/ do:)/, '') : l.replace(/(?<![A-Z\d])\d+(\.\d+)?m?\b/g, '#'))
     const present = new Set(found.map(key))
     // gone for REPEAT_MS: forgotten, so it counts from one when it comes back
     for (const k of Object.keys(seen)) {
