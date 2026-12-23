@@ -19,7 +19,7 @@ import {
 const MIN = 60_000
 const round = (t: number) => Math.round(t / MIN) * MIN
 const config = overlayFile(PROJECT.slug, 'coordinated.json')
-const pages: { dashboardPage?: string | null } = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}
+const pages: { dashboardPage?: string | null; look?: string | null } = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}
 const page = pages.dashboardPage ?? null
 
 const now = Date.now()
@@ -100,7 +100,7 @@ const agentTree = {
 const panels = readPanels(PROJECT.slug)
 const more: { page: string; doc: string; data: unknown }[] = []
 if (page) {
-    more.push({ page, doc: 'dashboard/panels', data: { panels: panels.map(p => ({ name: p.name, title: p.title, file: p.file, doc: p.doc })) } })
+    more.push({ page, doc: 'dashboard/panels', data: { look: pages.look ?? null, panels: panels.map(p => ({ name: p.name, title: p.title, file: p.file, doc: p.doc })) } })
     for (const p of panels) {
         if (p.name === 'agents') more.push({ page, doc: p.doc, data: agentTree })
         if (!p.script) continue

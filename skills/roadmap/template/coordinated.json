@@ -1,5 +1,6 @@
 {
     "maxTickets": null,
     "dashboardPage": null,
-    "panels": null
+    "panels": null,
+    "look": null
 }
