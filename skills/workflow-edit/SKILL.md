@@ -44,7 +44,7 @@ and the requests file. A line that is not is left, and its request is closed wit
 | one stage of a ticket (start, brainstorm, plan, build, review, finish) | that stage's file in `skills/ticket/reference/` |
 | a ticket running as a thread of a Claude project | `skills/ticket/reference/claude-project.md` |
 | what a builder or reviewer starts with | `agents/{builder,reviewer}.md`; what one is told for a task is the brief the stage file writes |
-| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `machine`, `edits`) |
+| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `machine`, `edits`, `cigate`) |
 | the roadmap thread of a Claude project: when it fills places, what it posts | `skills/coordinated-roadmap/SKILL.md` |
 | what the coordinator starts, relays or posts | `skills/coordinated-roadmap/reference/coordinator.md` |
 | how many tickets run at once | `skills/coordinated-roadmap/scripts/capacity.ts`; a number there comes from measured data, and one that does not says so beside it |
@@ -57,6 +57,7 @@ and the requests file. A line that is not is left, and its request is closed wit
 | how every session behaves, in any repo | a file in `rules/`: what to do, the exceptions, one line of why; its stories go in `rule-notes/` |
 | which paths are the engine | `workflow/engine.json` |
 | how a machine installs, updates and keeps its own edits | `workflow/install.sh`, `skills/roadmap/scripts/edits.ts` |
+| where a landing's gate runs, and reading it from CI | `mode` and `cloud` in the overlay's `project.json`, `skills/roadmap/scripts/cigate.ts`, `roadmap/reference/landing.md` |
 | the letters a project's ticket ids start with | `prefix` in the overlay's `project.json` |
 | a path, the Roadmap's location, push on or off, what a UI ticket must pass | the overlay's `project.json` |
 | a repo's gates, bypasses, test lock, ranking rule, design files, docs gate | the overlay's `project.md`, in the section that owns it |

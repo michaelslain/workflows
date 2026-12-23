@@ -103,6 +103,11 @@ The rest of `skills/` are tools for one kind of task and take no part in the Roa
 
 ## Three ways it runs
 
+In each of them a project's gate runs in one of two places, switched with `project.ts mode cloud` and
+`project.ts mode local`: on the machine that lands, or in the repo's CI, which a landing asks by
+pushing the merge to `gate/<branch>` and reading the check. The second needs a CI workflow for that
+prefix in the repo and its job name as `cloud.check` in `project.json`.
+
 The Roadmap, the merge queue and every script are the same in all three, so a project moves between
 them at any time. One roadmap session runs per project at once.
 

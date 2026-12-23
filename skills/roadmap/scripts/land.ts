@@ -15,6 +15,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { code, line, run as ciGate } from './cigate.ts'
 import { findProject } from './project.ts'
 
 const args = process.argv.slice(2)
@@ -37,7 +38,8 @@ const project = findProject()
 if (!project) stop('refused', 'no roadmap project here')
 const repo = project!.repo
 const gate = project!.mergeGate
-if (!gate) stop('refused', `${project!.slug} has no "mergeGate" in its config; land it by hand with reference/landing.md`)
+const inCi = project!.mode === 'cloud'
+if (!gate && !inCi) stop('refused', `${project!.slug} has no "mergeGate" in its config; land it by hand with reference/landing.md`)
 if (!branch) stop('refused', 'usage: land.ts <branch> [--resume] [--gate-ok "<why>"] [--subject "<line>"]')
 
 const git = (...a: string[]) => {
@@ -97,6 +99,13 @@ if (cleared !== undefined) {
     mkdirSync(coord, { recursive: true })
     log = join(coord, `gate-${branch!.replace(/\//g, '-')}-${hhmmss()}.log`)
     mq('note', branch!, '--m', M, '--log', log)
+    if (inCi) {
+        // cloud mode: the repo's CI runs the gate on M; nothing is tested on this machine
+        console.log(`gate:    in CI, check "${project!.cloud!.check}" on gate/${branch}`)
+        const v = ciGate(project!, M, branch!, { log })
+        if (code(v) !== 0) stop('red', `${line(v)} (log ${log}); a red check is fixed on the branch and requeued, "none" is rerun: land.ts ${branch} --resume`)
+        console.log(`gate:    ${line(v).slice(6)}`)
+    } else {
     const cmd = gate!.cmd.replaceAll('$M', M)
     console.log(`gate:    ${cmd} > ${log}`)
     spawnSync('sh', ['-c', `${cmd} > '${log}' 2>&1`], { cwd: repo, stdio: 'ignore' })
@@ -104,6 +113,7 @@ if (cleared !== undefined) {
     const last = (readFileSync(log, 'utf8').trimEnd().split('\n').pop() ?? '').replace(/\x1b\[[0-9;]*m/g, '')
     if (![gate!.pass].flat().some(p => last.includes(p))) stop('red', `the gate's last line is "${last.slice(0, 200)}" (log ${log}); rerun only the failing file once: green → land.ts ${branch} --resume --gate-ok "<file> passed alone"`)
     console.log(`gate:    ${last}`)
+    }
 }
 mq('note', branch!, '--m', M)
 

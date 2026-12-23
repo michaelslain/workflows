@@ -4,6 +4,8 @@
     "vault": "~/<path to the vault>",
     "base": "projects/<Name>/Roadmap.base.jsonl",
     "prefix": "T",
+    "mode": "local",
+    "cloud": null,
     "push": false,
     "pushTestLabel": null,
     "design": null,

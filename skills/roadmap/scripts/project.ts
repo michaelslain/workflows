@@ -76,6 +76,12 @@ export type Project = {
     // the letters a ticket id starts with (T12, W3): one to three capitals, different for each project on
     // a machine so an id names its project; a bare number given to tk takes it
     prefix: string
+    // where the gate of a landing runs: 'local' runs `mergeGate` on this machine; 'cloud' has the repo's CI
+    // run it and reads the check `cloud` names. `project.ts mode` switches it
+    mode: 'local' | 'cloud'
+    // the CI check that is the gate in cloud mode (the job name of the repo's workflow for pushes to
+    // gate/**); null: the project has no CI gate and stays local
+    cloud: { check: string } | null
     // true: the roadmap session pushes main to origin when the merge queue empties
     push: boolean
     // the test-lock label of the pre-push test run (mq push-decision); null when the repo has none
@@ -133,6 +139,8 @@ function load(file: string): Project {
         vault: expand(raw.vault!),
         base: raw.base!,
         prefix: prefixOf(file, raw.prefix),
+        mode: raw.mode === 'cloud' && raw.cloud?.check ? 'cloud' : 'local',
+        cloud: raw.cloud?.check ? { check: raw.cloud.check } : null,
         push: raw.push ?? true,
         pushTestLabel: raw.pushTestLabel ?? null,
         design: designOf(file, expand(raw.repo!), raw.design),
@@ -221,6 +229,7 @@ function check(p: Project): string[] {
     if (!p.base.endsWith('.base.jsonl')) bad.push(`base ${p.base} is not a .base.jsonl path`)
     const clash = allProjects().filter(o => o.slug !== p.slug && (o.repo === p.repo || (o.vault === p.vault && o.base === p.base)))
     for (const o of clash) bad.push(`shares its repo or Roadmap with project ${o.slug}`)
+    if (p.mode === 'cloud' && !origin) bad.push('"mode": "cloud" but the repo has no remote `origin` for CI to run on')
     for (const o of allProjects().filter(o => o.slug !== p.slug && o.prefix === p.prefix))
         console.error(`note: ${p.slug} and ${o.slug} both number tickets ${p.prefix}<n>; give one a "prefix" of its own in project.json before both run at once`)
     return bad
@@ -230,7 +239,7 @@ function check(p: Project): string[] {
 
 // what a config key means when a project.json leaves it out; sync writes these, load() applies the same
 const CONFIG_DEFAULTS: Record<string, unknown> = {
-    prefix: 'T', push: true, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [],
+    prefix: 'T', mode: 'local', cloud: null, push: true, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [],
 }
 const sections = (md: string): string[] => [...md.matchAll(/^## (.+)$/gm)].map(m => m[1].trim())
 
@@ -348,7 +357,20 @@ if (import.meta.main) {
     const [cmd, arg] = process.argv.slice(2)
     try {
         if (!cmd) console.log(JSON.stringify(project(), null, 2))
-        else if (cmd === 'list') {
+        else if (cmd === 'mode') {
+            // mode [cloud|local]: where this project's gate runs; with no word, prints it
+            const p = project()
+            if (!arg) console.log(`${p.mode}${p.cloud ? '' : ' (no "cloud" check in project.json, so cloud mode is not available)'}`)
+            else {
+                if (arg !== 'cloud' && arg !== 'local') throw new Error('mode cloud | mode local')
+                if (arg === 'cloud' && !p.cloud) throw new Error(`${p.slug} names no CI check: add "cloud": { "check": "<the job name of its gate workflow>" } to its project.json first`)
+                const file = overlayFile(p.slug, 'project.json')
+                const raw = JSON.parse(readFileSync(file, 'utf8'))
+                raw.mode = arg
+                writeFileSync(file, `${JSON.stringify(raw, null, 4)}\n`)
+                console.log(`${p.slug}: the gate of a landing now runs ${arg === 'cloud' ? `in CI (check "${p.cloud!.check}")` : 'on this machine'}; a landing already running finishes where it started`)
+            }
+        } else if (cmd === 'list') {
             for (const p of allProjects()) console.log(`${p.slug}\t${p.repo}\t${join(p.vault, p.base)}`)
         } else if (cmd === 'check') {
             const p = arg ? allProjects().find(x => x.slug === arg) : project()

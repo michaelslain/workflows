@@ -30,6 +30,21 @@ merge-tree --write-tree --name-only main <b>`; per pair: `git merge-tree --write
 Say the order in one line and start. Each branch is landed whole (merged, verified, collapsed,
 cleaned up) before the next, so each is verified against a main that holds the ones before it.
 
+## Where the gate runs
+
+`bun ~/.claude/skills/roadmap/scripts/project.ts mode` prints it; `mode cloud` and `mode local`
+switch it, at any time. A landing already running finishes where it started.
+
+- **local**: `land.ts` runs the project's `mergeGate` command on this machine.
+- **cloud**: `land.ts` pushes the merge to `gate/<branch>` on `origin`, the repo's CI runs the gate
+  on it, and `land.ts` reads the check `cloud.check` names. Nothing is tested on this machine and no
+  session watches the run. A job cancelled before it started is run again; `gate: none` means no
+  check appeared or the wait ran out, and is rerun with `land.ts <branch> --resume`. A red check's
+  failed lines are in the gate log, and the "Gate red" path takes it as it takes a local red.
+
+Everything else about a landing is the same in both: the merge, the collapse to one commit, the
+cleanup, `mq done`.
+
 ## By hand, when the project has no `mergeGate`
 
 1. `mq start <branch>`. The main checkout is clean (`git status`); stash anything in it and say so.
