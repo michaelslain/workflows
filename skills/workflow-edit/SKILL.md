@@ -76,6 +76,10 @@ see what runs: `ListAgents`, and in each project's main checkout
 
 - **A script edit is live the moment it is saved.** Edit a copy beside the original, typecheck and
   test the copy, then move it into place.
+- **A running watcher is the exception**: `watch.ts` loads `audit.ts`, `slow.ts`, `state.ts` and
+  `capacity.ts` with what they import once, at its start, and keeps that copy until it exits. After
+  an edit to one of them, the message to each roadmap session says to stop its watcher and start
+  it again.
 - **Scripts are added to, never renamed, while any session runs**: every command, flag and output
   line a skill parses stays (`ticket T<n> → <branch>`, `/ticket T<n>`, `start <n> now`, `resort:`,
   the `mq done` `ticket:` line).
