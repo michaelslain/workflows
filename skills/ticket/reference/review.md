@@ -45,6 +45,9 @@ Say which you verified by running something, under `nice -n 19`. Change no files
 of your own.
 ```
 
+A ticket the user tries themselves has its look judged by them: its brief tells the reviewer to leave
+appearance out and read the behaviour behind it (`reference/claude-project.md`, "Reviewed while it waits").
+
 **A security review as well**, the built-in `/security-review` run the same way by a second
 `reviewer`, when the diff touches access checks, tokens, secrets, routes, anything that parses
 outside input, or anything that runs a command.

@@ -125,8 +125,13 @@ its one line. Post it once; no reply means the user has not answered yet.
 - Their go-ahead ("looks good", "land it", "T129 good") → Finish. The user approves in words, so a
   waiting thread sets no timer to look for reactions. Anything else they say is work: do it, then post
   the ready message again.
-- **Reviewed while it waits.** Right after the post, run the one review of "No" below (steps 1 to 3) in
-  the background, so it costs no wait. A fix that changes what the user sees → post the ready message
+- **Reviewed while it waits.** In the same turn as the post, start the gate with the slow suites and the
+  one review of "No" below (steps 1 to 3), both in the background, as far as `agents.ts` gives room, so
+  their go-ahead lands a ticket that is already clean. This holds for a second post after their changes
+  too. A go-ahead that arrives before both are done is answered in one line with what is still running.
+  The user judges what they see, so this review's brief adds: `The user tries the look themselves: do not
+  review appearance, layout or wording; review what the change does behind it (what is saved, odd input,
+  other features it touches).` A fix that changes what the user sees → post the ready message
   again and say what changed; one that does not → land on their go-ahead as usual.
 
 ### No: it is reviewed, then lands on its own
