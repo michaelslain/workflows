@@ -30,7 +30,9 @@ body.graph-paper{--bg:light-dark(#fbfaf4,#0c1222);--fine:light-dark(rgba(38,84,1
 body.graph-paper{--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4)}
 /* every frame, strip and row sits on the sheet's lines: tile() sizes the tiles in whole squares and a panel's own page starts on a line */
 body.graph-paper #grid{background:none;gap:15px;align-content:start;justify-content:start}
-body.graph-paper #bar{padding:0 15px}
+body.graph-paper #bar{padding:0;gap:0}
+body.graph-paper #bar a{box-sizing:border-box;height:100%;display:flex;align-items:center;justify-content:center;border:1px solid var(--ink);margin-right:-1px;color:var(--ink);text-decoration:none}
+body.graph-paper #bar a:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}body.graph-paper #bar a[aria-current]{background:var(--ink);color:var(--bg)}
 body.graph-paper .pane>div{top:-1px;left:-1px}
 body.graph-paper .cell{background:none;border:1px solid var(--ink)}
 body.graph-paper .tab{display:flex;flex:none;align-items:center;height:16px;padding:0 15px;border-bottom:1px solid var(--ink);font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
@@ -91,7 +93,9 @@ function tile(){
     const [w,px,ox]=snap(W,cols,p),[h,py,oy]=snap(H,Math.ceil(n/cols),2*p)
     grid.style.gridTemplateColumns='repeat('+cols+','+w+'px)';grid.style.gridAutoRows=h+'px';grid.style.padding=py+'px '+px+'px';grid.style.gap=(p-1)+'px'
     document.body.style.setProperty('--p',p+'px');document.body.style.backgroundPosition=ox+'px '+oy+'px'
-    bar.style.cssText='left:'+px+'px;top:'+(py-p)+'px;height:'+p+'px'
+    // each view's box is a whole number of squares wide and stands on the frame of the tiles
+    bar.style.cssText='left:'+px+'px;top:'+(py-p)+'px;height:'+(p+1)+'px'
+    for(const a of bar.children){a.style.width='';a.style.width=Math.ceil((a.scrollWidth+p)/p)*p+1+'px'}
     for(const host of grid.querySelectorAll('.pane>div'))host.dataset.paper=[p,P[1],ox,oy].join(',')
   }
   fitAll()
@@ -165,6 +169,8 @@ async function show(list,db,look,font){
   document.body.className=/^[a-z-]+$/.test(look??'')?look:'';say();list.forEach((p,i)=>mount(p,db,i))
   for(const [name,title] of [['','Home'],...list.map(p=>[p.name,p.title??p.name])]){const a=document.createElement('a');a.href='#'+encodeURIComponent(name);a.dataset.name=name;a.textContent=title;bar.append(a)}
   go()
+  // a panel that drew while the first fit was settling is fitted now
+  for(const t of [150,700,2500])setTimeout(fitAll,t)
 }
 addEventListener('resize',()=>{if(!fitting)tile()})
 addEventListener('hashchange',go)

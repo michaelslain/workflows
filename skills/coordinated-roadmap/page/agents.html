@@ -34,10 +34,17 @@ h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin
 :host([data-paper]) .node{width:calc(8*var(--u) + 1px);height:calc(3*var(--u) + 1px);padding:0 calc(var(--u)/2 - 1px)}
 :host([data-paper]) .node b{line-height:var(--u)}
 :host([data-paper]) .node span{left:calc(var(--u)/2 - 1px);right:calc(var(--u)/2 - 1px);bottom:0;line-height:var(--u)}
+/* alone in the dashboard the diagram is a canvas: drag moves it, the wheel or a pinch sizes it */
+#fit{display:none;font:inherit;color:var(--ink);background:none;border:0;padding:0;margin-left:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+:host([data-solo]) #fit{display:inline}
+:host([data-solo]) main{display:flex;flex-direction:column;height:var(--tile-h,100vh)}
+:host([data-solo]) #tree{flex:1;min-height:0;padding:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+:host([data-solo]) #tree.drag{cursor:grabbing}
+:host([data-solo]) #canvas{margin:0;transform-origin:0 0}
 #key{color:var(--soft);font-size:13px;margin:0 0 18px}#key i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin:0 6px 0 0}#key i+i,#key span i{margin-left:14px}#key .o{background:none;border:1px solid var(--soft)}
 </style></head><body><main>
 <header><div id="n" hidden></div><div><h1 id="head">Loading the agents…</h1><p id="sub"></p><p id="stale" hidden></p></div></header>
-<p id="key" hidden><i></i>running<span><i class="o"></i>not running</span></p>
+<p id="key" hidden><i></i>running<span><i class="o"></i>not running</span><button id="fit" type="button">whole tree</button></p>
 <div id="tree"><div id="canvas"></div></div>
 </main><script>{
 const $=id=>document.getElementById(id),MIN=60000,STALE=12*MIN
@@ -58,7 +65,7 @@ function sessionOf(s,now,extra){
   const run=s.state==='working'||s.agents.length>0
   const on=s.state==='working'?'working':s.agents.length?'waiting for its agents':s.state==='gone'?'session closed':s.state==='built'?'built, waiting to land':s.state
   const kids=[...agentsOf(s,null,now),...extra]
-  return box(run?'on':'off',s.role==='roadmap'?'Roadmap':s.ticket+' '+s.title,[s.state==='working'?'':on,s.model,s.startedAt?dur(now-s.startedAt):''].filter(Boolean).join(' // '),kids,run)
+  return box(run?'on':'off',s.role==='roadmap'?'Roadmap':s.role==='session'?s.title:s.ticket+' '+s.title,[s.state==='working'?'':on,s.model,s.startedAt?dur(now-s.startedAt):''].filter(Boolean).join(' // '),kids,run)
 }
 // a tidy tree: leaves take the next column, a parent sits over the middle of its children
 function place(n,depth,st){
@@ -80,7 +87,7 @@ function draw(){
   if(!doc)return
   // running at once: every session that is working, and every agent one of them has running
   const d=doc.data,now=Date.now(),n=d.sessions.reduce((t,s)=>t+s.agents.length+(s.state==='working'?1:0),0)
-  const root=d.sessions.find(s=>s.role==='roadmap'),tickets=d.sessions.filter(s=>s.role!=='roadmap')
+  const root=d.sessions.find(s=>s.role==='roadmap'),tickets=d.sessions.filter(s=>s.role==='ticket'),others=d.sessions.filter(s=>s.role==='session')
   const live=tickets.filter(s=>s.agents.length||s.state==='working'),rest=tickets.filter(s=>!live.includes(s))
   const old=now-doc.at>STALE
   $('n').hidden=false;$('n').textContent=n;$('key').hidden=false
@@ -92,17 +99,43 @@ function draw(){
   // on a ruled sheet a box is eight squares by three, a square apart, two between the rows
   U=document.documentElement.dataset?.paper?parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u'))||0:0
   if(U){W=8*U;H=3*U;GX=U;GY=2*U}
-  place(top,0,st)
+  // the roadmap with its tickets, then every other session of the project beside it, each with its own agents
+  const tops=[top,...others.map(s=>sessionOf(s,now,[]))]
+  for(const t of tops)place(t,0,st)
   const w=st.next*(W+GX)-GX,h=st.depth*(H+GY)+H,c=$('canvas'),svg=document.createElementNS(NS,'svg')
   // shrink to fit its tile or window, down to 45%; past that, and when the panel is shown alone, the diagram scrolls sideways
-  c.style.width=w+'px';c.style.height=h+'px';c.style.zoom=document.documentElement.hasAttribute?.('data-solo')?1:Math.max(.45,Math.min(1,$('tree').clientWidth/w))
+  c.style.width=w+'px';c.style.height=h+'px';c.style.zoom=solo()?1:Math.max(.45,Math.min(1,$('tree').clientWidth/w))
   // the diagram stands in the middle of its tile, moved whole squares
-  if(U)c.style.marginLeft=(+c.style.zoom===1?Math.max(0,Math.floor(($('tree').clientWidth-w)/2/U)*U):0)+'px'
-  c.replaceChildren(svg);paint(top,svg,c)
+  if(U&&!solo())c.style.marginLeft=(+c.style.zoom===1?Math.max(0,Math.floor(($('tree').clientWidth-w)/2/U)*U):0)+'px'
+  c.replaceChildren(svg);for(const t of tops)paint(t,svg,c)
+  if(solo()){c.style.marginLeft='';cam&&moved?show():whole()}else{cam=null;moved=false;c.style.transform=''}
   // a diagram wider than the window opens with the roadmap in view
   if(!seen){seen=true;const z=+c.style.zoom;$('tree').scrollLeft=(top.x+W/2)*z-$('tree').clientWidth/2}
 }
 addEventListener('resize',draw)
+// the canvas: where the diagram stands and how large, kept while the panel is shown alone
+let cam=null,held=null,moved=false
+const solo=()=>!!document.documentElement.hasAttribute?.('data-solo')
+// screen pixels to the panel's own: the dashboard may draw the panel at another size
+const scale=()=>{const h=$('tree'),w=h.offsetWidth;return w?h.getBoundingClientRect().width/w:1}
+const show=()=>{$('canvas').style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.k})`}
+// the whole tree in view, never larger than its own size, on the sheet's lines when it has room
+function whole(){
+  const t=$('tree'),c=$('canvas'),w=c.offsetWidth,h=c.offsetHeight;if(!w||!h||!t.clientWidth)return
+  const k=Math.min(1,t.clientWidth/w,t.clientHeight/h),x=(t.clientWidth-w*k)/2
+  cam={x:U&&k===1?Math.floor(x/U)*U:x,y:0,k};moved=false;show()
+}
+$('fit').addEventListener('click',whole)
+$('tree').addEventListener('dblclick',()=>{if(solo())whole()})
+$('tree').addEventListener('pointerdown',e=>{if(!solo()||!cam||e.button)return;held={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y};$('tree').classList.add('drag');try{$('tree').setPointerCapture(e.pointerId)}catch{}})
+$('tree').addEventListener('pointermove',e=>{if(!held)return;const s=scale();cam.x=held.cx+(e.clientX-held.x)/s;cam.y=held.cy+(e.clientY-held.y)/s;moved=true;show()})
+for(const ev of ['pointerup','pointercancel'])$('tree').addEventListener(ev,()=>{held=null;$('tree').classList.remove('drag')})
+$('tree').addEventListener('wheel',e=>{
+  if(!solo()||!cam)return
+  e.preventDefault()
+  const r=$('tree').getBoundingClientRect(),s=scale(),px=(e.clientX-r.left)/s,py=(e.clientY-r.top)/s,k=Math.min(3,Math.max(.15,cam.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.002))))
+  cam.x=px-(px-cam.x)*k/cam.k;cam.y=py-(py-cam.y)*k/cam.k;cam.k=k;moved=true;show()
+},{passive:false})
 const fail=m=>{if(!doc){$('head').textContent='No agent data yet';$('sub').textContent=m}}
 const timer=setTimeout(()=>fail('It fills in once the roadmap thread runs on the Mac.'),10000)
 setInterval(draw,20000)

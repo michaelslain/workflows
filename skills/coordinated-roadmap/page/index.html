@@ -52,6 +52,9 @@ body{container-type:inline-size}
 :host([data-paper]) .links a{padding:0}
 :host([data-paper]) #app{margin:var(--u) 0 0;padding:0 12px;line-height:calc(var(--u) - 2px)}
 @container(min-width:900px){:host([data-paper]) #body{column-gap:calc(2*var(--u))}:host([data-paper]) #body h2{margin:0;padding-top:var(--u)}}
+/* alone in the dashboard: one straight list, at a width that reads */
+:host([data-solo]) main{max-width:calc(44*var(--u,24px))}
+:host([data-solo]) #body{columns:1}:host([data-solo]) #body h2{margin:var(--u,26px) 0 0;padding:0}
 @container(max-width:520px){header{flex-wrap:wrap;gap:10px 24px}header>div{flex:1 0 100%}#rate{margin-left:0!important}#rate,#turn{text-align:left}#pc{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}}
 </style>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay"]}</script>
@@ -129,7 +132,6 @@ function draw(){
   $('body').replaceChildren()
   section('Waiting for you',[...tryIt.map(t=>t.until?paused(row(t,'paused','',(t.needs||t.about)+' (building waits until '+t.until+')')):row(t,t.needs?'':'try it','you',t.needs||t.about)),...asks.map(t=>row(t,'question','you',t.question)),...outside.filter(a=>!a.held).map(a=>row(a,a.kind==='todo'?'to do':'question','you',a.ask))],'links open on the Mac')
   section('Being built',busy.map(t=>build(t,now)),'',2)
-  section('Agents',(d.agents??[]).map(a=>row(a,a.minutes?'~'+a.minutes+'m':'just started','',a.model)),'started by the sessions above, running now',9)
   const q=d.queue
   const rows=q.rows.map(r=>row({ticket:r.ticket,title:r.branch},r.at===null?'after RESUME':(r.merging?'merging, ':'')+(r.at>now?dur(r.at-now):'any moment'),r.merging?'go':''))
   for(const b of q.failed)rows.push(row({title:b},'failed its tests','bad'))

@@ -1,22 +1,25 @@
 #!/usr/bin/env bun
 // tree: who is working on the project right now, as a tree: the roadmap session, each ticket's
-// session, and the agents each session started. Read-only, from what is on disk.
+// session, every other live session in the project's folder, and the agents each session started. Read-only, from what is on disk.
 //
 //   bun tree.ts [--project <slug>] [--all] [--json]
+//   bun tree.ts name "<what this session is>"   how the tree names the session that runs it
 //
 // Sources: the roadmap claim (mq), each ticket's claim (`tk list`), `claude agents --json` (which
 // sessions run), each ticket file's `Doing:` line (tk stage), and each session's transcript folder:
 // `<session>/subagents/agent-*.meta.json` names an agent's type, model and whether it finished, and
 // the transcript beside it gives when it started and what it did last. --all also lists agents that
 // finished; without it they are counted.
-import { existsSync, openSync, readSync, closeSync, fstatSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, openSync, readSync, closeSync, fstatSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { REPO, type Agent, type Ticket, pausedUntil, readAgents, readTickets, roadmapSessionId, runFinished, sid, transcriptsOf, waitsFor } from './state.ts'
 
 export type Sub = { type: string; what: string; model: string; state: 'running' | 'done'; minutes: number; last: string; id?: string; parent?: string; startedAt?: number; endedAt?: number }
 export type Node = {
-    role: 'roadmap' | 'ticket'
+    /** `session` is any other live session working in the project: an engineer, an observer, a chat. */
+    role: 'roadmap' | 'ticket' | 'session'
     ticket?: string
     title: string
     session: string | null
@@ -141,7 +144,29 @@ export function tree(now = Date.now(), running: Ticket[] = readTickets()?.[1]?.t
         }
         out.push(n)
     }
+    // every other live session working in this project's folder, under the name it gave itself or its session's name
+    const seen = new Set(out.map(n => n.session))
+    const names = sessionNames()
+    for (const a of agents) if (!seen.has(a.sessionId) && (a.cwd === REPO || a.cwd?.startsWith(REPO + '/'))) out.push(node('session', a.sessionId, names[a.sessionId] ?? a.name, live, now))
     return out
+}
+
+const NAMES = join(REPO, '.claude/coord/session-names.json')
+/** What a session called itself with `tree.ts name`, by session id. */
+export function sessionNames(): Record<string, string> {
+    try {
+        return JSON.parse(readFileSync(NAMES, 'utf8'))
+    } catch {
+        return {}
+    }
+}
+/** The live session this command runs in: the one whose process is an ancestor of this one. */
+function self(agents: Agent[]): Agent | undefined {
+    for (let pid = process.ppid, i = 0; pid > 1 && i < 12; i++) {
+        const a = agents.find(x => x.pid === pid)
+        if (a) return a
+        pid = Number(spawnSync('ps', ['-o', 'ppid=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim()) || 0
+    }
 }
 
 const time = (m: number | null) => (m === null ? '' : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`)
@@ -152,7 +177,7 @@ export const busy = (nodes: Node[]) => nodes.filter(n => n.agents.some(a => a.st
 export function draw(nodes: Node[]): string[] {
     const out: string[] = []
     for (const n of nodes) {
-        const name = n.role === 'roadmap' ? 'roadmap' : `${n.ticket} ${n.title}`
+        const name = n.role === 'roadmap' ? 'roadmap' : n.role === 'session' ? n.title : `${n.ticket} ${n.title}`
         out.push([name, n.state, n.model, time(n.minutes), n.doing, n.thread ? `thread ${n.thread}` : ''].filter(Boolean).join(' // '))
         const rows = n.agents.map(a => [`${a.type}${a.what ? `: ${a.what}` : ''}`, a.state, a.model, time(a.minutes), a.state === 'running' && a.last ? `last ${a.last}` : ''].filter(Boolean).join(' // '))
         if (n.finished && !process.argv.includes('--all')) rows.push(`${n.finished} finished`)
@@ -161,7 +186,21 @@ export function draw(nodes: Node[]): string[] {
     return out
 }
 
-if (import.meta.main) {
+if (import.meta.main && process.argv[2] === 'name') {
+    // tree.ts name "<what this session is>": how the tree and the dashboard name the session that runs it
+    const title = process.argv[3]?.trim()
+    const me = self(readAgents())
+    if (!title || !me) {
+        console.error(!title ? 'usage: tree.ts name "<what this session is>"' : 'tree: this command does not run inside a live session')
+        process.exit(1)
+    }
+    const live = new Set(readAgents().map(a => a.sessionId))
+    const names = Object.fromEntries(Object.entries(sessionNames()).filter(([id]) => live.has(id)))
+    names[me.sessionId] = title
+    mkdirSync(join(REPO, '.claude/coord'), { recursive: true })
+    writeFileSync(NAMES, JSON.stringify(names, null, 1) + '\n')
+    console.log(`${me.name} is "${title}" in the tree`)
+} else if (import.meta.main) {
     const nodes = tree()
     console.log(process.argv.includes('--json') ? JSON.stringify(nodes, null, 2) : draw(nodes).join('\n'))
 }
