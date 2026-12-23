@@ -40,7 +40,7 @@ const BIG=.68
 // math is typeset by KaTeX: the shell loads it once, and a panel's script finds it as window.katex
 const KATEX='https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min'
 // one typeface for the whole dashboard, whatever each panel's page asks for
-const FONT='"IBM Plex Mono",ui-monospace,Menlo,monospace'
+let FONT='"IBM Plex Mono",ui-monospace,Menlo,monospace'
 // how far from square a layout may drift to leave no tile empty: four panels make two rows of two, not three and one
 const EMPTY=.35
 const grid=document.getElementById('grid'),note=document.getElementById('note')
@@ -83,7 +83,7 @@ async function mount(p,db,i){
   let page
   try{const r=await fetch(p.file);if(!r.ok)throw 0;page=new DOMParser().parseFromString(await r.text(),'text/html')}
   catch{root.textContent=p.title+' could not be loaded.';return}
-  const style=document.createElement('style');style.textContent=scoped([...page.querySelectorAll('style')].map(s=>s.textContent).join('\n'))+'\n:host([data-theme=light]){color-scheme:light!important}:host([data-theme=dark]){color-scheme:dark!important}\n:host,:host *:not(.katex,.katex *){font-family:'+FONT+'!important}'+(document.body.className?'\n:host{background:transparent!important}':'')
+  const style=document.createElement('style');style.textContent=scoped([...page.querySelectorAll('style')].map(s=>s.textContent).join('\n'))+'\n:host([data-theme=light]){color-scheme:light!important}:host([data-theme=dark]){color-scheme:dark!important}\n:host,:host *:not(.katex,.katex *){font-family:'+FONT+'!important;font-variant-numeric:tabular-nums}'+(document.body.className?'\n:host{background:transparent!important}':'')
   const code=[...page.querySelectorAll('script')].filter(s=>!s.type||s.type==='module'||/javascript/.test(s.type)).map(s=>s.textContent)
   page.querySelectorAll('script,style').forEach(s=>s.remove())
   const tex=document.createElement('link');tex.rel='stylesheet';tex.href=KATEX+'.css'
@@ -101,16 +101,23 @@ async function mount(p,db,i){
 // KaTeX, or after three seconds the panels without it: math then stays as plain letters
 const math=new Promise(done=>{const l=document.createElement('link');l.rel='stylesheet';l.href=KATEX+'.css';const s=document.createElement('script');s.src=KATEX+'.js';s.onload=s.onerror=done;document.head.append(l,s);setTimeout(done,3000)})
 let key=''
-async function show(list,db,look){
-  const k=JSON.stringify([list,look??null]);if(k===key)return
+async function show(list,db,look,font){
+  const k=JSON.stringify([list,look??null,font??null]);if(k===key)return
   // the panels changed: a page reload draws the new set cleanly
   if(key){location.reload();return}
-  key=k;await math;document.body.className=/^[a-z-]+$/.test(look??'')?look:'';say();list.forEach((p,i)=>mount(p,db,i));tile()
+  key=k;await math
+  // a project's own typeface, served from the artifact's files; figures keep one width so columns of numbers line up
+  if(font?.family&&/^[\w -]+$/.test(font.family)&&font.faces?.length){
+    const s=document.createElement('style');s.textContent=font.faces.filter(f=>/^font-\d+\.\w+$/.test(f.file)).map(f=>'@font-face{font-family:"'+font.family+'";src:url('+f.file+');font-weight:'+(+f.weight||400)+';font-style:'+(f.style==='italic'?'italic':'normal')+';font-display:swap}').join('');document.head.append(s)
+    FONT='"'+font.family+'",'+(/^[\w ,-]+$/.test(font.fallback??'')?font.fallback:'serif');document.body.style.fontFamily=FONT
+    await Promise.race([Promise.all(font.faces.map(f=>document.fonts.load((f.style==='italic'?'italic ':'')+(+f.weight||400)+' 15px "'+font.family+'"'))).catch(()=>{}),new Promise(r=>setTimeout(r,3000))])
+  }
+  document.body.className=/^[a-z-]+$/.test(look??'')?look:'';say();list.forEach((p,i)=>mount(p,db,i));tile()
 }
 addEventListener('resize',()=>{if(!fitting)tile()})
 const fail=m=>{if(!key)say(m)}
 ;(window.claude?claude.use('db'):Promise.resolve(null)).then(db=>{
   if(!db)return fail('This view cannot read the data. Open the page signed in.')
-  db.doc('dashboard/panels').onSnapshot(s=>{const d=s.exists?s.data().data:null;show(d?.panels?.length?d.panels:DEFAULT,db,d?.look)},()=>show(DEFAULT,db))
+  db.doc('dashboard/panels').onSnapshot(s=>{const d=s.exists?s.data().data:null;show(d?.panels?.length?d.panels:DEFAULT,db,d?.look,d?.font)},()=>show(DEFAULT,db))
 }).catch(()=>fail('The data could not be read. Reopen the page to try again.'))
 }</script></body></html>

@@ -2,5 +2,6 @@
     "maxTickets": null,
     "dashboardPage": null,
     "panels": null,
-    "look": null
+    "look": null,
+    "font": null
 }

@@ -230,7 +230,8 @@ project gets them: `{ "name": "<word>", "title": "<Title>", "html": "<page file>
 both files in the overlay (`script` is left out for a page with no data). A panel's page is an ordinary standalone page that reads
 the document `dashboard/now`. The dashboard is one screen and nothing in it scrolls: a panel too big for its tile first drops the
 sections its page marks `data-drop="<n>"`, highest number first, then is drawn smaller. `look` is the sheet the panels are drawn
-on: `null` is plain, `"graph-paper"` a ruled grid. The shell loads KaTeX, and a panel's script typesets its math with `window.katex`.
+on: `null` is plain, `"graph-paper"` a ruled grid. `font` is the project's own typeface, from font files in its repo (`panels.ts` gives its shape);
+`null` is the dashboard's monospace. The shell loads KaTeX, and a panel's script typesets its math with `window.katex`.
 
 With `dashboardPage` null, the roadmap thread makes the artifact at its start:
 `bun ~/.claude/skills/coordinated-roadmap/scripts/panels.ts stage` copies the shell and every panel's page into the repo's

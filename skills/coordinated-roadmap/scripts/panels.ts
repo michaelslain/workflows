@@ -11,6 +11,10 @@
 // "roadmap", "agents", or one of the project's own: { "name", "html", "script" }, both files in its
 // overlay. The page reads `dashboard/now` as any standalone page does; in the dashboard that is its own
 // document. The script prints the panel's data as JSON.
+//
+// `font` in the same file sets the dashboard's typeface, for a project with its own: { "family", "fallback",
+// "faces": [{ "file": "<path from the repo's root>", "weight": 400, "style": "normal" }] }. The files are staged
+// beside the pages, since a page may load a font only from its own files. null is the dashboard's own monospace.
 import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { overlayFile } from '../../roadmap/scripts/project.ts'
@@ -25,6 +29,17 @@ const BUILT_IN: Record<string, Omit<Panel, 'script'>> = {
     agents: { name: 'agents', title: 'Agents', file: 'agents.html', path: join(PAGE, 'agents.html'), doc: 'dashboard/agents' },
 }
 export const SHELL = join(PAGE, 'dashboard.html')
+
+export type Font = { family: string; fallback?: string; faces: { file: string; weight?: number; style?: string }[] }
+/** The font as the page gets it: each face names its staged file, `font-<n>.<ext>`. */
+export function fontOf(font: Font | null | undefined) {
+    if (!font?.family || !font.faces?.length) return null
+    return { family: font.family, fallback: font.fallback ?? 'serif', faces: font.faces.map((f, i) => ({ from: f.file, file: `font-${i}.${f.file.split('.').pop()}`, weight: f.weight ?? 400, style: f.style ?? 'normal' })) }
+}
+export function readFont(slug: string) {
+    const config = overlayFile(slug, 'coordinated.json')
+    return fontOf(existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')).font : null)
+}
 
 /** The panels of a project's dashboard, in order. An entry that names nothing usable is left out. */
 export function panelsOf(slug: string, list: (string | Own)[] | null | undefined): Panel[] {
@@ -53,7 +68,8 @@ if (import.meta.main) {
     if (process.argv[2] === 'stage') {
         const dir = join(REPO, '.claude/coord/dashboard')
         mkdirSync(dir, { recursive: true })
-        const files = [{ as: 'index.html', from: SHELL }, ...panels.map(p => ({ as: p.file, from: p.path }))].map(f => {
+        const faces = (readFont(PROJECT.slug)?.faces ?? []).map(f => ({ as: f.file, from: join(REPO, f.from) })).filter(f => existsSync(f.from))
+        const files = [{ as: 'index.html', from: SHELL }, ...panels.map(p => ({ as: p.file, from: p.path })), ...faces].map(f => {
             cpSync(f.from, join(dir, f.as))
             return { as: f.as, path: join(dir, f.as) }
         })
