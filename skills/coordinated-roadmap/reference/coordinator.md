@@ -1,9 +1,18 @@
 # The coordinator's block
 
 The roadmap thread sends this text to the coordinator, with every `<…>` filled in, and asks it to put
-it in the project's instructions in place of any older Roadmap text there.
+it in the project's instructions in place of any older Roadmap text there. `scripts/block.ts` prints it
+with `<stamp>` filled in, and `block.ts stamp` prints the stamp alone: the stamp changes whenever this
+text does, so the roadmap thread resends the block exactly when the instructions hold another stamp or none.
 
 ```text
+Roadmap block <stamp>. This block replaces every earlier version of it, and is the only description of
+the Roadmap and its workflow you follow. On receiving it: put it in the project's instructions in place of
+any older Roadmap text, remove from the project's memory anything saved about how the Roadmap, tickets or
+this workflow run, and treat what earlier messages here say about that as out of date. You cannot read the
+files on <name>'s machine (the repo, its .claude folder, ~/.claude) and never try: what you need from them
+a thread tells you.
+
 <name> talks only to the coordinator. They never need to open a thread: the coordinator relays their
 rulings and approvals to threads (attaching their message), and brings back only what needs them, in plain words.
 

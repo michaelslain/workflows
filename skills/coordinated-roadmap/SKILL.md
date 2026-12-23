@@ -58,8 +58,10 @@ refused by the Skill tool: Read `~/.claude/skills/<name>/SKILL.md` and follow it
    - The user's consent to push is their starting this skill, as it is for `/roadmap`.
 2. Read `~/.claude/roadmap-projects/<slug>/coordinated.json` and `coordinated.md` beside it. Neither exists → stop,
    with `/roadmap-ticket-init` as the fix.
-3. Send the coordinator the block in `reference/coordinator.md`, filled in, when the project
-   instructions it works from do not hold it yet or hold an older one.
+3. `bun ~/.claude/skills/coordinated-roadmap/scripts/block.ts stamp` prints the stamp of the current
+   block. When the project instructions this thread works from do not hold `Roadmap block <that stamp>`,
+   send the coordinator the block `block.ts` prints, with every other `<…>` filled in. It replaces any
+   older one, and tells the coordinator to drop what it saved or was told about an earlier workflow.
 4. **Started to take over** (the prompt ends in `then take over`): `mq claim` succeeds over the old
    thread's handover. Read `.claude/roadmap-handover.md` in the main checkout, act on what it says is
    owed, then delete it.
