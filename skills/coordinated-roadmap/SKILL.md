@@ -221,15 +221,19 @@ its data is once it goes 12 minutes without any. No step of the loop updates it 
 by the measured limits: memory, cores, and the test lock's free time across the runs it lets share it, which the
 repo's lock declares as `DEFAULT_SLOTS` and the variable in its config's `testLock` overrides)
 `paceUsage` (`true` to hold tickets to the weekly usage pace, see the roadmap thread's "Usage pace"),
-`dashboardPage` (the dashboard artifact's slug) and `agentsPage` (the agent tree's). With `dashboardPage` null, the roadmap thread makes
-each page at its start: publish `page/index.html` as a private artifact titled `Roadmap`, declare on
+`dashboardPage` (the dashboard artifact's slug) and `panels`.
+
+**The dashboard is one artifact.** Its page cuts the window into equal tiles, as near to square as the window allows, and
+draws one panel in each, inside the page itself. `panels` lists them in order; `null` is the two built in, `"roadmap"` and
+`"agents"` (the tree of sessions and the agents each has running). A project adds its own in its overlay, and no other
+project gets them: `{ "name": "<word>", "title": "<Title>", "html": "<page file>", "script": "<file that prints its data as JSON>" }`,
+both files in the overlay. A panel's page is an ordinary standalone page that reads the document `dashboard/now`.
+
+With `dashboardPage` null, the roadmap thread makes the artifact at its start:
+`bun ~/.claude/skills/coordinated-roadmap/scripts/panels.ts stage` copies the shell and every panel's page into the repo's
+`.claude/coord/dashboard/` and prints the file list; publish those files as a private artifact titled `Roadmap`, declare on
 it `db` with one rule (path `""`, read `view`, write `owner`) and `desktop` with `{}`, save the slug, commit it, and post the page in
-the thread. A null `agentsPage` is made the same way from `page/agents.html`, titled `Agents`, with `db` alone.
-`livePages`, optional, lists a project's own live pages as `{ "page": "<slug>", "script": "<file in the overlay>" }`:
-the script prints the page's data as JSON, and it reaches the page's database the way the other two pages' data does.
-The dashboard is one artifact cut into equal tiles, as near to square as the window allows: the Roadmap in the first,
-and each panel live in one of its own. `panels` lists them, in order, as `{ "title": "<one word>", "page": "<slug>" }`,
-any artifact of the user's; `null` is the agent tree alone. A project adds its own panels here, in its overlay, and no other project gets them.
+the thread. After a change to `panels` or to a panel's page, stage and publish the files again to the same artifact.
 
 `<slug>/coordinated.md` beside it says how this repo's links are made and which tickets have nothing to try. The repo,
 Roadmap, gates and ranking stay in `/roadmap`'s own project files. `/roadmap-ticket-init` writes all four

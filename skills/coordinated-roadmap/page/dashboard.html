@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roadmap</title>
+<meta name="claude:search" content="A project's live dashboard: one page cut into equal tiles, with the roadmap, the tree of agents at work and the project's own panels each drawn in a tile. It updates by itself. A quiet page of text, bars and a diagram, like a control room wall.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#181818);--ink:light-dark(#1b1b1b,#ececec);--soft:light-dark(#666,#9c9c9c);--seam:light-dark(#f1f1f1,#222)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif}
+/* equal tiles; the seam between two is one faint line */
+#grid{display:grid;gap:1px;background:var(--seam);min-height:100vh}
+.cell{background:var(--bg);overflow:auto;min-width:0;min-height:0}
+.cell>div{display:block;min-height:100%}
+#note{position:fixed;inset:0;display:grid;place-items:center;color:var(--soft);padding:24px;text-align:center}
+#note[hidden]{display:none}
+</style>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay"]}</script>
+</head><body>
+<div id="grid"></div><p id="note">Loading the dashboard…</p>
+<script>{
+// Each panel is an ordinary page file of this artifact. The shell draws it inside a tile, in the page
+// itself: its styles stay inside the tile, its script sees the tile as its document, and the
+// `dashboard/now` it reads is that panel's own document of data.
+const DEFAULT=[{name:'roadmap',title:'Roadmap',file:'roadmap.html',doc:'dashboard/now'},{name:'agents',title:'Agents',file:'agents.html',doc:'dashboard/agents'}]
+const MIN_W=280,MIN_H=300
+// how far from square a layout may drift to leave no tile empty: four panels make two rows of two, not three and one
+const EMPTY=.35
+const grid=document.getElementById('grid'),note=document.getElementById('note')
+const say=t=>{note.hidden=!t;note.textContent=t??''}
+window.__panels={}
+function tile(){
+  const n=grid.children.length;if(!n)return
+  const W=grid.clientWidth,H=innerHeight
+  let cols=1,best=Infinity
+  for(let c=1;c<=Math.min(n,Math.max(1,Math.floor(W/MIN_W)));c++){const r=Math.ceil(n/c),off=Math.abs(Math.log((W/c)/(H/r)))+EMPTY*(r*c-n);if(off<best){best=off;cols=c}}
+  const rows=Math.ceil(n/cols)
+  grid.style.gridTemplateColumns='repeat('+cols+',1fr)'
+  grid.style.gridAutoRows=Math.max(MIN_H,(H-(rows-1))/rows)+'px'
+}
+// a panel's stylesheet, moved from a whole page onto its tile
+const scoped=css=>css.replace(/:root\[([^\]]+)\]/g,':host([$1])').replace(/:root\b/g,':host').replace(/(^|[},])\s*(?:html|body)(?=[\s,{])/g,'$1:host')
+async function mount(p,db,i){
+  const cell=document.createElement('div'),host=document.createElement('div');cell.className='cell';cell.append(host);grid.append(cell)
+  const theme=document.documentElement.dataset.theme;if(theme)host.dataset.theme=theme
+  const root=host.attachShadow({mode:'open'})
+  let page
+  try{const r=await fetch(p.file);if(!r.ok)throw 0;page=new DOMParser().parseFromString(await r.text(),'text/html')}
+  catch{root.textContent=p.title+' could not be loaded.';return}
+  const style=document.createElement('style');style.textContent=scoped([...page.querySelectorAll('style')].map(s=>s.textContent).join('\n'));
+  const code=[...page.querySelectorAll('script')].filter(s=>!s.type||s.type==='module'||/javascript/.test(s.type)).map(s=>s.textContent)
+  page.querySelectorAll('script,style').forEach(s=>s.remove())
+  root.append(style,...page.body.childNodes)
+  // what the panel's script gets in place of the page's document and of claude
+  window.__panels[i]={
+    document:{getElementById:id=>root.getElementById(id),querySelector:s=>root.querySelector(s),querySelectorAll:s=>root.querySelectorAll(s),
+      createElement:(...a)=>document.createElement(...a),createElementNS:(...a)=>document.createElementNS(...a),createTextNode:t=>document.createTextNode(t),
+      addEventListener:(...a)=>document.addEventListener(...a),removeEventListener:(...a)=>document.removeEventListener(...a),documentElement:host,body:host,head:root},
+    claude:{use:async k=>k==='db'?{doc:path=>db.doc(path==='dashboard/now'?p.doc:path)}:window.claude.use(k)},
+  }
+  for(const text of code){const s=document.createElement('script');s.textContent='(function(document,claude){'+text+'\n})(__panels['+i+'].document,__panels['+i+'].claude)';document.head.append(s);s.remove()}
+}
+let key=''
+function show(list,db){
+  const k=JSON.stringify(list);if(k===key)return
+  // the panels changed: a page reload draws the new set cleanly
+  if(key){location.reload();return}
+  key=k;say();list.forEach((p,i)=>mount(p,db,i));tile()
+}
+addEventListener('resize',tile)
+const fail=m=>{if(!key)say(m)}
+;(window.claude?claude.use('db'):Promise.resolve(null)).then(db=>{
+  if(!db)return fail('This view cannot read the data. Open the page signed in.')
+  db.doc('dashboard/panels').onSnapshot(s=>show(s.exists&&s.data().data?.panels?.length?s.data().data.panels:DEFAULT,db),()=>show(DEFAULT,db))
+}).catch(()=>fail('The data could not be read. Reopen the page to try again.'))
+}</script></body></html>

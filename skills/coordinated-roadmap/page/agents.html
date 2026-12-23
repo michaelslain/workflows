@@ -77,8 +77,8 @@ function draw(){
   const top=root?sessionOf(root,now,kids):box('off','Roadmap','',kids,false),st={next:0,depth:0}
   place(top,0,st)
   const w=st.next*(W+GX)-GX,h=st.depth*(H+GY)+H,c=$('canvas'),svg=document.createElementNS(NS,'svg')
-  // shrink to fit the window, down to 60%; past that the diagram scrolls sideways
-  c.style.width=w+'px';c.style.height=h+'px';c.style.zoom=Math.max(.6,Math.min(1,$('tree').clientWidth/w))
+  // shrink to fit its tile or window, down to 45%; past that the diagram scrolls sideways
+  c.style.width=w+'px';c.style.height=h+'px';c.style.zoom=Math.max(.45,Math.min(1,$('tree').clientWidth/w))
   c.replaceChildren(svg);paint(top,svg,c)
   // a diagram wider than the window opens with the roadmap in view
   if(!seen){seen=true;const z=+c.style.zoom;$('tree').scrollLeft=(top.x+W/2)*z-$('tree').clientWidth/2}

@@ -36,14 +36,11 @@ li:last-child{border:0}
 #use{margin:8px 0 0;color:var(--soft);font-size:13px}
 #app{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px;margin:14px 0 0;cursor:pointer}
 #app:hover{border-color:var(--soft)}#app:focus-visible{outline:2px solid var(--go);outline-offset:2px}
-/* one page, cut into equal tiles: the roadmap in the first, each of the project's other panels in one of its own */
-#grid{display:grid;gap:1px}
-.cell{background:var(--bg);overflow:auto;min-width:0;min-height:0;box-shadow:0 0 0 1px var(--line);container-type:inline-size}
-.view{overflow:hidden}.view>div{height:100%}.view a{display:block;padding:20px 18px;color:var(--you)}
+body{container-type:inline-size}
 @container(max-width:520px){header{flex-wrap:wrap;gap:10px 24px}header>div{flex:1 0 100%}#rate{margin-left:0!important}#rate,#turn{text-align:left}#pc{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}}
 </style>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay"]}</script>
-</head><body><div id="grid"><div class="cell"><main>
+</head><body><main>
 <header><div><h1 id="head">Loading the roadmap…</h1>
 <p id="sub"></p></div><p id="rate" title="Tickets landed in the last day, per hour the Mac was on" hidden></p><p id="turn" title="A turn is how long a ticket works before it comes back to you: from its start or your answer to its next wait or its landing. The last turn, and the average of the turns that ended in the last day, counting only time the Mac was on" hidden></p></header>
 <p id="stale" hidden></p>
@@ -51,7 +48,7 @@ li:last-child{border:0}
 <p id="use" hidden></p>
 <button id="app" hidden></button>
 <div id="body"></div>
-</main></div></div><script>{
+</main><script>{
 const $=id=>document.getElementById(id), MIN=60000, STALE=12*MIN
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 const dur=ms=>{const m=Math.max(0,Math.round(ms/MIN));return m<60?m+'m':Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'}
@@ -130,42 +127,12 @@ function draw(){
   section('Held',outside.filter(a=>a.held).map(a=>paused(row(a,'held','',a.ask))),'waits for your word, nothing asked')
   section('Landed in the last day',d.landed.map(t=>row(t,clock(t.at))))
 }
-// The project's other panels: each is its own artifact, shown live in a tile beside the roadmap.
-// The page is cut into equal tiles, as near to square as the window allows; a small window scrolls.
-const MIN_W=280,MIN_H=300
-// how far from square a layout may drift to leave no tile empty: four panels make two rows of two, not three and one
-const EMPTY=.35
-let panelsKey='',shown=[]
-function tile(){
-  const g=$('grid'),n=g.children.length,z=+document.documentElement.style.zoom||1,W=g.clientWidth,H=innerHeight/z
-  let cols=1,best=Infinity
-  for(let c=1;c<=Math.min(n,Math.max(1,Math.floor(W/MIN_W)));c++){const r=Math.ceil(n/c),off=Math.abs(Math.log((W/c)/(H/r)))+EMPTY*(r*c-n);if(off<best){best=off;cols=c}}
-  const rows=Math.ceil(n/cols)
-  g.style.gridTemplateColumns='repeat('+cols+',1fr)'
-  // alone, the roadmap is as long as it needs; in tiles each one scrolls inside its own
-  g.style.gridAutoRows=n===1?'auto':Math.max(MIN_H,(H-(rows-1))/rows)+'px'
-  g.style.minHeight=n===1?'100vh':''
-}
-async function panels(list){
-  const key=JSON.stringify(list);if(key===panelsKey)return;panelsKey=key
-  for(const h of shown)h?.remove?.();shown=[]
-  document.querySelectorAll('.view').forEach(v=>v.remove())
-  const embed=window.claude&&await claude.use('embed').catch(()=>null)
-  for(const p of list){
-    const cell=el('div','cell view'),box=el('div'),a=el('a','','Open '+p.title)
-    box.title=p.title;a.href='https://claude.ai/artifact/'+p.page;a.target='_blank';a.rel='noopener'
-    box.append(a);cell.append(box);$('grid').append(cell)
-    embed?.render?.(box,{server:'Artifacts',tool:'render_artifact',input:{slug:p.page}}).then(h=>shown.push(h)).catch(()=>{})
-  }
-  tile()
-}
-addEventListener('resize',tile);tile()
 const fail=m=>{if(!doc){$('head').textContent='No roadmap data yet';$('sub').textContent=m}}
 const timer=setTimeout(()=>fail('It fills in once the roadmap thread runs on the Mac.'),10000)
 setInterval(draw,20000)
 ;(window.claude?claude.use('db'):Promise.resolve(null)).then(db=>{
   if(!db)return fail('This view cannot read the data. Open the page signed in.')
-  db.doc('dashboard/now').onSnapshot(s=>{clearTimeout(timer);if(!s.exists)return fail('It fills in once the roadmap thread runs on the Mac.');doc=s.data();draw();panels(doc.data.panels??[])},()=>fail('The data could not be read. Reopen the page to try again.'))
+  db.doc('dashboard/now').onSnapshot(s=>{clearTimeout(timer);if(!s.exists)return fail('It fills in once the roadmap thread runs on the Mac.');doc=s.data();draw()},()=>fail('The data could not be read. Reopen the page to try again.'))
 }).catch(()=>fail('The data could not be read. Reopen the page to try again.'))
 
 // The same page as its own small window: installed from here, then kept on top at the right edge.

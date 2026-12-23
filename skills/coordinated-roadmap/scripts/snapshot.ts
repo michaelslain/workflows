@@ -1,14 +1,15 @@
 #!/usr/bin/env bun
 // snapshot: what the dashboard page in the Claude project shows, as JSON. Read-only.
-//   snapshot.ts [--project <slug>]     {"page": "<artifact slug or null>", "data": {...}, "more": [{"page", "data"}]}
-// `more` holds the other live pages: the agent tree (`agentsPage`) and each of the project's own
-// (`livePages`: a page and the script in the project's overlay that prints its data), when it has any.
+//   snapshot.ts [--project <slug>]     {"page": "<artifact slug or null>", "data": {...}, "more": [{"page", "doc", "data"}]}
+// `data` is the roadmap panel's document (`dashboard/now`). `more` holds the artifact's other documents: the
+// list of panels the shell draws, and each other panel's data (panels.ts says what a project's panels are).
 // Same readers and estimates as the terminal dashboard (roadmap/scripts/state.ts). Times are whole
 // minutes since the epoch in ms, so a snapshot changes only when something did.
 import { overlayFile } from '../../roadmap/scripts/project.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { readAsks } from './asks.ts'
 import { busy, tree } from '../../roadmap/scripts/tree.ts'
+import { readPanels } from './panels.ts'
 import { pace, readReadings, usageStop } from './usage.ts'
 import { join } from 'node:path'
 import {
@@ -18,7 +19,7 @@ import {
 const MIN = 60_000
 const round = (t: number) => Math.round(t / MIN) * MIN
 const config = overlayFile(PROJECT.slug, 'coordinated.json')
-const pages: { dashboardPage?: string | null; agentsPage?: string | null; livePages?: { page: string; script: string }[]; panels?: { title: string; page: string }[] | null } = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}
+const pages: { dashboardPage?: string | null } = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}
 const page = pages.dashboardPage ?? null
 
 const now = Date.now()
@@ -43,8 +44,6 @@ const pc = readMachine()
 const gib = (b: number) => Math.round(b / 1024 ** 3)
 const data = {
     name: PROJECT.name,
-    // the other panels the dashboard shows as tiles beside the roadmap: the project's own list, or the agent tree alone
-    panels: pages.panels ?? (pages.agentsPage ? [{ title: 'Agents', page: pages.agentsPage }] : []),
     computer: pc && {
         cpu: Math.round(pc.cpu * 20) * 5,
         load: Math.round(pc.load * 10) / 10,
@@ -97,12 +96,19 @@ const agentTree = {
         agents: n.agents.filter(a => a.state === 'running').map(a => ({ id: a.id, parent: a.parent ?? null, type: a.type, what: a.what, model: a.model, startedAt: a.startedAt })),
     })),
 }
-const more: { page: string; data: unknown }[] = pages.agentsPage ? [{ page: pages.agentsPage, data: agentTree }] : []
-for (const own of pages.livePages ?? []) {
-    // a project's script that fails leaves its page as it was, and the other pages go on
-    const r = Bun.spawnSync(['bun', overlayFile(PROJECT.slug, own.script)], { timeout: 10_000 })
-    try {
-        if (r.exitCode === 0) more.push({ page: own.page, data: JSON.parse(r.stdout.toString()) })
-    } catch {}
+// every panel but the roadmap, and the list of panels itself, each as one document of the same artifact
+const panels = readPanels(PROJECT.slug)
+const more: { page: string; doc: string; data: unknown }[] = []
+if (page) {
+    more.push({ page, doc: 'dashboard/panels', data: { panels: panels.map(p => ({ name: p.name, title: p.title, file: p.file, doc: p.doc })) } })
+    for (const p of panels) {
+        if (p.name === 'agents') more.push({ page, doc: p.doc, data: agentTree })
+        if (!p.script) continue
+        // a project's script that fails leaves its panel as it was, and the others go on
+        const r = Bun.spawnSync(['bun', p.script], { timeout: 10_000 })
+        try {
+            if (r.exitCode === 0) more.push({ page, doc: p.doc, data: JSON.parse(r.stdout.toString()) })
+        } catch {}
+    }
 }
 console.log(JSON.stringify({ page, data, more }))

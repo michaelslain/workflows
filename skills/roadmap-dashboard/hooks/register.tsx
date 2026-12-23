@@ -69,21 +69,22 @@ const logUsage = async ($: Engine) => {
     usageAt = Date.now()
 }
 
-type Page = { page: string | null; data: unknown }
+type Page = { page: string | null; data: unknown; doc?: string }
 const sent = new Map<string, { text: string; at: number }>()
 
 // writes one page's data when it changed or its heartbeat is due; true when the page is current
-const send = async ($: Engine, { page, data }: { page: string; data: unknown }) => {
+const send = async ($: Engine, { page, data, doc = DOC }: { page: string; data: unknown; doc?: string }) => {
     const text = JSON.stringify(data)
-    const last = sent.get(page)
+    const id = `${page} ${doc}`
+    const last = sent.get(id)
     if (last?.text === text && Date.now() - last.at < HEARTBEAT_MS) return true
     const at = Date.now()
-    const now = await within($.mcp.call('claude-artifacts', 'db_get', { slug: page, path: DOC }), 'db_get')
+    const now = await within($.mcp.call('claude-artifacts', 'db_get', { slug: page, path: doc }), 'db_get')
     const version = JSON.stringify(now.content).match(/\\?"version\\?":\s*(\d+)/)?.[1]
-    const op = { op: 'set', path: DOC, data: { at, data }, ...(version ? { ifVersion: Number(version) } : {}) }
+    const op = { op: 'set', path: doc, data: { at, data }, ...(version ? { ifVersion: Number(version) } : {}) }
     const wrote = await within($.mcp.call('claude-artifacts', 'db_write', { slug: page, ops: [op] }), 'db_write')
     if (wrote.isError) return false
-    sent.set(page, { text, at })
+    sent.set(id, { text, at })
     return true
 }
 
@@ -95,7 +96,7 @@ const publish = async ($: Engine) => {
     // audit.ts reads this file's age: an old one means the page stopped getting new data
     if (page && (await send($, { page, data })))
         await $.process.run(['/bin/sh', '-c', 'touch "$(git rev-parse --show-toplevel)/.claude/coord/dashboard-sent"'])
-    for (const m of more) if (m.page) await send($, { page: m.page, data: m.data })
+    for (const m of more) if (m.page) await send($, { page: m.page, data: m.data, doc: m.doc })
 }
 
 const show = async ($: Engine) => {
