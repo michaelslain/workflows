@@ -26,8 +26,7 @@ body.graph-paper{--bg:light-dark(#fbfaf4,#0c1222);--fine:light-dark(rgba(38,84,1
 body.graph-paper{--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4)}
 body.graph-paper #grid{background:none;gap:10px;padding:10px}
 body.graph-paper .cell{background:none;border:1px solid var(--ink)}
-body.graph-paper .tab{display:flex;flex:none;justify-content:space-between;align-items:center;height:21px;padding:0 9px;border-bottom:1px solid var(--ink);font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
-body.graph-paper .tab span{font-weight:400;color:var(--soft)}
+body.graph-paper .tab{display:flex;flex:none;align-items:center;height:21px;padding:0 9px;border-bottom:1px solid var(--ink);font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
 #note{position:fixed;inset:0;display:grid;place-items:center;color:var(--soft);padding:24px;text-align:center}
 #note[hidden]{display:none}
 </style>
@@ -50,6 +49,9 @@ const KATEX='https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min'
 let FONT='"IBM Plex Mono",ui-monospace,Menlo,monospace'
 // what a look gives every panel in place of the panel's own colours and corners: one ink, one accent, square corners
 const LOOKS={'graph-paper':':host{--bg:light-dark(#fbfaf4,#0c1222);--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4);--line:light-dark(#c3cbea,#2b3768);--go:var(--ink);--hot:light-dark(#c9341a,#ff8a70);--you:var(--hot);--bad:var(--hot);--radius:0px}'}
+// a look whose sheet is ruled: the pitch of its fine lines in pixels, and how many of them to each heavier line.
+// A tile carries it as data-paper="<pitch>,<count>", so a panel can set a graph's axes on the sheet's own lines.
+const PAPER={'graph-paper':[16,5]}
 // how far from square a layout may drift to leave no tile empty: four panels make two rows of two, not three and one
 const EMPTY=.35
 const grid=document.getElementById('grid'),note=document.getElementById('note')
@@ -86,11 +88,12 @@ function fitAll(){
 const later=()=>{if(fitting)return;clearTimeout(queued);queued=setTimeout(fitAll,40)}
 // a panel's stylesheet, moved from a whole page onto its tile
 const scoped=css=>css.replace(/:root\[([^\]]+)\]/g,':host([$1])').replace(/:root\b/g,':host').replace(/(^|[},])\s*(?:html|body)(?=[\s,{])/g,'$1:host')
-async function mount(p,db,i,n){
-  const cell=document.createElement('div'),tab=document.createElement('div'),pane=document.createElement('div'),host=document.createElement('div'),of=document.createElement('span')
-  const two=v=>String(v).padStart(2,'0');of.textContent=two(i+1)+' / '+two(n);tab.className='tab';tab.append(p.title??p.name,of)
+async function mount(p,db,i){
+  const cell=document.createElement('div'),tab=document.createElement('div'),pane=document.createElement('div'),host=document.createElement('div')
+  tab.className='tab';tab.textContent=p.title??p.name
   cell.className='cell';pane.className='pane';pane.append(host);cell.append(tab,pane);grid.append(cell)
   const theme=document.documentElement.dataset.theme;if(theme)host.dataset.theme=theme
+  if(PAPER[document.body.className])host.dataset.paper=PAPER[document.body.className].join(',')
   const root=host.attachShadow({mode:'open'})
   let page
   try{const r=await fetch(p.file);if(!r.ok)throw 0;page=new DOMParser().parseFromString(await r.text(),'text/html')}
@@ -124,7 +127,7 @@ async function show(list,db,look,font){
     FONT='"'+font.family+'",'+(/^[\w ,-]+$/.test(font.fallback??'')?font.fallback:'serif');document.body.style.fontFamily=FONT
     await Promise.race([Promise.all(font.faces.map(f=>document.fonts.load((f.style==='italic'?'italic ':'')+(+f.weight||400)+' 15px "'+font.family+'"'))).catch(()=>{}),new Promise(r=>setTimeout(r,3000))])
   }
-  document.body.className=/^[a-z-]+$/.test(look??'')?look:'';say();list.forEach((p,i)=>mount(p,db,i,list.length));tile()
+  document.body.className=/^[a-z-]+$/.test(look??'')?look:'';say();list.forEach((p,i)=>mount(p,db,i));tile()
 }
 addEventListener('resize',()=>{if(!fitting)tile()})
 const fail=m=>{if(!key)say(m)}
