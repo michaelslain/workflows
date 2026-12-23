@@ -3,6 +3,11 @@
 Rung 3: a token's value, the palette, the type, a surface concept, or a rule in `DESIGN.md`. It
 is the only rung that needs the user, because it changes what every other rung is checked against.
 
+A new design system, or one that replaces the whole look, starts with human collaboration
+(`~/.claude/rules/human-collaboration.md`): one open prompt for the user's own taste, with what is
+already known and the directions in view, before any prototype. It waits for their words in every
+kind of run.
+
 1. **Say what would change and what it reaches**, in one or two lines, with the count of files that
    use it (`audit.mjs --json`, or a search for the token).
 2. **Prototypes** ([prototypes.md](prototypes.md)), on two or three real surfaces at once so the

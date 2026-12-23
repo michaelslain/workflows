@@ -34,6 +34,9 @@ h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin
 :host([data-paper]) .node{width:calc(8*var(--u) + 1px);height:calc(3*var(--u) + 1px);padding:0 calc(var(--u)/2 - 1px)}
 :host([data-paper]) .node b{line-height:var(--u)}
 :host([data-paper]) .node span{left:calc(var(--u)/2 - 1px);right:calc(var(--u)/2 - 1px);bottom:0;line-height:var(--u)}
+/* a session that runs nothing is one line with its name; a click opens it and a second closes it */
+.node.small{height:26px;cursor:pointer}.node.small b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}.node.small span{display:none}.node.shut{cursor:pointer}
+:host([data-paper]) .node.small{height:calc(var(--u) + 1px)}
 /* alone in the dashboard the diagram is a canvas: drag moves it, the wheel or a pinch sizes it */
 #fit{display:none;font:inherit;color:var(--ink);background:none;border:0;padding:0;margin-left:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 :host([data-solo]) #fit{display:inline}
@@ -52,6 +55,7 @@ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 const dur=ms=>{const m=Math.max(0,Math.round(ms/MIN));return m<60?m+'m':Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'}
 const plural=(n,w)=>n+' '+w+(n===1?'':'s')
 let doc=null,seen=false
+const open=new Set()
 let W=196,H=74,GX=18,GY=52,U=0
 const NS='http://www.w3.org/2000/svg'
 // one box of the diagram: {cls,name,meta,kids,live}; live says the line down to it is in use
@@ -74,7 +78,9 @@ function place(n,depth,st){
   else{for(const k of n.kids)place(k,depth+1,st);n.x=(n.kids[0].x+n.kids.at(-1).x)/2;if(U)n.x=Math.round(n.x/U)*U}
 }
 function paint(n,svg,into){
-  const d=el('div','node '+n.cls)
+  // idle and childless: small until clicked
+  const fold=n.cls==='off'&&!n.kids.length,d=el('div','node '+n.cls+(fold?open.has(n.name)?' shut':' small':''))
+  if(fold){let at=null;d.onpointerdown=e=>{at=[e.clientX,e.clientY]};d.onclick=e=>{if(at&&Math.hypot(e.clientX-at[0],e.clientY-at[1])>4)return;open.has(n.name)?open.delete(n.name):open.add(n.name);draw()}}
   const b=el('b');b.append(el('i'),n.name);d.append(b,el('span','',n.meta));d.title=n.name+'\n'+n.meta
   d.style.left=n.x+'px';d.style.top=n.y+'px';into.append(d)
   for(const k of n.kids){
@@ -129,7 +135,7 @@ function whole(){
 }
 $('fit').addEventListener('click',whole)
 $('tree').addEventListener('dblclick',()=>{if(solo())whole()})
-$('tree').addEventListener('pointerdown',e=>{if(!solo()||!cam||e.button)return;held={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y};$('tree').classList.add('drag');try{$('tree').setPointerCapture(e.pointerId)}catch{}})
+$('tree').addEventListener('pointerdown',e=>{if(!solo()||!cam||e.button||e.target.closest?.('.small,.shut'))return;held={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y};$('tree').classList.add('drag');try{$('tree').setPointerCapture(e.pointerId)}catch{}})
 $('tree').addEventListener('pointermove',e=>{if(!held)return;const s=scale();cam.x=held.cx+(e.clientX-held.x)/s;cam.y=held.cy+(e.clientY-held.y)/s;moved=true;show()})
 for(const ev of ['pointerup','pointercancel'])$('tree').addEventListener(ev,()=>{held=null;$('tree').classList.remove('drag')})
 $('tree').addEventListener('wheel',e=>{
