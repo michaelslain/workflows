@@ -22,14 +22,14 @@
 // building ticket's worktrees into .claude/coord/ticket-load.jsonl.
 import { overlayFile } from '../../roadmap/scripts/project.ts'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { withFileLock } from '../../roadmap/scripts/lock.ts'
 import { newlySlow, slowTickets } from '../../roadmap/scripts/slow.ts'
 import { look, sleepWatch } from '../../roadmap/scripts/watch.ts'
 import { describe as usageWhy, pace, readReadings, usageStop } from './usage.ts'
-import { answered, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
+import { answered, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, pausedUntil, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
 
 const GB = 1024 ** 3
 // Until MIN_SAMPLED finished tickets are sampled: the middle of six tickets sampled 2026-12-14 (peaks
@@ -239,7 +239,8 @@ function plan() {
     const status = new Map(agents.map(a => [a.sessionId, a.status]))
     const inQueue = new Set([...(mq.merging ? [mq.merging] : []), ...mq.queued].map(s => s.branch))
     const building = running.filter(
-        t => !t.branch || (!inQueue.has(t.branch) && !((runFinished(t.branch) || (waitsFor(t.branch) && !answered(t))) && status.get(sid(t.session) ?? '') !== 'busy')),
+        // a paused ticket is on the back burner: it keeps its work and takes no place, like one waiting for the user
+        t => !t.branch || (!inQueue.has(t.branch) && !((runFinished(t.branch) || pausedUntil(t.branch) || (waitsFor(t.branch) && !answered(t))) && status.get(sid(t.session) ?? '') !== 'busy')),
     )
 
     const isQueued = new Set(queued.map(t => t.ticket))
@@ -344,6 +345,30 @@ function usageStopNote(): string[] {
     return [`usage-stop: ${last.pct}% of the week used, the stop is ${stop}% // do: tell every building ticket to park at a safe point (commit its work on its branch, never mid-merge or mid-test, no new test run), run tk pause T<n> --until "${until}" for each, stop your own timers and watchers, and spend no usage credits`]
 }
 
+// Ready tickets that do not start are said once, with what limits them, so the user is never the one who
+// notices. Ten minutes and the hourly repeat are chosen, not measured.
+const STUCK_MS = 10 * 60_000
+const STUCK_AGAIN_MS = 60 * 60_000
+const STUCK = join(COORD, 'ready-waiting.json')
+export function readyWaiting(r: { start: number; ready: string[]; held: string | null; limits: { n: number; why: string }[]; handed: Record<string, number> }, now: number, file = STUCK): string[] {
+    type Was = { since: number; said?: { why: string; at: number } }
+    let was: Was | null = null
+    try {
+        was = JSON.parse(readFileSync(file, 'utf8'))
+    } catch {}
+    const waiting = r.ready.filter(t => !(t in r.handed))
+    if (r.start > 0 || !waiting.length) {
+        if (was) rmSync(file, { force: true })
+        return []
+    }
+    const why = r.held ?? [...r.limits].sort((a, b) => a.n - b.n)[0]?.why ?? 'nothing names a limit'
+    const next: Was = { since: was?.since ?? now, said: was?.said }
+    const due = now - next.since >= STUCK_MS && (!next.said || next.said.why.replace(/[\d.]+/g, '') !== why.replace(/[\d.]+/g, '') || now - next.said.at >= STUCK_AGAIN_MS)
+    if (due) next.said = { why, at: now }
+    writeFileSync(file, JSON.stringify(next))
+    return due ? [`ready-waiting: ${waiting.length} ready, none started for ${Math.round((now - next.since) / 60_000)}m // why: ${why} // do: if this limit is wrong or stale, fix it or file a workflow fault; otherwise tell the coordinator in one line why nothing starts`] : []
+}
+
 async function watch(found: (notes: string[]) => void) {
     const parent = process.ppid
     const since = Date.now()
@@ -361,7 +386,7 @@ async function watch(found: (notes: string[]) => void) {
             const seen = look(() => newlySlow(r.slow))
             fixed.push(...seen.fixed)
             const woke = slept()
-            const notes = [...(woke ? [woke] : []), ...needsThread(prev, r, Date.now(), since), ...seen.wake, ...usageStopNote()]
+            const notes = [...(woke ? [woke] : []), ...needsThread(prev, r, Date.now(), since), ...seen.wake, ...usageStopNote(), ...readyWaiting(r, Date.now())]
             if (r.start || notes.length) {
                 found([...notes, ...fixed])
                 return r

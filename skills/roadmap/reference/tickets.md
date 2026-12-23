@@ -12,7 +12,7 @@ A project's Roadmap is the one list of that project's work: a kanban base in the
 | `ready` | can start now |
 | `waiting` | needs another ticket or something outside the Roadmap first (a release, an account) |
 | `question` | needs the user's answer before it can start |
-| `back burner` | was paused by the user |
+| `back burner` | was set aside by the user |
 | `in progress` | is being built by one `/ticket` session |
 | `landed` | is on main |
 
@@ -159,6 +159,8 @@ Verify the JSON parses before you finish.
 
 ## Why a queued ticket cannot start
 
+A ticket set aside is on the `back burner`, whether it was started or not; there is no other word or place for it. A ticket whose `after` names one on the back burner keeps waiting for it.
+
 A queued ticket that cannot start is in `waiting`, `question` or `back burner`. It keeps its place in the
 order, `tk next` skips it, and `tk unhold T<n>` moves it to `ready`:
 
@@ -167,7 +169,7 @@ order, `tk next` skips it, and `tk unhold T<n>` moves it to `ready`:
 | `waiting`, for a ticket being built | the sorter's `after`; `tk` moves the card | that ticket lands; `tk` moves the card back to `ready` |
 | `waiting`, for something outside | `tk block T<n> --on "<what it needs>"` | it is done: `tk unhold` |
 | `question` | `tk ask T<n> --question "<the question>"`, plus `--link "<url> <words>"` for each thing they open to answer it | they answer: `tk unhold`, or `tk drop T<n> --reason "<their words>"` |
-| `back burner` | `tk hold T<n> --reason "<why>"` | the user resumes it: `tk unhold` |
+| `back burner` | `tk hold T<n> --reason "<why>"`, also for a ticket in progress: its claim ends, its branch and ticket file stay, and it takes no place | the user resumes it: `tk unhold` |
 
 The card's `reason` field holds the text. The roadmap session checks the outside things of `waiting`
 tickets when a landing or a release could have settled one.

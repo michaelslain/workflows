@@ -12,6 +12,7 @@
 // A `fixed:` line ends it only when it carries a `// do:` step for the session; other repairs wait for
 // the next reason to end, and are in .claude/coord/faults.jsonl meanwhile. It exits 1, with nothing to do, when the session that started
 // it is gone. Start it again after every exit.
+import { readFileSync as readHelp } from 'node:fs'
 import { auditFix, auditNew } from './audit.ts'
 import { newlySlow, slowTickets } from './slow.ts'
 import { readAgents, readMq, readTickets, typicalTimes } from './state.ts'
@@ -63,6 +64,11 @@ export function look(slow: () => string[] = slowLines): { wake: string[]; fixed:
 }
 
 async function main() {
+    if (process.argv.includes('--help') || process.argv.includes('-h')) {
+        // the lines under the shebang are the help; printing them starts no watcher
+        console.log(readHelp(import.meta.path, 'utf8').split('\n').slice(1).filter((l, i, a) => a.slice(0, i + 1).every(x => x.startsWith('//'))).map(l => l.replace(/^\/\/ ?/, '')).join('\n'))
+        return
+    }
     if (process.argv.includes('--coordinated')) {
         const { main: capacity } = await import('../../coordinated-roadmap/scripts/capacity.ts')
         return capacity(['watch', ...process.argv.slice(2).filter(a => a !== '--coordinated')])

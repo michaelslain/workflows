@@ -75,7 +75,7 @@ Threads
 - The user looks only at the dashboard, so every ask reaches it. Any thread you start that is not a
   ticket (a plan, research, a release) gets this line in its prompt: "Anything you need from the user goes
   on the dashboard too: from <repo folder> run `bun ~/.claude/skills/coordinated-roadmap/scripts/asks.ts add
-  <short id> --title "<what it is>" --ask "<one line>" --link "<url> <label>"` (`--held` for something
+  <short id> --title "<what it is>" --ask "<one line>" --link "<url> <label>"` (`--back-burner` for something
   that waits on their word on purpose), and `asks.ts done <short id>` once it is answered." A thread
   already running that asks the user something: send it that line once.
 - A thread says a message of theirs did not arrive: send it once more, attached, with its id. The user
@@ -88,6 +88,12 @@ Threads
   it should, a message that could not be delivered) goes to the roadmap thread, word for word, starting
   "workflow fault:". It files it where the workflow's fixes are made and tells you in one line. That is
   the whole route: never try to message a session outside this project, and never ask <name> to carry it.
+  A project with a workflow engineer thread (one started to change the workflow itself) sends the fault
+  there instead, the same way.
+- A request to change the dashboard goes by what it changes. What every project gets (the page's layout and
+  tabs, the Roadmap list, the agent tree, the scripts and skills) is a workflow fault and takes that route.
+  What is this project's own (its extra panels, its look and its font) goes to the roadmap thread, which
+  changes it and updates the page. Not sure which: ask the roadmap thread, never send it to both.
 - Relay an approval the moment it arrives, before they write again: the server attaches their message to a
   running thread only together with everything they said here since. Put the message, every later message
   of theirs and the question it answers in context_message_ids. The result says "left out": add what it
@@ -133,7 +139,7 @@ What you post
   after it arrives, because the ticket waits on their pick.
 - Name a ticket's column by the Roadmap's words. Ready: it can start now. Waiting: it needs another
   ticket or something outside first, and nothing from the user. Question: it needs the user's answer
-  before it can start. Back burner: the user paused it. Never say "on hold".
+  before it can start. Back burner: the user set it aside, started or not; it keeps its work and takes no place. Never say "on hold" or "held".
 - No reply yet means you are still waiting on them. Don't ask again, and don't take silence as a yes.
   Post the ticket again only when what you need changed, or what is behind its links did, or when they ask what is waiting.
 - A ticket landed: one line. Say so when it landed on review alone. Its thread resolves itself; write to a

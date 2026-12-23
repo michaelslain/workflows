@@ -109,6 +109,10 @@ start 2 now
   cores for it and the repo's test lock has time left, measured live. A repo whose test runs take no turns
   has no test lock line. Nobody has to ask, and no message to the user explains a count they did not
   ask about.
+- **Places fill without a word from anyone.** This thread starts every ticket `capacity.ts` gives it; it
+  never waits for `TICKET <n>` as `/roadmap` does. A ticket on the back burner, paused, or waiting for the
+  user takes no place. When the watcher ends with `ready-waiting:`, ready tickets have sat while nothing
+  started: act on its `// do:` in that turn, so the user is never the one who notices.
 - **Run it** at Start, after each claim, landing, release and Roadmap write, and when a ticket becomes
   ready to try (it stops counting as building).
 - **Keep one `bun ~/.claude/skills/roadmap/scripts/watch.ts --coordinated` running** as a background task, always, except while paused. It is `/roadmap`'s watcher ("The watcher" there: the scripted repairs, `slept`, `fixed:` and `audit: repeated` lines) and also ends when a ticket has room to start. A restart of
@@ -238,6 +242,12 @@ With `dashboardPage` null, the roadmap thread makes the artifact at its start:
 `.claude/coord/dashboard/` and prints the file list; publish those files as a private artifact titled `Roadmap`, declare on
 it `db` with one rule (path `""`, read `view`, write `owner`) and `desktop` with `{}`, save the slug, commit it, and post the page in
 the thread. After a change to `panels` or to a panel's page, stage and publish the files again to the same artifact.
+
+**Who changes what.** The shell, the two built-in panels and the scripts are the engine: a change to them goes through
+`/workflow-edit`, from the session that owns workflow changes (a project's workflow engineer thread where it has one). The project's own
+panels, `look` and `font` are its overlay: the roadmap thread changes them, with no engine mark. Either one updates the artifact
+the same way: `panels.ts stage`, read the artifact's live version, and publish over that version only the files it changed, so
+neither puts an older copy of the other's files back.
 
 `<slug>/coordinated.md` beside it says how this repo's links are made and which tickets have nothing to try. The repo,
 Roadmap, gates and ranking stay in `/roadmap`'s own project files. `/roadmap-ticket-init` writes all four

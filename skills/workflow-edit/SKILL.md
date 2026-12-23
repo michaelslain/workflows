@@ -48,6 +48,7 @@ and the requests file. A line that is not is left, and its request is closed wit
 | the roadmap thread of a Claude project: when it fills places, what it posts | `skills/coordinated-roadmap/SKILL.md` |
 | what the coordinator starts, relays or posts | `skills/coordinated-roadmap/reference/coordinator.md` |
 | how many tickets run at once | `skills/coordinated-roadmap/scripts/capacity.ts`; a number there comes from measured data, and one that does not says so beside it |
+| a project's own dashboard panels, look and font | the overlay's `coordinated.json` and the panel pages beside it; that project's roadmap thread makes the change and updates the page |
 | the project's dashboard (one artifact of tiles: the shell, the roadmap panel, the agent tree) | `skills/coordinated-roadmap/page/{dashboard,index,agents}.html`, `scripts/panels.ts` and `scripts/snapshot.ts`; a project's own panels are in its overlay's `panels`; each project's page is a copy, republished to every `dashboardPage` or `agentsPage` in the overlays' `coordinated.json` |
 | the panel in the Claude app | the mod in `skills/roadmap-dashboard/` |
 | how a UI change is designed and checked | `skills/design-system/` |

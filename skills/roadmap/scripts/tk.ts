@@ -51,7 +51,8 @@
 //   tk ask T<n> --question "<question>"      → question: it needs the user's answer before it starts
 //   tk block T<n> --on "<what>"              → waiting: it needs something outside first (a release, an
 //                                            account). Waiting on a ticket being built is `after`, kept by tk
-//   tk hold T<n> --reason "<why>"            → back burner: the user paused it
+//   tk hold T<n> --reason "<why>"            → back burner: the user set it aside; a ticket in progress
+//                                            gives up its claim and keeps its branch and ticket file
 //   tk unhold T<n>                           → ready, from any of the three; tk next may hand it out again
 //   tk eta T<n> --minutes <N> --left "<what>" the ticket's estimate of when it is built, in minutes of work
 //                                            from now; the dashboards add the time the computer sleeps
@@ -219,11 +220,15 @@ function read(): Ticket[] {
     )
 }
 
+/** The tickets another ticket's `after` waits for: those being built, and those set aside on the back burner,
+ *  which are picked up again later and still come first. */
+const ahead = (rows: Ticket[]) => new Set([...column(rows, 'in progress'), ...column(rows, 'queued').filter(t => t.state === 'back burner')].map(t => t.ticket))
+
 /** Put every queued card in the column its facts say, after a write. A card dragged in the app keeps its
  *  column, except that `ready` and `waiting` follow `after`: waiting while that ticket is being built. */
 function settle(): void {
     const rows = read()
-    const running = new Set(column(rows, 'in progress').map(t => t.ticket))
+    const running = ahead(rows)
     for (const t of column(rows, 'queued')) {
         const blocked = !!t.after && running.has(t.after)
         const patch: Record<string, unknown> = {}
@@ -755,7 +760,7 @@ async function main(): Promise<void> {
         const n = Number(process.argv[3] ?? '1')
         if (!Number.isInteger(n) || n < 1) die('next <N>: N must be a whole number of tickets')
         const rows = read()
-        const running = new Set(column(rows, 'in progress').map(t => t.ticket))
+        const running = ahead(rows)
         const picks: Ticket[] = []
         let waited = 0
         for (const t of column(rows, 'queued').filter(t => !t.session)) {
@@ -787,7 +792,18 @@ async function main(): Promise<void> {
         const reason = flag ? cleanReason(flagOf(flag)) : ''
         if (flag && !reason) die(`${cmd} needs --${flag} "<${what}>"`)
         withLock(() => {
-            const t = find(read(), id)
+            const rows = read()
+            const t = find(rows, id)
+            if (cmd === 'hold' && t.status === 'in progress') {
+                // a started ticket set aside: its claim ends as tk release ends one, its branch, worktree and
+                // ticket file stay for the resume, and the tickets waiting for it keep waiting
+                mkdirSync(COORD, { recursive: true })
+                appendFileSync(join(COORD, 'released.jsonl'), JSON.stringify({ ticket: id, session: t.session ?? null, started: t.started ?? null, released: new Date().toISOString() }) + '\n')
+                set(id, { status: state, reason, branch: null, session: null, order: 0 })
+                renumber([{ ...t, order: 0 }, ...column(rows, 'queued')])
+                renumber(column(rows, 'in progress').filter(r => r.ticket !== id))
+                return
+            }
             if (t.status !== 'queued') die(`${id} is ${t.status}; only a queued ticket changes column`)
             set(id, { status: state, reason: reason || null })
         })

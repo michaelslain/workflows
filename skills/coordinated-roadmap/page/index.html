@@ -99,6 +99,8 @@ function section(title,rows,note,drop){
   const ul=el('ul');ul.append(...rows);if(drop)h.dataset.drop=ul.dataset.drop=drop;$('body').append(h,ul)
 }
 function paused(li){const i=el('i','pause');i.setAttribute('aria-hidden','true');li.querySelector('.when').prepend(i);return li}
+// a started ticket paused for anything but another ticket's landing is on the back burner
+const LANDS=/^([A-Z]{1,3}\d+)( and [A-Z]{1,3}\d+)* lands?$/
 function build(t,now){
   const spent=t.startedAt?now-t.startedAt:null
   if(t.kind==='paused')return /^([A-Z]{1,3}\d+)( and [A-Z]{1,3}\d+)* lands?$/.test(t.until||'')?row(t,'waits for '+t.until.replace(/ lands?$/,''),'',t.about):paused(row(t,'paused','','until '+t.until))
@@ -110,7 +112,7 @@ function build(t,now){
 }
 function draw(){
   if(!doc)return
-  const d=doc.data,now=Date.now(),tryIt=d.building.filter(t=>t.kind==='built'),busy=d.building.filter(t=>t.kind!=='built').sort((a,b)=>(a.kind==='paused')-(b.kind==='paused')),asks=d.asks??[],outside=d.outside??[],you=tryIt.length+asks.length+outside.filter(a=>!a.held).length
+  const d=doc.data,now=Date.now(),tryIt=d.building.filter(t=>t.kind==='built'),set=t=>t.kind==='paused'&&!LANDS.test(t.until||''),aside=d.building.filter(set),busy=d.building.filter(t=>t.kind!=='built'&&!set(t)).sort((a,b)=>(a.kind==='paused')-(b.kind==='paused')),asks=d.asks??[],outside=d.outside??[],you=tryIt.length+asks.length+outside.filter(a=>!a.held).length
   $('head').textContent=you?plural(you,'ticket')+' waiting for you':busy.length?plural(busy.length,'ticket')+' being built':'Nothing being built'
   $('sub').textContent=(d.done?'everything lands '+(d.done.late?'no sooner than ':'around ')+clock(d.done.at)+' // ':'')+d.ready.length+' ready'
   $('rate').hidden=d.perHour==null;$('rate').replaceChildren(el('b','',d.perHour),'tickets an hour');{const m=n=>n<60?n+' min':Math.floor(n/60)+'h '+n%60+'m',u=d.turns;$('turn').hidden=!u;if(u)$('turn').replaceChildren(el('b','',m(u.last.minutes)),u.last.ticket+"'s last turn // average "+m(u.average))}
@@ -140,8 +142,7 @@ function draw(){
   section('Merge queue',rows,q.paused?'paused':q.fixingMain?'waiting while main is fixed':'',3)
   section('Ready',d.ready.map(t=>row(t)),'',4)
   section('Waiting',d.waiting.map(t=>row(t,'','',t.on||'after '+t.after)),'for another ticket or something outside',6)
-  section('Back burner',(d.backBurner??[]).map(t=>row(t,'','',t.why)),'paused, nothing needed from you',8)
-  section('Held',outside.filter(a=>a.held).map(a=>paused(row(a,'held','',a.ask))),'waits for your word, nothing asked',7)
+  section('Back burner',[...aside.map(t=>paused(row(t,'started','','until '+t.until))),...(d.backBurner??[]).map(t=>row(t,'','',t.why)),...outside.filter(a=>a.held).map(a=>row(a,'','',a.ask))],'set aside until you say, nothing asked',7)
   section('Landed in the last day',d.landed.map(t=>row(t,clock(t.at))),'',5)
 }
 const fail=m=>{if(!doc){$('head').textContent='No roadmap data yet';$('sub').textContent=m}}

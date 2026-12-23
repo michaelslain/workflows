@@ -46,7 +46,7 @@ and run the matching section:
 | `TICKET` | re-sort if due, then show the Roadmap and the stale check |
 | `ADD <items>` or `TICKET add <items>` | put the items into the Roadmap: one sorter agent groups them with the tickets already there and ranks the whole queue |
 | `TICKET show T<n>` / `TICKET release T<n>` / `TICKET drop T<n>` | one ticket: show it, put it back in the queue, delete it |
-| `TICKET hold T<n>` / `TICKET unhold T<n>` | put a queued ticket on the back burner, or back in ready |
+| `TICKET hold T<n>` / `TICKET unhold T<n>` | put a ticket on the back burner, queued or in progress, or back in ready |
 
 ## Who this session is
 
