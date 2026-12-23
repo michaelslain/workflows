@@ -227,7 +227,9 @@ repo's lock declares as `DEFAULT_SLOTS` and the variable in its config's `testLo
 draws one panel in each, inside the page itself. `panels` lists them in order; `null` is the two built in, `"roadmap"` and
 `"agents"` (the tree of sessions and the agents each has running). A project adds its own in its overlay, and no other
 project gets them: `{ "name": "<word>", "title": "<Title>", "html": "<page file>", "script": "<file that prints its data as JSON>" }`,
-both files in the overlay. A panel's page is an ordinary standalone page that reads the document `dashboard/now`.
+both files in the overlay (`script` is left out for a page with no data). A panel's page is an ordinary standalone page that reads
+the document `dashboard/now`. The dashboard is one screen and nothing in it scrolls: a panel too big for its tile first drops the
+sections its page marks `data-drop="<n>"`, highest number first, then is drawn smaller.
 
 With `dashboardPage` null, the roadmap thread makes the artifact at its start:
 `bun ~/.claude/skills/coordinated-roadmap/scripts/panels.ts stage` copies the shell and every panel's page into the repo's

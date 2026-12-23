@@ -44,8 +44,8 @@ body{container-type:inline-size}
 <header><div><h1 id="head">Loading the roadmap…</h1>
 <p id="sub"></p></div><p id="rate" title="Tickets landed in the last day, per hour the Mac was on" hidden></p><p id="turn" title="A turn is how long a ticket works before it comes back to you: from its start or your answer to its next wait or its landing. The last turn, and the average of the turns that ended in the last day, counting only time the Mac was on" hidden></p></header>
 <p id="stale" hidden></p>
-<div id="pc" hidden></div>
-<p id="use" hidden></p>
+<div id="pc" data-drop="1" hidden></div>
+<p id="use" data-drop="1" hidden></p>
 <button id="app" hidden></button>
 <div id="body"></div>
 </main><script>{
@@ -75,10 +75,10 @@ function gauge(name,value,pct,lv){
   return g
 }
 function stopMark(g,stop){if(stop){const m=el('i','stop');m.style.left=stop+'%';g.querySelector('.bar').append(m)}return g}
-function section(title,rows,note){
+function section(title,rows,note,drop){
   if(!rows.length)return
   const h=el('h2','',title);if(note)h.append(el('span','',' '+note))
-  const ul=el('ul');ul.append(...rows);$('body').append(h,ul)
+  const ul=el('ul');ul.append(...rows);if(drop)h.dataset.drop=ul.dataset.drop=drop;$('body').append(h,ul)
 }
 function paused(li){const i=el('i','pause');i.setAttribute('aria-hidden','true');li.querySelector('.when').prepend(i);return li}
 function build(t,now){
@@ -113,19 +113,19 @@ function draw(){
   if(u)$('use').textContent='usage resets '+new Date(u.resetsAt).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})+(u.perHour==null?' // measuring the burn':' // '+u.perHour+' points an hour, '+u.budget+' lasts // '+(u.pace==='ahead'?'too fast to last':'lasts until the reset')+(u.runsOutAt?', runs out '+new Date(u.runsOutAt).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):', about '+u.projected+'% by the reset'))
   $('body').replaceChildren()
   section('Waiting for you',[...tryIt.map(t=>t.until?paused(row(t,'paused','',(t.needs||t.about)+' (building waits until '+t.until+')')):row(t,t.needs?'':'try it','you',t.needs||t.about)),...asks.map(t=>row(t,'question','you',t.question)),...outside.filter(a=>!a.held).map(a=>row(a,a.kind==='todo'?'to do':'question','you',a.ask))],'links open on the Mac')
-  section('Being built',busy.map(t=>build(t,now)))
-  section('Agents',(d.agents??[]).map(a=>row(a,a.minutes?'~'+a.minutes+'m':'just started','',a.model)),'started by the sessions above, running now')
+  section('Being built',busy.map(t=>build(t,now)),'',2)
+  section('Agents',(d.agents??[]).map(a=>row(a,a.minutes?'~'+a.minutes+'m':'just started','',a.model)),'started by the sessions above, running now',9)
   const q=d.queue
   const rows=q.rows.map(r=>row({ticket:r.ticket,title:r.branch},r.at===null?'after RESUME':(r.merging?'merging, ':'')+(r.at>now?dur(r.at-now):'any moment'),r.merging?'go':''))
   for(const b of q.failed)rows.push(row({title:b},'failed its tests','bad'))
   if(q.pushing)rows.push(row({title:'pushing main'},q.pushing>now?dur(q.pushing-now):'any moment','go'))
   else if(q.unpushed&&!q.rows.length)rows.push(row({title:plural(q.unpushed,'commit')+' on main, not pushed yet'}))
-  section('Merge queue',rows,q.paused?'paused':q.fixingMain?'waiting while main is fixed':'')
-  section('Ready',d.ready.map(t=>row(t)))
-  section('Waiting',d.waiting.map(t=>row(t,'','',t.on||'after '+t.after)),'for another ticket or something outside')
-  section('Back burner',(d.backBurner??[]).map(t=>row(t,'','',t.why)),'paused, nothing needed from you')
-  section('Held',outside.filter(a=>a.held).map(a=>paused(row(a,'held','',a.ask))),'waits for your word, nothing asked')
-  section('Landed in the last day',d.landed.map(t=>row(t,clock(t.at))))
+  section('Merge queue',rows,q.paused?'paused':q.fixingMain?'waiting while main is fixed':'',3)
+  section('Ready',d.ready.map(t=>row(t)),'',4)
+  section('Waiting',d.waiting.map(t=>row(t,'','',t.on||'after '+t.after)),'for another ticket or something outside',6)
+  section('Back burner',(d.backBurner??[]).map(t=>row(t,'','',t.why)),'paused, nothing needed from you',8)
+  section('Held',outside.filter(a=>a.held).map(a=>paused(row(a,'held','',a.ask))),'waits for your word, nothing asked',7)
+  section('Landed in the last day',d.landed.map(t=>row(t,clock(t.at))),'',5)
 }
 const fail=m=>{if(!doc){$('head').textContent='No roadmap data yet';$('sub').textContent=m}}
 const timer=setTimeout(()=>fail('It fills in once the roadmap thread runs on the Mac.'),10000)

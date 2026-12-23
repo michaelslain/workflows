@@ -9,10 +9,12 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 "IBM Plex Mono",ui-monospace,Menlo,monospace}
-/* equal tiles; the seam between two is one faint line */
-#grid{display:grid;gap:1px;background:var(--seam);min-height:100vh}
-.cell{background:var(--bg);overflow:auto;min-width:0;min-height:0}
-.cell>div{display:block;min-height:100%}
+/* one screen: equal tiles fill the window exactly and nothing scrolls. A panel too big for its tile first drops
+   the sections it marks with data-drop, highest number first, then is drawn smaller. The seam is one faint line. */
+html,body{overflow:hidden}
+#grid{display:grid;gap:1px;background:var(--seam);height:100vh;grid-auto-rows:1fr}
+.cell{background:var(--bg);overflow:hidden;min-width:0;min-height:0;position:relative}
+.cell>div{display:block;position:absolute;top:0;left:0;transform-origin:0 0}
 #note{position:fixed;inset:0;display:grid;place-items:center;color:var(--soft);padding:24px;text-align:center}
 #note[hidden]{display:none}
 </style>
@@ -24,7 +26,9 @@ body{background:var(--bg);color:var(--ink);font:15px/1.45 "IBM Plex Mono",ui-mon
 // itself: its styles stay inside the tile, its script sees the tile as its document, and the
 // `dashboard/now` it reads is that panel's own document of data.
 const DEFAULT=[{name:'roadmap',title:'Roadmap',file:'roadmap.html',doc:'dashboard/now'},{name:'agents',title:'Agents',file:'agents.html',doc:'dashboard/agents'}]
-const MIN_W=280,MIN_H=300
+const MIN_W=280
+// a panel is drawn no smaller than this share of its size while it still has sections to drop
+const SMALL=.8
 // one typeface for the whole dashboard, whatever each panel's page asks for
 const FONT='"IBM Plex Mono",ui-monospace,Menlo,monospace'
 // how far from square a layout may drift to leave no tile empty: four panels make two rows of two, not three and one
@@ -37,10 +41,29 @@ function tile(){
   const W=grid.clientWidth,H=innerHeight
   let cols=1,best=Infinity
   for(let c=1;c<=Math.min(n,Math.max(1,Math.floor(W/MIN_W)));c++){const r=Math.ceil(n/c),off=Math.abs(Math.log((W/c)/(H/r)))+EMPTY*(r*c-n);if(off<best){best=off;cols=c}}
-  const rows=Math.ceil(n/cols)
   grid.style.gridTemplateColumns='repeat('+cols+',1fr)'
-  grid.style.gridAutoRows=Math.max(MIN_H,(H-(rows-1))/rows)+'px'
+  fitAll()
 }
+// fit one panel to its tile: sections back, then dropped one rank at a time, then the scale that fits
+const hosts=[]
+let fitting=false,queued=0
+function fit(host){
+  const cell=host.parentElement,W=cell.clientWidth,H=cell.clientHeight,root=host.shadowRoot;if(!W||!H)return
+  const drops=[...root.querySelectorAll('[data-drop]')],ranks=[...new Set(drops.map(e=>+e.dataset.drop))].sort((a,b)=>b-a)
+  // the panel's own background fills the tile once the scale is settled
+  const at=z=>{host.style.minHeight='';host.style.width=W/z+'px';host.style.transform=z===1?'':'scale('+z+')';dispatchEvent(new Event('resize'));const ok=host.offsetHeight*z<=H+1;host.style.minHeight=H/z+'px';return ok}
+  const cut=r=>drops.forEach(e=>e.style.display=+e.dataset.drop>=r?'none':'')
+  cut(Infinity)
+  if(at(1))return
+  for(const r of [Infinity,...ranks]){cut(r);if(at(SMALL)){let lo=SMALL,hi=1;for(let i=0;i<5;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo);return}}
+  let lo=.2,hi=SMALL;for(let i=0;i<7;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo)
+}
+function fitAll(){
+  if(fitting)return
+  fitting=true;try{hosts.forEach(fit)}finally{setTimeout(()=>{fitting=false},30)}
+}
+// timers, not animation frames: a window that is not in front still fits its panels
+const later=()=>{if(fitting)return;clearTimeout(queued);queued=setTimeout(fitAll,40)}
 // a panel's stylesheet, moved from a whole page onto its tile
 const scoped=css=>css.replace(/:root\[([^\]]+)\]/g,':host([$1])').replace(/:root\b/g,':host').replace(/(^|[},])\s*(?:html|body)(?=[\s,{])/g,'$1:host')
 async function mount(p,db,i){
@@ -61,6 +84,7 @@ async function mount(p,db,i){
       addEventListener:(...a)=>document.addEventListener(...a),removeEventListener:(...a)=>document.removeEventListener(...a),documentElement:host,body:host,head:root},
     claude:{use:async k=>k==='db'?{doc:path=>db.doc(path==='dashboard/now'?p.doc:path)}:window.claude.use(k)},
   }
+  hosts.push(host);new MutationObserver(later).observe(root,{childList:true,subtree:true,characterData:true})
   for(const text of code){const s=document.createElement('script');s.textContent='(function(document,claude){'+text+'\n})(__panels['+i+'].document,__panels['+i+'].claude)';document.head.append(s);s.remove()}
 }
 let key=''
@@ -70,7 +94,7 @@ function show(list,db){
   if(key){location.reload();return}
   key=k;say();list.forEach((p,i)=>mount(p,db,i));tile()
 }
-addEventListener('resize',tile)
+addEventListener('resize',()=>{if(!fitting)tile()})
 const fail=m=>{if(!key)say(m)}
 ;(window.claude?claude.use('db'):Promise.resolve(null)).then(db=>{
   if(!db)return fail('This view cannot read the data. Open the page signed in.')
