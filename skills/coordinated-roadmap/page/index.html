@@ -40,6 +40,18 @@ body{container-type:inline-size}
 /* in a dashboard tile: the tile's own margins, and two columns of sections once it is wide */
 :host main{max-width:none;margin:0;padding:12px 18px 14px}
 @container(min-width:900px){:host #body{columns:2;column-gap:44px}:host #body h2{break-after:avoid;margin-top:0;padding-top:26px}:host #body li{break-inside:avoid}}
+/* on a ruled sheet: every line of text is one square high, the sheet's own lines part the rows, and a bar lies on a line */
+:host([data-paper]){line-height:var(--u)}
+:host([data-paper]) main{padding:var(--u)}
+:host([data-paper]) h1,:host([data-paper]) #rate b,:host([data-paper]) #turn b{line-height:calc(2*var(--u))}
+:host([data-paper]) #sub,:host([data-paper]) #stale,:host([data-paper]) #use{margin:0}
+:host([data-paper]) #pc{gap:0 var(--u);margin:var(--u) 0 0}
+:host([data-paper]) .bar{height:3px;margin:-1.5px 0}
+:host([data-paper]) h2{margin:var(--u) 0 0}
+:host([data-paper]) li{padding:0;border:0;row-gap:0}
+:host([data-paper]) .links a{padding:0}
+:host([data-paper]) #app{margin:var(--u) 0 0;padding:0 12px;line-height:calc(var(--u) - 2px)}
+@container(min-width:900px){:host([data-paper]) #body{column-gap:calc(2*var(--u))}:host([data-paper]) #body h2{margin:0;padding-top:var(--u)}}
 @container(max-width:520px){header{flex-wrap:wrap;gap:10px 24px}header>div{flex:1 0 100%}#rate{margin-left:0!important}#rate,#turn{text-align:left}#pc{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}}
 </style>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay"]}</script>

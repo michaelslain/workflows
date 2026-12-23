@@ -23,9 +23,11 @@ body.graph-paper{--bg:light-dark(#fbfaf4,#0c1222);--fine:light-dark(rgba(38,84,1
   background:linear-gradient(var(--fine) 1px,transparent 1px) 0 0/16px 16px,linear-gradient(90deg,var(--fine) 1px,transparent 1px) 0 0/16px 16px,var(--bg)}
 /* one ink on the sheet: every tile is a framed plate with its title in a strip, as on a drawing */
 body.graph-paper{--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4)}
-body.graph-paper #grid{background:none;gap:10px;padding:10px}
+/* every frame, strip and row sits on the sheet's lines: tile() sizes the tiles in whole squares and a panel's own page starts on a line */
+body.graph-paper #grid{background:none;gap:15px;align-content:start;justify-content:start}
+body.graph-paper .pane>div{top:-1px;left:-1px}
 body.graph-paper .cell{background:none;border:1px solid var(--ink)}
-body.graph-paper .tab{display:flex;flex:none;align-items:center;height:21px;padding:0 9px;border-bottom:1px solid var(--ink);font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
+body.graph-paper .tab{display:flex;flex:none;align-items:center;height:16px;padding:0 15px;border-bottom:1px solid var(--ink);font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
 #note{position:fixed;inset:0;display:grid;place-items:center;color:var(--soft);padding:24px;text-align:center}
 #note[hidden]{display:none}
 </style>
@@ -48,8 +50,9 @@ const KATEX='https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min'
 let FONT='"IBM Plex Mono",ui-monospace,Menlo,monospace'
 // what a look gives every panel in place of the panel's own colours and corners: one ink, one accent, square corners
 const LOOKS={'graph-paper':':host{--bg:light-dark(#fbfaf4,#0c1222);--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4);--line:light-dark(#c3cbea,#2b3768);--go:var(--ink);--hot:light-dark(#c9341a,#ff8a70);--you:var(--hot);--bad:var(--hot);--radius:0px}'}
-// a look whose sheet is ruled: the pitch of its fine lines in pixels, and how many of them a graph counts as one step of its axes.
-// A tile carries it as data-paper="<pitch>,<count>", so a panel can set a graph's axes on the sheet's own lines.
+// a look whose sheet is ruled: the pitch of its lines in pixels, and how many of them a graph counts as one step of its axes.
+// A tile carries it as data-paper="<pitch>,<count>,<x>,<y>", x and y being where the sheet's first lines are in the window,
+// and --u, one square in the panel's own pixels: a panel sets its rows, boxes and a graph's axes on the sheet's lines with them.
 const PAPER={'graph-paper':[16,5]}
 // how far from square a layout may drift to leave no tile empty: four panels make two rows of two, not three and one
 const EMPTY=.35
@@ -62,21 +65,31 @@ function tile(){
   let cols=1,best=Infinity
   for(let c=1;c<=Math.min(n,Math.max(1,Math.floor(W/MIN_W)));c++){const r=Math.ceil(n/c),off=Math.abs(Math.log((W/c)/(H/r)))+EMPTY*(r*c-n);if(off<best){best=off;cols=c}}
   grid.style.gridTemplateColumns='repeat('+cols+',1fr)'
+  const P=PAPER[document.body.className]
+  if(P){
+    // a tile is a whole number of squares, frame on a line at each side; what the window has left over is split around the sheet
+    const p=P[0],snap=(S,k)=>{const c=Math.max(1,Math.floor((S-2*p-1-(k-1)*p)/(k*p))),e=Math.max(0,Math.floor((S-(k*c*p+(k-1)*p+1)-2*p)/2));return[c*p+1,p+e,e%p]}
+    const [w,px,ox]=snap(W,cols),[h,py,oy]=snap(H,Math.ceil(n/cols))
+    grid.style.gridTemplateColumns='repeat('+cols+','+w+'px)';grid.style.gridAutoRows=h+'px';grid.style.padding=py+'px '+px+'px'
+    document.body.style.backgroundPosition=ox+'px '+oy+'px'
+    for(const host of grid.querySelectorAll('.pane>div'))host.dataset.paper=[...P,ox,oy].join(',')
+  }
   fitAll()
 }
 // fit one panel to its tile: sections back, then dropped one rank at a time, then the scale that fits
 const hosts=[]
 let fitting=false,queued=0
 function fit(host){
-  const cell=host.parentElement,W=cell.clientWidth,H=cell.clientHeight,root=host.shadowRoot;if(!W||!H)return
+  const cell=host.parentElement,P=PAPER[document.body.className],W=cell.clientWidth+(P?1:0),H=cell.clientHeight+(P?1:0),root=host.shadowRoot;if(!W||!H)return
   const drops=[...root.querySelectorAll('[data-drop]')],ranks=[...new Set(drops.map(e=>+e.dataset.drop))].sort((a,b)=>b-a)
   // the panel's own background fills the tile once the scale is settled
   // --tile-h is the tile's height in the panel's own pixels, for a panel that stretches a graph to fill it
-  const at=z=>{host.style.minHeight='';host.style.removeProperty('--tile-h');host.style.width=W/z+'px';host.style.transform=z===1?'':'scale('+z+')';dispatchEvent(new Event('resize'));const ok=host.offsetHeight*z<=H+1;host.style.minHeight=H/z+'px';host.style.setProperty('--tile-h',H/z+'px');return ok}
+  const at=z=>{host.style.minHeight='';host.style.removeProperty('--tile-h');if(P)host.style.setProperty('--u',P[0]/Math.max(z,SMALL)+'px');host.style.width=W/z+'px';host.style.transform=z===1?'':'scale('+z+')';dispatchEvent(new Event('resize'));const ok=host.offsetHeight*z<=H+1;host.style.minHeight=H/z+'px';host.style.setProperty('--tile-h',H/z+'px');return ok}
   const cut=r=>drops.forEach(e=>e.style.display=+e.dataset.drop>=r?'none':'')
   cut(Infinity)
   if(at(BIG))return
   for(const r of [Infinity,...ranks]){cut(r);if(at(SMALL)){let lo=SMALL,hi=BIG;for(let i=0;i<5;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo);return}}
+  // past that a ruled panel leaves the sheet's lines: its squares shrink with it, so it still fits
   let lo=.2,hi=SMALL;for(let i=0;i<7;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo)
 }
 function fitAll(){
@@ -92,7 +105,6 @@ async function mount(p,db,i){
   tab.className='tab';tab.textContent=p.title??p.name
   cell.className='cell';pane.className='pane';pane.append(host);cell.append(tab,pane);grid.append(cell)
   const theme=document.documentElement.dataset.theme;if(theme)host.dataset.theme=theme
-  if(PAPER[document.body.className])host.dataset.paper=PAPER[document.body.className].join(',')
   const root=host.attachShadow({mode:'open'})
   let page
   try{const r=await fetch(p.file);if(!r.ok)throw 0;page=new DOMParser().parseFromString(await r.text(),'text/html')}

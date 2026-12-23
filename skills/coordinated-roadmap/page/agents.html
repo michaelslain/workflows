@@ -22,6 +22,18 @@ h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin
 #tree{overflow-x:auto;padding-bottom:10px}#canvas{position:relative;margin:0 auto}
 #canvas svg{position:absolute;inset:0;overflow:visible}#canvas path{fill:none;stroke:var(--line);stroke-width:1.2}#canvas path.live{stroke:var(--go)}
 :host main{max-width:none;margin:0;padding:12px 18px 14px}
+/* on a ruled sheet: text one square a line, boxes of whole squares with their sides on the sheet's lines */
+:host([data-paper]){line-height:var(--u)}
+:host([data-paper]) main{padding:var(--u)}
+:host([data-paper]) header{margin-bottom:var(--u);gap:var(--u)}
+:host([data-paper]) #n{font-size:52px;line-height:calc(2*var(--u))}
+:host([data-paper]) h1{font-size:18px;line-height:var(--u)}
+:host([data-paper]) #sub,:host([data-paper]) #stale{margin:0}
+:host([data-paper]) #key{margin:0 0 var(--u)}
+:host([data-paper]) #tree{padding:0;overflow:visible}:host([data-paper]) #canvas{margin:0}
+:host([data-paper]) .node{width:calc(8*var(--u) + 1px);height:calc(3*var(--u) + 1px);padding:0 calc(var(--u)/2 - 1px)}
+:host([data-paper]) .node b{line-height:var(--u)}
+:host([data-paper]) .node span{left:calc(var(--u)/2 - 1px);right:calc(var(--u)/2 - 1px);bottom:0;line-height:var(--u)}
 #key{color:var(--soft);font-size:13px;margin:0 0 18px}#key i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin:0 6px 0 0}#key i+i,#key span i{margin-left:14px}#key .o{background:none;border:1px solid var(--soft)}
 </style></head><body><main>
 <header><div id="n" hidden></div><div><h1 id="head">Loading the agents…</h1><p id="sub"></p><p id="stale" hidden></p></div></header>
@@ -33,7 +45,8 @@ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 const dur=ms=>{const m=Math.max(0,Math.round(ms/MIN));return m<60?m+'m':Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'}
 const plural=(n,w)=>n+' '+w+(n===1?'':'s')
 let doc=null,seen=false
-const W=196,H=74,GX=18,GY=52,NS='http://www.w3.org/2000/svg'
+let W=196,H=74,GX=18,GY=52,U=0
+const NS='http://www.w3.org/2000/svg'
 // one box of the diagram: {cls,name,meta,kids,live}; live says the line down to it is in use
 const box=(cls,name,meta,kids,live)=>({cls,name,meta,kids,live})
 function agentsOf(s,parent,now){
@@ -51,7 +64,7 @@ function sessionOf(s,now,extra){
 function place(n,depth,st){
   n.y=depth*(H+GY);st.depth=Math.max(st.depth,depth)
   if(!n.kids.length)n.x=st.next++*(W+GX)
-  else{for(const k of n.kids)place(k,depth+1,st);n.x=(n.kids[0].x+n.kids.at(-1).x)/2}
+  else{for(const k of n.kids)place(k,depth+1,st);n.x=(n.kids[0].x+n.kids.at(-1).x)/2;if(U)n.x=Math.round(n.x/U)*U}
 }
 function paint(n,svg,into){
   const d=el('div','node '+n.cls)
@@ -76,10 +89,15 @@ function draw(){
   $('stale').hidden=!old;$('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
   const kids=[...live,...rest].map(s=>sessionOf(s,now,[]))
   const top=root?sessionOf(root,now,kids):box('off','Roadmap','',kids,false),st={next:0,depth:0}
+  // on a ruled sheet a box is eight squares by three, a square apart, two between the rows
+  U=document.documentElement.dataset?.paper?parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u'))||0:0
+  if(U){W=8*U;H=3*U;GX=U;GY=2*U}
   place(top,0,st)
   const w=st.next*(W+GX)-GX,h=st.depth*(H+GY)+H,c=$('canvas'),svg=document.createElementNS(NS,'svg')
   // shrink to fit its tile or window, down to 45%; past that the diagram scrolls sideways
   c.style.width=w+'px';c.style.height=h+'px';c.style.zoom=Math.max(.45,Math.min(1,$('tree').clientWidth/w))
+  // the diagram stands in the middle of its tile, moved whole squares
+  if(U)c.style.marginLeft=(+c.style.zoom===1?Math.max(0,Math.floor(($('tree').clientWidth-w)/2/U)*U):0)+'px'
   c.replaceChildren(svg);paint(top,svg,c)
   // a diagram wider than the window opens with the roadmap in view
   if(!seen){seen=true;const z=+c.style.zoom;$('tree').scrollLeft=(top.x+W/2)*z-$('tree').clientWidth/2}
