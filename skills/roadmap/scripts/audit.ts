@@ -98,7 +98,7 @@ export function audit(now = Date.now()): string[] {
     const mq = readMq()
     if (!cols || !mq) return []
     const awake = awakeMs(now)
-    let running: ReturnType<typeof processes> | undefined
+    let procs: ReturnType<typeof processes> | undefined
     const all = cols.flatMap(c => c.tickets.map(t => ({ ...t, status: c.status })))
     const status = new Map(all.map(t => [t.ticket, t.status]))
     const running = all.filter(t => t.status === 'in progress')
@@ -133,7 +133,7 @@ export function audit(now = Date.now()): string[] {
         const age = id ? transcriptAge(id, now) : null
         // an age counts the time the computer slept, so both are late only once it has been awake that long
         // its tests or gate running, or waiting their turn for the test lock, are work: the session is quiet meanwhile
-        if (age !== null && Math.min(age, awake) > STALL_MS && !(running ??= processes()).some(p => p.cwd.includes(`/${t.branch}`) || p.cmd.includes(`/${t.branch}/`)))
+        if (age !== null && Math.min(age, awake) > STALL_MS && !(procs ??= processes()).some(p => p.cwd.includes(`/${t.branch}`) || p.cmd.includes(`/${t.branch}/`)))
             out.push(`audit: stalled ${t.ticket}: idle ${Math.round(age / 60_000)}m, not paused or waiting for the user // do: ask its session what it waits for, and nudge it on`)
     }
     const live = new Set(running.map(t => t.branch).filter(Boolean) as string[])
