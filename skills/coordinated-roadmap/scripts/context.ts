@@ -10,9 +10,11 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 // the automatic compaction point: the size each earlier compaction in this transcript fired at
-// (a drop of over 50k between turns), else 246k, what it fired at in the roadmap and workflow threads
-// on 2026-12-18
-const FALLBACK_CEILING = 246_000
+// (a drop of over 50k between turns), else the size it last fired at in the newest other transcripts of
+// this project on the same model (the point moves with the app: 246k on 2026-12-18, 366k on 2026-12-23),
+// else 366k
+const FALLBACK_CEILING = 366_000
+const NEIGHBOURS = 40
 // room a busy stretch needs: the most this transcript grew over any 20 turns, else 34k, the median of
 // that figure over five roadmap threads on 2026-12-19 (27k to 51k). A thread starts at about 127k of a
 // ~246k ceiling, so a fixed share of the ceiling handed over after 40 minutes of work.
@@ -35,24 +37,49 @@ if (!file) {
     process.exit(1)
 }
 
-let used = 0
-let compactions = 0
-const sizes: number[] = []
-const peaks: number[] = []
-for (const line of readFileSync(file, 'utf8').split('\n')) {
-    if (!line) continue
-    if (line.includes('"isCompactSummary":true')) compactions++
-    if (!line.includes('"usage"')) continue
-    try {
-        const u = JSON.parse(line).message?.usage
-        if (!u) continue
-        const n = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
-        if (used - n > 50_000) peaks.push(used)
-        used = n
-        sizes.push(n)
-    } catch {}
+function read(path: string) {
+    let used = 0
+    let compactions = 0
+    let model = ''
+    const sizes: number[] = []
+    const peaks: number[] = []
+    for (const line of readFileSync(path, 'utf8').split('\n')) {
+        if (!line) continue
+        if (line.includes('"isCompactSummary":true')) compactions++
+        if (!line.includes('"usage"')) continue
+        try {
+            const m = JSON.parse(line).message
+            const u = m?.usage
+            if (!u) continue
+            const n = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
+            if (used - n > 50_000) peaks.push(used)
+            used = n
+            sizes.push(n)
+            if (m.model) model = m.model
+        } catch {}
+    }
+    return { used, compactions, model, sizes, peaks }
 }
-const ceiling = peaks.length ? peaks.sort((a, b) => a - b)[Math.floor(peaks.length / 2)] : FALLBACK_CEILING
+const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]
+const { used, compactions, model, sizes, peaks } = read(file)
+/** Where compaction last fired in each of the newest other transcripts beside this one, same model. */
+function neighbours(): number[] {
+    const dir = join(file, '..')
+    const out: number[] = []
+    const others = readdirSync(dir)
+        .filter(f => f.endsWith('.jsonl') && join(dir, f) !== file)
+        .map(f => ({ f: join(dir, f), at: statSync(join(dir, f)).mtimeMs }))
+        .sort((a, b) => b.at - a.at)
+        .slice(0, NEIGHBOURS)
+    for (const o of others) {
+        if (out.length >= 5) break
+        const r = read(o.f)
+        if (r.model === model && r.peaks.length) out.push(r.peaks.at(-1)!)
+    }
+    return out
+}
+const near = peaks.length ? [] : neighbours()
+const ceiling = peaks.length ? median(peaks) : near.length ? median(near) : FALLBACK_CEILING
 let stretch = 0
 for (let k = 0; k + STRETCH_TURNS < sizes.length; k++) {
     const grew = Math.max(...sizes.slice(k, k + STRETCH_TURNS + 1)) - sizes[k]
