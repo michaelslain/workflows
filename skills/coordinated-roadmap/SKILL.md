@@ -124,7 +124,7 @@ start 2 now
   | it prints | do |
   |---|---|
   | `start <n> now`, n above 0 | `capacity.ts start`, and hand those out |
-  | `audit: <kind> …` (from `roadmap/scripts/audit.ts`, each fault once per 30 minutes) | do what its `// do:` says at once, without asking: a fault found here is this thread's to fix, never the user's to spot. Post to the coordinator only a `load` line (one plain line: what runs and until about when; a little load is fine) and a fault you cannot fix |
+  | `audit: <kind> …` (from `roadmap/scripts/audit.ts`, each fault once per 30 minutes) | do what its `// do:` says at once, without asking: a fault found here is this thread's to fix, never the user's to spot. Post to the coordinator only a `load` line (one plain line: what runs and until about when; a little load is fine) and a fault you cannot fix, such as a `memory` line no ticket owns |
   | `unclaimed: T<n>, …` | ask the coordinator once whether the thread started. No claim 15 minutes after that: `capacity.ts forget T<n>`, so the ticket is handed out again |
   | `queue idle: <branch> …` | its sender's message did not arrive: run the loop |
   | `slow: T<n> …` | `/roadmap`'s "When a ticket looks slow" |

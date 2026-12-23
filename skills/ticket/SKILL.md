@@ -90,9 +90,15 @@ handed off and resumed in the other.
   browser sweep, here and in agents, starts under `nice -n 19`. Full suites and sweeps over many
   stories run one at a time, with `--concurrency` set to what `agents.ts --want <the script's own pick>`
   prints then: a pool sized from the cores free at its start takes them from everything started after.
-- **A process that takes gigabytes** (a local language model, a second app build, a database loaded
-  whole) is started for one short check, one at a time across the machine, and stopped by its pid
-  straight after, with its pid in the run file. Never left running for the next check.
+- **A heavy step takes its room from one budget the whole machine shares.** A sweep over many
+  stories, an app build, or anything else that takes several cores or gigabytes at its peak runs as
+  `bun ~/.claude/skills/roadmap/scripts/heavy.ts run --cores <n> --gib <n> --what "<words>" -- <command>`:
+  it waits until that much is free beside the heavy steps of every other ticket, then runs. Test runs
+  keep the project's own test lock instead.
+- **A process that takes gigabytes and outlives one command** (a local language model, a database
+  loaded whole) is given room with `heavy.ts hold --pid <pid> --cores <n> --gib <n>`, started for one
+  short check, and stopped by its pid straight after, with its pid in the run file. Never left
+  running for the next check.
 - **The gates are the notes'.** Never a bypass the notes name, never `--no-verify`. A red gate
   follows `~/.claude/rules/failed-gate-goes-to-opus.md`; one red on `main` too goes to the roadmap
   session.

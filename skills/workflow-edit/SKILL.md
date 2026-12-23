@@ -44,7 +44,7 @@ and the requests file. A line that is not is left, and its request is closed wit
 | one stage of a ticket (start, brainstorm, plan, build, review, finish) | that stage's file in `skills/ticket/reference/` |
 | a ticket running as a thread of a Claude project | `skills/ticket/reference/claude-project.md` |
 | what a builder or reviewer starts with | `agents/{builder,reviewer}.md`; what one is told for a task is the brief the stage file writes |
-| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `machine`, `edits`, `cigate`) |
+| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `heavy`, `machine`, `edits`, `cigate`) |
 | the roadmap thread of a Claude project: when it fills places, what it posts | `skills/coordinated-roadmap/SKILL.md` |
 | what the coordinator starts, relays or posts | `skills/coordinated-roadmap/reference/coordinator.md` |
 | how many tickets run at once | `skills/coordinated-roadmap/scripts/capacity.ts`; a number there comes from measured data, and one that does not says so beside it |

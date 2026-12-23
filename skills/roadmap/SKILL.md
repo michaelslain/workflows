@@ -222,7 +222,7 @@ Every two minutes it repairs what needs no judgment (`audit.ts --fix`), then loo
 | it prints | do |
 |---|---|
 | `slept <from> to <to> (…)` | "After the computer slept" |
-| `audit: <kind> … // do: <step>` | the step, at once, in one reply, without asking and without diagnosing again: the line is the diagnosis. Tell the user only a `load` line and a fault the step did not fix |
+| `audit: <kind> … // do: <step>` | the step, at once, in one reply, without asking and without diagnosing again: the line is the diagnosis. Tell the user only a `load` line and a fault the step did not fix, such as a `memory` line no ticket owns |
 | `audit: repeated … ` | the same fault came back three times: stop retrying, tell the user once what it is and what was tried. It is not raised again until it has been gone for 30 minutes |
 | `slow: T<n> …` | "When a ticket looks slow" |
 | `fixed: … // do: <step>` | a repair that leaves a step: do it |

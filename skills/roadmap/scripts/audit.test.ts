@@ -63,3 +63,10 @@ test('memory pressure is reported from the system level and names the largest pr
     expect(line).toContain('memory pressure high')
     expect(line).toContain('ollama (pid 4242, 13.0 GB)')
 })
+
+test('memory pressure with another process on top is the same fault', async () => {
+    const { limited } = await import('./audit.ts')
+    const seen = {}
+    expect(limited(['audit: memory pressure high, swap 9.0 GB used; the largest process is node (pid 1, 1.9 GB) // do: x'], seen, 1e9).length).toBe(1)
+    expect(limited(['audit: memory pressure high, swap 7.1 GB used; the largest process is bun (pid 2, 2.4 GB), and all Chrome processes hold 5.9 GB // do: x'], seen, 1e9 + 60_000).length).toBe(0)
+})
