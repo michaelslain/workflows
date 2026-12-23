@@ -10,7 +10,7 @@
 //                         the same room for a process started another way (a model server): held until it ends
 //   bun heavy.ts status   what holds room now, and what is free
 //
-// The first step is always admitted: an empty budget never blocks. The room is read from the machine (cores
+// The first step is admitted unless it asks for more memory than is free while macOS reports memory pressure. The room is read from the machine (cores
 // idle over half a second, memory macOS can hand out, its own memory-pressure level), not from a chosen cap.
 // Every run is appended to log.jsonl with what it asked for, how long it waited and ran, so the figures a
 // step asks for can be set from what such steps took.
@@ -29,6 +29,7 @@ const SETTLE_MS = 60_000
 
 /** Whether a step asking for `want` may start beside `holds`, given what the machine has free now. */
 export function room(want: { cores: number; gib: number }, holds: Hold[], r: Reading, now: number): { ok: boolean; why: string } {
+    if (!holds.length && r.pressure >= 2 && want.gib > r.freeGib) return { ok: false, why: `memory pressure is high and ${r.freeGib.toFixed(1)} GiB is free, ${want.gib} wanted` }
     if (!holds.length) return { ok: true, why: 'nothing else holds room' }
     if (r.pressure >= 2) return { ok: false, why: `memory pressure is ${r.pressure >= 4 ? 'critical' : 'high'}: one heavy step at a time` }
     const young = holds.filter(h => now - h.at < SETTLE_MS)

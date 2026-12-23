@@ -4,8 +4,9 @@ import { room, type Hold } from './heavy.ts'
 const hold = (cores: number, gib: number, at: number): Hold => ({ pid: 1, cores, gib, what: 'x', at })
 
 test('the first heavy step is always admitted, the next only into free room', () => {
-    const busy = { freeCores: 0, freeGib: 0.2, pressure: 4 }
+    const busy = { freeCores: 0, freeGib: 0.2, pressure: 1 }
     expect(room({ cores: 8, gib: 12 }, [], busy, 0).ok).toBe(true)
+    expect(room({ cores: 2, gib: 8 }, [], { freeCores: 7, freeGib: 7.2, pressure: 2 }, 0).ok).toBe(false)
     const r = { freeCores: 6, freeGib: 10, pressure: 1 }
     expect(room({ cores: 4, gib: 2 }, [hold(4, 2, 0)], r, 10 * 60_000).ok).toBe(true)
     expect(room({ cores: 8, gib: 2 }, [hold(4, 2, 0)], r, 10 * 60_000).ok).toBe(false)
