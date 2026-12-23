@@ -28,7 +28,9 @@ html,body{overflow:hidden}
 const DEFAULT=[{name:'roadmap',title:'Roadmap',file:'roadmap.html',doc:'dashboard/now'},{name:'agents',title:'Agents',file:'agents.html',doc:'dashboard/agents'}]
 const MIN_W=280
 // a panel is drawn no smaller than this share of its size while it still has sections to drop
-const SMALL=.8
+const SMALL=.65
+// and no larger than this share: the dashboard is read at a glance, so its text is small
+const BIG=.8
 // one typeface for the whole dashboard, whatever each panel's page asks for
 const FONT='"IBM Plex Mono",ui-monospace,Menlo,monospace'
 // how far from square a layout may drift to leave no tile empty: four panels make two rows of two, not three and one
@@ -54,8 +56,8 @@ function fit(host){
   const at=z=>{host.style.minHeight='';host.style.width=W/z+'px';host.style.transform=z===1?'':'scale('+z+')';dispatchEvent(new Event('resize'));const ok=host.offsetHeight*z<=H+1;host.style.minHeight=H/z+'px';return ok}
   const cut=r=>drops.forEach(e=>e.style.display=+e.dataset.drop>=r?'none':'')
   cut(Infinity)
-  if(at(1))return
-  for(const r of [Infinity,...ranks]){cut(r);if(at(SMALL)){let lo=SMALL,hi=1;for(let i=0;i<5;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo);return}}
+  if(at(BIG))return
+  for(const r of [Infinity,...ranks]){cut(r);if(at(SMALL)){let lo=SMALL,hi=BIG;for(let i=0;i<5;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo);return}}
   let lo=.2,hi=SMALL;for(let i=0;i<7;i++){const m=(lo+hi)/2;at(m)?lo=m:hi=m}at(lo)
 }
 function fitAll(){
