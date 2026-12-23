@@ -31,7 +31,7 @@ li:last-child{border:0}
 #pc{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:12px;margin:18px 0 0}
 #pc[hidden]{display:none}
 #pc b{display:block;font-weight:600}#pc span{color:var(--soft);font-size:13px}
-#pc .bar{display:block;position:relative}#pc .bar i{background:var(--soft)}#pc .bar i.stop{position:absolute;top:0;width:2px;background:var(--bad)}
+#pc .bar{display:block;position:relative}#pc .bar i{background:var(--soft)}#pc .go .bar i{background:var(--go)}#pc .you .bar i{background:var(--you)}#pc .bad .bar i{background:var(--bad)}#pc .you b{color:var(--you)}#pc .bad b{color:var(--bad)}#pc .bar i.stop{position:absolute;top:0;width:2px;background:var(--bad)}
 #stale{margin:14px 0 0;color:var(--you)}
 #use{margin:8px 0 0;color:var(--soft);font-size:13px}
 #app{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px;margin:14px 0 0;cursor:pointer}
@@ -65,8 +65,10 @@ function row(t,when,cls,more,pct){
   if(pct!=null){const b=el('span','bar'),i=el('i');i.style.width=pct+'%';b.append(i);li.append(b)}
   return li
 }
-function gauge(name,value,pct){
-  const g=el('div'),b=el('span','bar'),i=el('i');i.style.width=pct+'%';b.append(i)
+// level: how much this reading slows the work. 0 fine (green), 1 slowing (amber), 2 hurting (red).
+const level=(v,amber,red)=>v>=red?2:v>=amber?1:0
+function gauge(name,value,pct,lv){
+  const g=el('div',lv==null?'':['go','you','bad'][lv]),b=el('span','bar'),i=el('i');i.style.width=pct+'%';b.append(i)
   g.append(el('b','',value),el('span','',name),b)
   return g
 }
@@ -96,11 +98,15 @@ function draw(){
   $('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
   const c=d.computer;$('pc').hidden=!c
   if(c)$('pc').replaceChildren(
-    gauge('cpu',c.cpu+'%',c.cpu),
-    ...(c.cores?[gauge('load',c.load+'/'+c.cores,Math.min(100,100*c.load/c.cores))]:[]),
-    gauge('memory',c.memUsed+'/'+c.memTotal+' GB',100*c.memUsed/c.memTotal),
-    gauge('disk free',c.diskFree+' GB',100*(1-c.diskFree/c.diskTotal)),
-    ...(d.usage?[stopMark(gauge(d.usage.stop?'usage, stops at '+d.usage.stop+'%':'usage this week',d.usage.pct+'%',d.usage.pct),d.usage.stop)]:[]))
+    // cpu: amber with a quarter of the cores left, red at the share the roadmap calls busy (audit.ts)
+    gauge('cpu',c.cpu+'%',c.cpu,level(c.cpu,75,90)),
+    // load: amber once more work is runnable than there are cores (something waits), red at one and a half times
+    ...(c.cores?[gauge('load',c.load+'/'+c.cores,Math.min(100,100*c.load/c.cores),level(c.load/c.cores,1,1.5))]:[]),
+    gauge('memory',c.memUsed+'/'+c.memTotal+' GB',100*c.memUsed/c.memTotal,level(c.memUsed/c.memTotal,.8,.9)),
+    // disk: amber under 25 GB free, red under 10
+    gauge('disk free',c.diskFree+' GB',100*(1-c.diskFree/c.diskTotal),level(-c.diskFree,-25,-10)),
+    // usage: amber within ten points of where the roadmap stops (or at 75%), red at the stop (or 90%)
+    ...(d.usage?[stopMark(gauge(d.usage.stop?'usage, stops at '+d.usage.stop+'%':'usage this week',d.usage.pct+'%',d.usage.pct,level(d.usage.pct,(d.usage.stop||85)-10,d.usage.stop||90)),d.usage.stop)]:[]))
   const u=d.usage;$('use').hidden=!u
   if(u)$('use').textContent='usage resets '+new Date(u.resetsAt).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})+(u.perHour==null?' // measuring the burn':' // '+u.perHour+' points an hour, '+u.budget+' lasts // '+(u.pace==='ahead'?'too fast to last':'lasts until the reset')+(u.runsOutAt?', runs out '+new Date(u.runsOutAt).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):', about '+u.projected+'% by the reset'))
   $('body').replaceChildren()

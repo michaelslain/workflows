@@ -13,7 +13,8 @@ one worktree, and this session commits.
 
 **How many at once:** `bun ~/.claude/skills/roadmap/scripts/agents.ts --want <steps in the group>`
 prints `agents: <N>`. Start N, and start the next as each one returns. Ask again before each batch:
-other tickets share the machine.
+other tickets share the machine. A hook holds every session to that number, in any stage: an agent
+started past it is refused until one of the session's own returns.
 
 ## The brief
 

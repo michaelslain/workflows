@@ -10,6 +10,11 @@
                    without -sTCP:LISTEN are denied. 2026-12-13: `pkill -f a -u $USER -f b` took the username
                    `m` as a pattern on macOS and quit the user's apps and every session's servers.
 
+  agent-room       an Agent call is denied while this session already has as many agents running as the
+                   machine has cores free (cores less the one-minute load, at least one): the number
+                   `roadmap/scripts/agents.ts` prints. Every session sees the same load, so it holds what the
+                   other sessions' agents use. GUARD_CORES and GUARD_LOAD stand in for the readings in tests.
+
   engine-edit      an Edit or Write to an engine path (workflow/engine.json: skills, rules, hooks, agents) is
                    denied unless this session ran `project.ts edit-engine`, which /workflow-edit tells it to.
                    Ticket and roadmap sessions therefore cannot put one project's line into the global engine.
@@ -73,6 +78,28 @@ if tool == 'Agent':
     if inp.get('subagent_type') != 'fork' and not inp.get('model'):
         decide('deny', 'agent-model hook: name `model:` (haiku/sonnet/opus/fable) on every Agent call, '
                        'and set `effort:` deliberately — see ~/.claude/rules/model-allocation-policy.md')
+    try:
+        subs = os.path.join(re.sub(r'\.jsonl$', '', p.get('transcript_path') or ''), 'subagents')
+        running = 0
+        for f in os.listdir(subs):
+            if not f.endswith('.meta.json'):
+                continue
+            log = os.path.join(subs, f[:-len('.meta.json')] + '.jsonl')
+            with open(os.path.join(subs, f)) as m:
+                done = json.load(m).get('finished')
+            # as tree.ts reads it: no finished mark, and its transcript moved within the hour
+            if not done and os.path.exists(log) and time.time() - os.path.getmtime(log) < 3600:
+                running += 1
+        cores = int(os.environ.get('GUARD_CORES') or os.cpu_count() or 1)
+        load = float(os.environ.get('GUARD_LOAD') or os.getloadavg()[0])
+        room = max(1, int(cores - load))
+    except Exception:
+        sys.exit(0)
+    if running >= room:
+        decide('deny', f'agent-room hook: this session has {running} agent{"s" if running != 1 else ""} running and the '
+                       f'machine has room for {room} ({load:.1f} of {cores} cores are busy, counting every session). '
+                       'Start this one when one of yours returns, or do the step in this session. '
+                       '`bun ~/.claude/skills/roadmap/scripts/agents.ts --want <n>` prints how many fit.')
     sys.exit(0)
 
 if tool == 'Skill':
