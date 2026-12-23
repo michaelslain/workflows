@@ -187,14 +187,16 @@ export function turnsIn(lines: string[]): Span[] {
         const at = Date.parse(l.match(/"timestamp":"([^"]+)"/)?.[1] ?? '') || 0
         if (!at) continue
         const head = l.slice(0, 400)
-        const starts = /"type":"user"/.test(head) && !l.includes('"tool_result"')
+        // a message put in the session's queue starts a turn too: it is logged just before the user entry it
+        // becomes, and would otherwise stretch the turn before it across the idle time
+        const starts = (/"type":"user"/.test(head) && !l.includes('"tool_result"')) || /"type":"queue-operation"/.test(head)
         if (starts || !out.length) out.push([at, at])
         else out[out.length - 1][1] = Math.max(out[out.length - 1][1], at)
     }
     return out
 }
 
-const TURNS_CACHE = join(homedir(), '.cache/roadmap-turns')
+const TURNS_CACHE = join(homedir(), '.cache/roadmap-turns-2')
 /** turnsIn over a session's transcripts, cached by file size: a landed ticket's transcript is read once. */
 export function turnSpans(id: string): Span[] {
     return merge(

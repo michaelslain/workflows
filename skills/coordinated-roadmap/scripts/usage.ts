@@ -33,15 +33,29 @@ export function usageStop(): number | null {
 
 export function readReadings(): Reading[] {
     if (!existsSync(USAGE)) return []
-    return readFileSync(USAGE, 'utf8')
-        .split('\n')
-        .flatMap(l => {
-            try {
-                return l ? [JSON.parse(l) as Reading] : []
-            } catch {
-                return []
-            }
-        })
+    return rising(
+        readFileSync(USAGE, 'utf8')
+            .split('\n')
+            .flatMap(l => {
+                try {
+                    return l ? [JSON.parse(l) as Reading] : []
+                } catch {
+                    return []
+                }
+            }),
+    )
+}
+
+/** A share of the week cannot fall before its reset: sessions log figures of different ages, so each reading
+ *  is at least the highest one before it in the same week. */
+export function rising(readings: Reading[]): Reading[] {
+    let top = 0
+    let week = ''
+    return readings.map(r => {
+        if (r.resetsAt !== week) [week, top] = [r.resetsAt, 0]
+        top = Math.max(top, r.pct)
+        return r.pct === top ? r : { ...r, pct: top }
+    })
 }
 
 /** tickets building now: in progress, not paused, not waiting on the user, not finished */

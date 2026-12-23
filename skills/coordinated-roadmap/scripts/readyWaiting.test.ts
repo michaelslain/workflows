@@ -29,3 +29,9 @@ test('a block that changed under a running thread is said until it is sent', asy
     expect(blockNote('bbbb2222', file)[0]).toStartWith("block: the coordinator's block changed (aaaa1111 to bbbb2222)")
     expect(blockNote('bbbb2222', file).length).toBe(1)
 })
+
+test('usage readings never fall inside one week', async () => {
+    const { rising } = await import('./usage.ts')
+    const r = (pct: number, resetsAt = 'w1') => ({ at: 0, pct, resetsAt, building: 0 })
+    expect(rising([r(14), r(16), r(15), r(17), r(15), r(3, 'w2'), r(2, 'w2')]).map(x => x.pct)).toEqual([14, 16, 16, 17, 17, 3, 3])
+})
