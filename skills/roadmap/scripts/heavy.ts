@@ -150,9 +150,15 @@ if (import.meta.main) {
     await admit(process.pid)
     const began = Date.now()
     const child = spawn('nice', ['-n', '19', ...args.slice(cut + 1)], { stdio: 'inherit' })
+    // the room belongs to the command, not to this wrapper: a wrapper that is killed leaves the command running
+    const mine = join(DIR, `${child.pid ?? process.pid}.json`)
+    if (child.pid) {
+        writeFileSync(mine, JSON.stringify({ pid: child.pid, ...want, what, at: began } satisfies Hold))
+        rmSync(join(DIR, `${process.pid}.json`), { force: true })
+    }
     for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(s, () => child.kill(s))
     child.on('exit', (code, signal) => {
-        rmSync(join(DIR, `${process.pid}.json`), { force: true })
+        rmSync(mine, { force: true })
         try {
             appendFileSync(join(DIR, 'log.jsonl'), JSON.stringify({ at: began, what, ...want, waitedMs: began - asked, ranMs: Date.now() - began, code }) + '\n')
         } catch {}

@@ -15,6 +15,10 @@
                    `roadmap/scripts/agents.ts` prints. Every session sees the same load, so it holds what the
                    other sessions' agents use. GUARD_CORES and GUARD_LOAD stand in for the readings in tests.
 
+  heavy-step       inside a project's repo, a command matching one of the `heavy` patterns of its project.json,
+                   or the design skill's look.ts, is denied unless it runs through roadmap/scripts/heavy.ts:
+                   asked for in words alone, three story sweeps used it and more than thirty did not.
+
   engine-edit      an Edit or Write to an engine path (workflow/engine.json: skills, rules, hooks, agents) is
                    denied unless this session ran `project.ts edit-engine`, which /workflow-edit tells it to.
                    Ticket and roadmap sessions therefore cannot put one project's line into the global engine.
@@ -143,6 +147,28 @@ for m in re.finditer(r"\b(?:(?:ba|z)?sh\s+(?:-\w+\s+)*-\w*c\w*|eval)\s+('([^']*)
 # Shell text inside "$(...)" and a heredoc fed to a shell count too.
 shell_text = unquoted + ''.join(' ; ' + m for m in re.findall(r'\$\(([^()]*)\)', cmd)) + ''.join(
     ' ; ' + m[1] for m in re.findall(r"\b(?:ba|z)?sh\b[^\n|;]*<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", raw, flags=re.S))
+if 'heavy.ts' not in raw:
+    cwd = os.path.realpath(p.get('cwd') or os.getcwd())
+    heavy = [r'design-system/scripts/look\.ts']
+    projects = os.path.join(HOME, 'roadmap-projects')
+    for slug in (os.listdir(projects) if os.path.isdir(projects) else []):
+        try:
+            conf = json.load(open(os.path.join(projects, slug, 'project.json')))
+            repo = os.path.realpath(os.path.expanduser(conf.get('repo') or ''))
+            if repo and (cwd == repo or cwd.startswith(repo + os.sep)):
+                heavy += conf.get('heavy') or []
+        except Exception:
+            pass
+    for pat in heavy:
+        try:
+            hit = re.search(pat, shell_text)
+        except re.error:
+            continue
+        if hit:
+            decide('deny', f'heavy-step hook: `{hit.group(0).strip()}` takes several cores or gigabytes, and every ticket on '
+                           'this machine shares one budget for such steps. Run it as: bun ~/.claude/skills/roadmap/scripts/heavy.ts '
+                           'run --cores <its peak cores> --gib <its peak GiB> --what "<a few words>" -- <the same command>. '
+                           'It waits for room, then runs.')
 AT = (r'(?:^|[;&|(`{\n]|\b(?:then|do|else|sudo|command|exec|nohup|xargs|env|time|timeout)\b)'
       r'\s*(?:(?:-\S+|\w+=\S*|\d+[smh]?)\s+)*(?:/\S*/)?')
 by_name = re.search(AT + r'(?:pkill|killall)\b(?!\s*\()', shell_text)

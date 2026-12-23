@@ -89,7 +89,8 @@ value from this repo. A change to the shared system itself goes through `/workfl
            "check": null
        },
        "cli": ["bismuth"],
-       "testLock": null
+       "testLock": null,
+       "heavy": []
    }
    ```
    `design` is `null` for a repo with no UI or no design skill. `read` is what a ticket's session reads
@@ -107,6 +108,8 @@ value from this repo. A change to the shared system itself goes through `/workfl
    `cli` is the command that runs the Bismuth CLI (`["bun", "<checkout>/cli/src/index.ts"]` runs it
    from a source checkout). `testLock` is `{ "script": "<the lock script>", "slotsEnv": "<the variable
    that overrides its DEFAULT_SLOTS>" }` for a repo with a machine-wide test lock, else `null`.
+   `heavy` lists regular expressions for the repo's commands that take several cores or gigabytes (a
+   sweep over every story, a production build): a hook refuses one that is not run through `heavy.ts`.
    `own` lists words only this project has (an env-variable prefix, a gate's script name), which
    `project.ts leaks` then refuses in the engine.
    `mergeGate` lets `land.ts` land a branch in one command; leave it out when the merge verify has no

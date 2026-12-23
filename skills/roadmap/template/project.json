@@ -14,5 +14,6 @@
     ],
     "testLock": null,
     "mergeGate": null,
-    "own": []
+    "own": [],
+    "heavy": []
 }
