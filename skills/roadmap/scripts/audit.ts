@@ -59,6 +59,9 @@ const git = (...a: string[]) => spawnSync('git', ['-C', REPO, ...a], { encoding:
 /** The commit on main that a landed branch was collapsed into, when its branch is gone. */
 function landedSha(branch: string): string | null {
     if (git('show-ref', '--quiet', `refs/heads/${branch}`).status === 0) return null
+    // a landing removes the branch before it closes its queue entry: while its land.ts runs, nothing is stuck
+    const ps = spawnSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).stdout ?? ''
+    if (ps.split('\n').some(l => l.includes('land.ts') && l.includes(branch))) return null
     return git('log', 'main', '-1', '--format=%H', '--fixed-strings', `--grep=squashed from ${branch} (`).stdout.trim() || null
 }
 
