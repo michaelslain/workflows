@@ -1,5 +1,6 @@
 {
     "maxTickets": null,
     "dashboardPage": null,
-    "agentsPage": null
+    "agentsPage": null,
+    "panels": null
 }

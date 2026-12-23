@@ -121,7 +121,8 @@ value from this repo. A change to the shared system itself goes through `/workfl
    {
        "maxTickets": null,
        "dashboardPage": null,
-       "agentsPage": null
+       "agentsPage": null,
+       "panels": null
    }
    ```
    `null` means the number of tickets is computed, and the roadmap thread makes the two live pages at

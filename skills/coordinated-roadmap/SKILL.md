@@ -225,6 +225,11 @@ repo's lock declares as `DEFAULT_SLOTS` and the variable in its config's `testLo
 each page at its start: publish `page/index.html` as a private artifact titled `Roadmap`, declare on
 it `db` with one rule (path `""`, read `view`, write `owner`) and `desktop` with `{}`, save the slug, commit it, and post the page in
 the thread. A null `agentsPage` is made the same way from `page/agents.html`, titled `Agents`, with `db` alone.
+`livePages`, optional, lists a project's own live pages as `{ "page": "<slug>", "script": "<file in the overlay>" }`:
+the script prints the page's data as JSON, and it reaches the page's database the way the other two pages' data does.
+The dashboard is one artifact cut into equal tiles, as near to square as the window allows: the Roadmap in the first,
+and each panel live in one of its own. `panels` lists them, in order, as `{ "title": "<one word>", "page": "<slug>" }`,
+any artifact of the user's; `null` is the agent tree alone. A project adds its own panels here, in its overlay, and no other project gets them.
 
 `<slug>/coordinated.md` beside it says how this repo's links are made and which tickets have nothing to try. The repo,
 Roadmap, gates and ranking stay in `/roadmap`'s own project files. `/roadmap-ticket-init` writes all four
