@@ -316,10 +316,10 @@ message, and this session claims, releases, drops, links and lands.
 
 ## When a ticket looks slow
 
-A long estimate is a reason to look for a fault, and a fault found is fixed in the workflow. Nobody has to ask for this check.
+A ticket that has worked longer than three in four landed tickets took, or is past its own estimate, is a reason to look for a fault, and a fault found is fixed in the workflow. A long estimate alone is not. Nobody has to ask for this check.
 
 The watcher prints these lines (by hand: `bun ~/.claude/skills/roadmap/scripts/slow.ts new`). It names a ticket once per cause: `slow: T143 (proj-78
-busy): 43m worked and it says 3h 25m left; three in four past tickets took under 3h 08m in all`. No line
+busy): 3h 20m worked and it says 25m left; three in four past tickets took under 3h 08m in all`. No line
 means nothing new. For each line, find the cause before messaging anyone:
 
 | look at | cause | do |

@@ -2,10 +2,11 @@
 // slow: tickets being built whose time looks wrong, so the roadmap session finds out why.
 //   slow.ts [--project <slug>]         every one, one line each; nothing when all look normal
 //   slow.ts new [--project <slug>]     only what was not printed by `new` before, and records it
-// A ticket is named when its whole time (worked so far, plus its session's own estimate of the rest) is
-// longer than three in four landed tickets of its mode took, or when it is past its own estimate. Time the
-// computer was away does not count. `new` names a ticket again only when its whole time has grown by that
-// much once more, and for each new estimate it misses: one on its own estimate is named once.
+// A ticket is named when the time it has worked is longer than three in four landed tickets of its mode
+// took, or when it is past its own estimate. What it says is left never names it: a session guesses long,
+// and a long guess on a ticket that has just started is no sign of trouble. Time the computer was away
+// does not count. `new` names a ticket again only when its time worked has grown by that much once more,
+// and for each new estimate it misses: one on its own estimate is named once.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { withFileLock } from './lock.ts'
@@ -29,9 +30,9 @@ export function slowOf(spent: number, ownAt: number | null, all: number[], now: 
     const out: Slow[] = []
     const usual = [...all].sort((a, b) => a - b)[Math.floor(all.length * 0.75)]
     const left = ownAt === null ? 0 : Math.max(0, ownAt - now)
-    if (usual && spent + left > usual)
+    if (usual && spent > usual)
         out.push({
-            key: `long ${Math.floor((spent + left) / usual)}`,
+            key: `long ${Math.floor(spent / usual)}`,
             why: `${dur(spent)} worked${left ? ` and it says ${dur(left)} left` : ''}; three in four past tickets took under ${dur(usual)} in all`,
         })
     if (ownAt !== null && now > ownAt) out.push({ key: `late ${Math.round(ownAt / 1000)}`, why: `${dur(now - ownAt)} past its own estimate` })
