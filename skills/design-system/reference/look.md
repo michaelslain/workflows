@@ -38,6 +38,11 @@ render: "it painted" is not a finding.
 - **Edges**: where two regions meet (a border and a bar, a row and its divider) read the `.x3.png`
   crop, which repeats each pixel three times. Doubled lines, a 1px seam, a clipped glyph and a
   misjoined corner show only there.
+- **Its siblings**: a new surface that stands beside others of its kind (one more layout of the same
+  thing, a second place that shows the same count or state) is shot next to each of them and read as
+  a set. The parts they share (a header, a row, a count, a day cell) come from the same component with
+  the same props; a part that looks different says so in the report, with the reason. A before and
+  after of the new surface alone cannot show this, since it has no before.
 - **The checklist**: alignment, spacing from the scale, one size per job, every state, contrast on
   the real ground, overflow with a long name, and the rules in the project's `DESIGN.md`.
 

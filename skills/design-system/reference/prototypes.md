@@ -14,12 +14,15 @@ work, never from descriptions.
 3. **Built in parallel**, one builder per variant (`model: sonnet`), each brief carrying the
    catalogue path, `DESIGN.md`, the constraints, the base it starts from and its one difference.
    No tests, no docs, no gate cleanup: a prototype is thrown away.
-4. **From the catalogue.** Variants differ in which components they arrange and how, starting from
+4. **Beside what it joins.** A variant of something that already has siblings in the app (another
+   layout of the same thing, the same fact shown elsewhere) starts from the sibling's components, and
+   the story shows one sibling next to the variants, so a look that leaves the family is seen at the pick.
+5. **From the catalogue.** Variants differ in which components they arrange and how, starting from
    the project's own idiom, before any new drawn shape. A variant that needs a new part says so in
    its label; the part is built properly only if that variant is picked.
-5. **Look before showing.** Read each variant's frame beside a finished surface of the same kind in
+6. **Look before showing.** Read each variant's frame beside a finished surface of the same kind in
    the app. One that does not look like it belongs to the same app is redone before the user sees it.
-6. **Check the story lists** (`curl -s <storybook>/index.json`) and hand over its address, bare, on
+7. **Check the story lists** (`curl -s <storybook>/index.json`) and hand over its address, bare, on
    the last line.
 
 ## What the user says next
