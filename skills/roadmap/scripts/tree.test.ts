@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { busy, draw, lastOf, subsOf, type Node } from './tree.ts'
+import { busy, draw, endsOf, lastOf, subsOf, type Node } from './tree.ts'
 
 const line = (at: string, body: string) => `{"timestamp":"${at}",${body}}\n`
 
@@ -24,6 +24,25 @@ test('a session folder gives its agents: running first, a finished mark or an ho
     expect(subs.map(s => [s.type, s.state, s.minutes])).toEqual([['builder', 'running', 10], ['reviewer', 'done', 10], ['builder', 'done', 100]])
     expect(subs[0].last).toBe('Bash')
     expect(subs[2].model).toBe('sonnet-5-6')
+})
+
+test('an agent its session stopped is done, and running again once it writes after that', () => {
+    const root = mkdtempSync(join(tmpdir(), 'tree-'))
+    const dir = join(root, 'sess', 'subagents')
+    mkdirSync(dir, { recursive: true })
+    const now = Date.parse('2026-12-22T12:00:00Z')
+    const ago = (min: number) => new Date(now - min * 60_000)
+    for (const id of ['a', 'b']) {
+        writeFileSync(join(dir, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'builder', model: 'sonnet', ...(id === 'b' ? { parentAgentId: 'a' } : {}) }))
+        writeFileSync(join(dir, `agent-${id}.jsonl`), line(ago(20).toISOString(), '"message":{}'))
+    }
+    const stopped = (id: string) => line(ago(5).toISOString(), `"content":"<task-id>${id}</task-id>\\n<status>killed</status>"`)
+    writeFileSync(join(root, 'sess.jsonl'), stopped('a') + stopped('b'))
+    utimesSync(join(dir, 'agent-a.jsonl'), ago(5), ago(5))
+    utimesSync(join(dir, 'agent-b.jsonl'), ago(1), ago(1))
+    const subs = subsOf(join(root, 'sess.jsonl'), now)
+    expect(subs.map(s => [s.id, s.state, s.parent])).toEqual([['b', 'running', 'a'], ['a', 'done', undefined]])
+    expect(endsOf('no notices here', ['a']).size).toBe(0)
 })
 
 test('the last model and tool of a transcript', () => {

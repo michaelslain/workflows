@@ -120,10 +120,11 @@ value from this repo. A change to the shared system itself goes through `/workfl
    ```json
    {
        "maxTickets": null,
-       "dashboardPage": null
+       "dashboardPage": null,
+       "agentsPage": null
    }
    ```
-   `null` means the number of tickets is computed, and the roadmap thread makes the dashboard page at
+   `null` means the number of tickets is computed, and the roadmap thread makes the two live pages at
    its first start. `<slug>.md` has the sections in "The coordinated notes file".
 9. **Create the Roadmap:** `cd <repo> && bun ~/.claude/skills/roadmap/scripts/tk.ts init`, then
    `tk.ts list`, which prints every column empty.

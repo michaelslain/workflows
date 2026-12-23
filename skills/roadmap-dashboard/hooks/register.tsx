@@ -1,6 +1,6 @@
 // The Roadmap dashboard in a panel beside the session that runs the Roadmap in the Claude app. It draws
 // `dash.ts --once`, the terminal dashboard's own frame, so the two never disagree, and sends the same
-// facts to the dashboard page in the Claude project. It stays silent in
+// facts to the project's live pages (the dashboard, and the agent tree). It stays silent in
 // every other session, and in a terminal, where the user runs dash.ts in a split of their own.
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
@@ -69,28 +69,33 @@ const logUsage = async ($: Engine) => {
     usageAt = Date.now()
 }
 
-let sent = ''
-let sentAt = 0
+type Page = { page: string | null; data: unknown }
+const sent = new Map<string, { text: string; at: number }>()
 
-// keeps the project's dashboard page current: its database holds the latest snapshot
-const publish = async ($: Engine) => {
-    const r = await within($.process.run(['/bin/zsh', '-lc', `bun "${SNAPSHOT}"`]), 'snapshot.ts')
-    if (r.exitCode !== 0) return
-    const { page, data } = JSON.parse(r.stdout)
+// writes one page's data when it changed or its heartbeat is due; true when the page is current
+const send = async ($: Engine, { page, data }: { page: string; data: unknown }) => {
     const text = JSON.stringify(data)
-    // audit.ts reads this file's age: an old one means the page stopped getting new data
-    const stamp = () => $.process.run(['/bin/sh', '-c', 'touch "$(git rev-parse --show-toplevel)/.claude/coord/dashboard-sent"'])
-    if (!page) return
-    if (text === sent && Date.now() - sentAt < HEARTBEAT_MS) return void (await stamp())
+    const last = sent.get(page)
+    if (last?.text === text && Date.now() - last.at < HEARTBEAT_MS) return true
     const at = Date.now()
     const now = await within($.mcp.call('claude-artifacts', 'db_get', { slug: page, path: DOC }), 'db_get')
     const version = JSON.stringify(now.content).match(/\\?"version\\?":\s*(\d+)/)?.[1]
     const op = { op: 'set', path: DOC, data: { at, data }, ...(version ? { ifVersion: Number(version) } : {}) }
     const wrote = await within($.mcp.call('claude-artifacts', 'db_write', { slug: page, ops: [op] }), 'db_write')
-    if (wrote.isError) return
-    sent = text
-    sentAt = at
-    await stamp()
+    if (wrote.isError) return false
+    sent.set(page, { text, at })
+    return true
+}
+
+// keeps the project's live pages current: each one's database holds the latest snapshot
+const publish = async ($: Engine) => {
+    const r = await within($.process.run(['/bin/zsh', '-lc', `bun "${SNAPSHOT}"`]), 'snapshot.ts')
+    if (r.exitCode !== 0) return
+    const { page, data, more = [] } = JSON.parse(r.stdout) as Page & { more?: Page[] }
+    // audit.ts reads this file's age: an old one means the page stopped getting new data
+    if (page && (await send($, { page, data })))
+        await $.process.run(['/bin/sh', '-c', 'touch "$(git rev-parse --show-toplevel)/.claude/coord/dashboard-sent"'])
+    for (const m of more) if (m.page) await send($, { page: m.page, data: m.data })
 }
 
 const show = async ($: Engine) => {

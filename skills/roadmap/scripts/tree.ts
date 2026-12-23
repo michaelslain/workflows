@@ -14,7 +14,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { REPO, type Agent, type Ticket, pausedUntil, readAgents, readTickets, roadmapSessionId, runFinished, sid, transcriptsOf, waitsFor } from './state.ts'
 
-export type Sub = { type: string; what: string; model: string; state: 'running' | 'done'; minutes: number; last: string }
+export type Sub = { type: string; what: string; model: string; state: 'running' | 'done'; minutes: number; last: string; id?: string; parent?: string; startedAt?: number; endedAt?: number }
 export type Node = {
     role: 'roadmap' | 'ticket'
     ticket?: string
@@ -25,7 +25,10 @@ export type Node = {
     doing: string
     thread?: string
     minutes: number | null
+    startedAt?: number
     agents: Sub[]
+    /** The agents that finished, the one that ended last first. */
+    done: Sub[]
     finished: number
 }
 
@@ -59,15 +62,29 @@ export function lastOf(text: string): { model: string; tool: string } {
     return { model: short(models.at(-1) ?? ''), tool: tools.at(-1) ?? '' }
 }
 
+/** When each of these agents last ended, from the notices in its session's transcript: a stopped agent gets
+ *  no finished mark in its own files. */
+export function endsOf(text: string, ids: string[]): Map<string, number> {
+    const out = new Map<string, number>()
+    for (const line of text.split('\n')) {
+        if (!line.includes('<task-id>') || !/<status>(completed|failed|killed)</.test(line)) continue
+        const at = Date.parse(line.match(/"timestamp":"([^"]+)"/)?.[1] ?? '')
+        for (const id of ids) if (line.includes(`<task-id>${id}</task-id>`) && at > (out.get(id) ?? 0)) out.set(id, at)
+    }
+    return out
+}
+
 /** The agents a session started, from its transcript folder. */
 export function subsOf(transcript: string, now: number): Sub[] {
     const dir = join(transcript.replace(/\.jsonl$/, ''), 'subagents')
     if (!existsSync(dir)) return []
-    return readdirSync(dir)
-        .filter(f => f.endsWith('.meta.json'))
+    const files = readdirSync(dir).filter(f => f.endsWith('.meta.json'))
+    const idOf = (f: string) => f.replace(/^agent-/, '').replace(/\.meta\.json$/, '')
+    const ends = existsSync(transcript) ? endsOf(tail(transcript, 6_000_000), files.map(idOf)) : new Map<string, number>()
+    return files
         .flatMap(f => {
             const log = join(dir, f.replace(/\.meta\.json$/, '.jsonl'))
-            let meta: { agentType?: string; description?: string; model?: string; pickedEffortModel?: string; finished?: boolean }
+            let meta: { agentType?: string; description?: string; model?: string; pickedEffortModel?: string; finished?: boolean; parentAgentId?: string }
             try {
                 meta = JSON.parse(readFileSync(join(dir, f), 'utf8'))
             } catch {
@@ -77,9 +94,10 @@ export function subsOf(transcript: string, now: number): Sub[] {
             const started = Date.parse(head(log).match(/"timestamp":"([^"]+)"/)?.[1] ?? '') || statSync(log).mtimeMs
             const ended = statSync(log).mtimeMs
             // an agent with no finished mark whose transcript has been still for an hour died with its session
-            const running = !meta.finished && now - ended < 60 * 60_000
+            // one that ended and wrote again since was resumed
+            const running = !meta.finished && now - ended < 60 * 60_000 && !((ends.get(idOf(f)) ?? 0) >= ended - 5_000)
             const last = lastOf(tail(log, 60_000))
-            return [{ type: meta.agentType ?? 'agent', what: meta.description ?? '', model: short(meta.model ?? last.model), state: running ? ('running' as const) : ('done' as const), minutes: Math.round(((running ? now : ended) - started) / 60_000), last: last.tool }]
+            return [{ type: meta.agentType ?? 'agent', what: meta.description ?? '', model: short(meta.model ?? last.model), state: running ? ('running' as const) : ('done' as const), minutes: Math.round(((running ? now : ended) - started) / 60_000), last: last.tool, id: idOf(f), startedAt: started, endedAt: ended, ...(meta.parentAgentId ? { parent: meta.parentAgentId } : {}) }]
         })
         .sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || a.minutes - b.minutes)
 }
@@ -87,7 +105,8 @@ export function subsOf(transcript: string, now: number): Sub[] {
 function node(role: Node['role'], id: string | null, title: string, live: Map<string, Agent>, now: number, extra: Partial<Node> = {}): Node {
     const transcript = id ? transcriptsOf(id)[0] : undefined
     const agent = id ? live.get(id) : undefined
-    const subs = transcript ? subsOf(transcript, now) : []
+    // a session that is gone runs nothing, whatever its agents' files last said
+    const subs = (transcript ? subsOf(transcript, now) : []).map(s => (agent ? s : { ...s, state: 'done' as const }))
     const last = transcript ? lastOf(tail(transcript)) : { model: '', tool: '' }
     return {
         role,
@@ -97,7 +116,9 @@ function node(role: Node['role'], id: string | null, title: string, live: Map<st
         model: last.model,
         doing: '',
         minutes: agent ? Math.round((now - agent.startedAt) / 60_000) : null,
+        ...(agent ? { startedAt: agent.startedAt } : {}),
         agents: subs.filter(s => s.state === 'running'),
+        done: subs.filter(s => s.state === 'done').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0)),
         finished: subs.filter(s => s.state === 'done').length,
         ...extra,
         ...(process.argv.includes('--all') ? { agents: subs } : {}),

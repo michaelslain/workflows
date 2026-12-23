@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // snapshot: what the dashboard page in the Claude project shows, as JSON. Read-only.
-//   snapshot.ts [--project <slug>]     {"page": "<artifact slug or null>", "data": {...}}
+//   snapshot.ts [--project <slug>]     {"page": "<artifact slug or null>", "data": {...}, "more": [{"page", "data"}]}
+// `more` holds the other live pages: the agent tree (`agentsPage`), when the project has one.
 // Same readers and estimates as the terminal dashboard (roadmap/scripts/state.ts). Times are whole
 // minutes since the epoch in ms, so a snapshot changes only when something did.
 import { overlayFile } from '../../roadmap/scripts/project.ts'
@@ -16,7 +17,10 @@ import {
 const MIN = 60_000
 const round = (t: number) => Math.round(t / MIN) * MIN
 const config = overlayFile(PROJECT.slug, 'coordinated.json')
-const page: string | null = existsSync(config) ? (JSON.parse(readFileSync(config, 'utf8')).dashboardPage ?? null) : null
+const pages: { dashboardPage?: string | null; agentsPage?: string | null } = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}
+const page = pages.dashboardPage ?? null
+// a page's data is one document: a session that ran a hundred agents lists the newest few
+const FINISHED_SHOWN = 12
 
 const now = Date.now()
 const cols = readTickets()
@@ -32,6 +36,8 @@ const slots = queueSlots(mq)
 const { asks, ready, waiting, backBurner } = splitQueued(queued)
 const done = allDone(running, mq, agents, typical, now)
 const brief = (t: { ticket: string; title: string }) => ({ ticket: t.ticket, title: t.title })
+
+const nodes = tree(now, running, agents)
 
 // rounded, so the page is not rewritten for every flicker
 const pc = readMachine()
@@ -54,7 +60,7 @@ const data = {
         return { ...brief(t), about: t.about ?? '', kind: p.kind, needs: p.kind === 'built' ? p.needs : null, until: p.kind === 'paused' ? p.until : p.kind === 'built' && t.branch ? pausedUntil(t.branch) : null, links: p.kind === 'built' && t.branch ? linksFor(t.branch) : [], at, startedAt: started === null ? null : round(started) }
     }),
     // the agents each session has running, to the minute rounded to five so the page is not rewritten each tick
-    agents: busy(tree(now, running, agents)).flatMap(n => n.agents.map(a => ({ ticket: n.ticket ?? '', title: `${a.type}${a.what ? `: ${a.what}` : ''}`, model: a.model, minutes: Math.round(a.minutes / 5) * 5 }))),
+    agents: busy(nodes).flatMap(n => n.agents.map(a => ({ ticket: n.ticket ?? '', title: `${a.type}${a.what ? `: ${a.what}` : ''}`, model: a.model, minutes: Math.round(a.minutes / 5) * 5 }))),
     ready: ready.map(brief),
     waiting: waiting.map(t => ({ ...brief(t), on: waitsOn(t) })),
     asks: asks.map(t => ({ ...brief(t), question: short(t.reason) || t.title, links: askLinks(t.ticket) })),
@@ -82,4 +88,15 @@ const data = {
     })(),
     done: done && { at: round(done.at), late: done.late },
 }
-console.log(JSON.stringify({ page, data }))
+// the agent tree: the sessions, and under each the agents it has running now and the last FINISHED_SHOWN that
+// finished (`finished` counts them all). A finished agent's time is how long it ran, so its row never changes.
+const agentTree = {
+    name: PROJECT.name,
+    sessions: nodes.map(n => ({
+        role: n.role, ticket: n.ticket ?? '', title: n.title, state: n.state, model: n.model, doing: n.doing, startedAt: n.startedAt ?? null, finished: n.finished,
+        agents: n.agents.filter(a => a.state === 'running').map(a => ({ id: a.id, parent: a.parent ?? null, type: a.type, what: a.what, model: a.model, startedAt: a.startedAt })),
+        done: n.done.slice(0, FINISHED_SHOWN).map(a => ({ type: a.type, what: a.what, model: a.model, minutes: a.minutes })),
+    })),
+}
+const more = pages.agentsPage ? [{ page: pages.agentsPage, data: agentTree }] : []
+console.log(JSON.stringify({ page, data, more }))

@@ -204,14 +204,15 @@ The same facts and estimates show in three places, all read through `roadmap/scr
 - **`dash.ts` in a terminal**, as with `/roadmap`.
 
 All three list the agents each session has running now, under `Agents`: its type, what it was
-started for, its model and how long it has run. `roadmap/scripts/tree.ts` prints the whole tree,
+started for, its model and how long it has run. The **agent tree page**, a second artifact, draws them as a live diagram: the roadmap, each ticket's session, the
+agents under it, and how many run at once. `roadmap/scripts/tree.ts` prints the whole tree,
 finished agents counted, and is what the roadmap thread reads when the user asks what is running.
 The coordinator reports each ticket's thread ("T<n> runs in thread <id>"): run `tk.ts thread T<n>
 <id>`, and the tree names it on the ticket's line, so a ticket is steered by its thread, never by a guess.
 
 The `roadmap-dashboard` mod (`~/.claude/skills/roadmap-dashboard/`) loads by itself in every session and
 acts only in the one that claimed the roadmap role outside a terminal. There it draws the panel and
-sends `scripts/snapshot.ts`'s output to the page's database whenever it changes. The page says how old
+sends `scripts/snapshot.ts`'s output to each page's database whenever it changes. The page says how old
 its data is once it goes 12 minutes without any. No step of the loop updates it by hand.
 
 ## Per project
@@ -220,10 +221,10 @@ its data is once it goes 12 minutes without any. No step of the loop updates it 
 by the measured limits: memory, cores, and the test lock's free time across the runs it lets share it, which the
 repo's lock declares as `DEFAULT_SLOTS` and the variable in its config's `testLock` overrides)
 `paceUsage` (`true` to hold tickets to the weekly usage pace, see the roadmap thread's "Usage pace"),
-and `dashboardPage` (the dashboard artifact's slug). With `dashboardPage` null, the roadmap thread makes
-the page at its start: publish `page/index.html` as a private artifact titled `Roadmap`, declare on
+`dashboardPage` (the dashboard artifact's slug) and `agentsPage` (the agent tree's). With `dashboardPage` null, the roadmap thread makes
+each page at its start: publish `page/index.html` as a private artifact titled `Roadmap`, declare on
 it `db` with one rule (path `""`, read `view`, write `owner`) and `desktop` with `{}`, save the slug, commit it, and post the page in
-the thread.
+the thread. A null `agentsPage` is made the same way from `page/agents.html`, titled `Agents`, with `db` alone.
 
 `<slug>/coordinated.md` beside it says how this repo's links are made and which tickets have nothing to try. The repo,
 Roadmap, gates and ranking stay in `/roadmap`'s own project files. `/roadmap-ticket-init` writes all four
