@@ -358,7 +358,9 @@ export function readyWaiting(r: { start: number; ready: string[]; held: string |
         was = JSON.parse(readFileSync(file, 'utf8'))
     } catch {}
     const waiting = r.ready.filter(t => !(t in r.handed))
-    if (r.start > 0 || !waiting.length) {
+    const tight = r.held ?? [...r.limits].sort((a, b) => a.n - b.n)[0]?.why ?? ''
+    // every place the user allows is taken by a ticket being built: nothing is wrong
+    if (r.start > 0 || !waiting.length || /maxTickets/.test(tight)) {
         if (was) rmSync(file, { force: true })
         return []
     }
