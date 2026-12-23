@@ -135,8 +135,10 @@ value from this repo. A change to the shared system itself goes through `/workfl
     ```
     bun ~/.claude/skills/roadmap/scripts/dash.ts --project <slug>
     ```
-    Then the other way: in a Claude project, ask its coordinator to `start a thread in <repo> that reads
-    ~/.claude/skills/coordinated-roadmap/SKILL.md and runs the roadmap thread for <slug>`.
+    Then the other way, a Claude project: paste the standing instructions from
+    `~/.claude/skills/coordinated-roadmap/reference/coordinator.md` ("The standing instructions", with
+    `<slug>` filled in) into the project's instructions, once. They never change with an update: the
+    roadmap thread sends the coordinator its rules as a message each time they change.
 
 ## The notes file
 

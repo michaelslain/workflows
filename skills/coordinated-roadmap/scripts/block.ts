@@ -13,6 +13,7 @@ const FILE = join(import.meta.dir, '..', 'reference', 'coordinator.md')
 
 /** The fenced block of the reference file, as written. */
 export function template(file = FILE): string {
+    // the block is the file's ```text fence; the standing instructions above it are a plain fence
     const m = readFileSync(file, 'utf8').match(/```text\n([\s\S]*?)\n```/)
     if (!m) throw new Error(`${file}: no \`\`\`text block`)
     return m[1]

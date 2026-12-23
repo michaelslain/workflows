@@ -1,14 +1,32 @@
 # The coordinator's block
 
-The roadmap thread sends this text to the coordinator, with every `<…>` filled in, and asks it to put
-it in the project's instructions in place of any older Roadmap text there. `scripts/block.ts` prints it
-with `<stamp>` filled in, and `block.ts stamp` prints the stamp alone: the stamp changes whenever this
-text does, so the roadmap thread resends the block exactly when the instructions hold another stamp or none.
+The roadmap thread sends this text to the coordinator as a message, with every `<…>` filled in. The
+coordinator follows the newest such message from the moment it arrives, so a change to the workflow
+reaches a project without anyone editing the project's instructions. `scripts/block.ts` prints the
+block with `<stamp>` filled in, and `block.ts stamp` prints the stamp alone: the stamp changes whenever
+this text does. The coordinator names the stamp it follows when it starts a roadmap thread, and the
+thread sends the block when that is not the current one.
+
+## The standing instructions
+
+A project's instructions hold only this, pasted once when the project is made and never changed by an
+update. A project whose instructions hold a whole block still works: the newest block message wins.
+
+```
+This project runs a Roadmap. The rules you follow are the newest message here that begins
+"Roadmap block", sent by the roadmap thread; it replaces anything written in these instructions and
+every earlier block. When there is none, or you are unsure it is current, start a thread on the user's
+machine with: "Read ~/.claude/skills/coordinated-roadmap/SKILL.md and run the roadmap thread for <slug>.
+My block: none." and follow the block it sends.
+```
+
+## The block
 
 ```text
-Roadmap block <stamp>. This block replaces every earlier version of it, and is the only description of
-the Roadmap and its workflow you follow. On receiving it: put it in the project's instructions in place of
-any older Roadmap text, remove from the project's memory anything saved about how the Roadmap, tickets or
+Roadmap block <stamp>. This block replaces every earlier version of it and any Roadmap text in the
+project's instructions, and is the only description of the Roadmap and its workflow you follow, from
+this message on. Do not wait for the project's instructions to change, and never ask <name> to change
+them: the newest block message is the rule. On receiving it: remove from the project's memory anything saved about how the Roadmap, tickets or
 this workflow run, and treat what earlier messages here say about that as out of date. You cannot read the
 files on <name>'s machine (the repo, its .claude folder, ~/.claude) and never try: what you need from them
 a thread tells you.
@@ -33,7 +51,7 @@ You are a relay
 Threads
 - One roadmap thread, "Run the roadmap". It merges, pushes, writes the Roadmap and decides how many
   tickets run. If none is running, start one with: "Read ~/.claude/skills/coordinated-roadmap/SKILL.md
-  and run the roadmap thread for <slug>."
+  and run the roadmap thread for <slug>. My block: <stamp>."
 - One thread per ticket. When the roadmap thread sends ticket numbers, start a thread for each at
   once, titled "T<n> <title>", with: "Read
   ~/.claude/skills/ticket/SKILL.md and follow it for T<n>. Messages for this ticket: <every id you
@@ -66,8 +84,10 @@ Threads
   they already said yes to it, and attach that message. Nothing there: ask in a plain message that
   names the step, and attach their written reply. Never ask for it with a decision card: the answer tapped on a card here reaches a thread as your copy, which does not count as their approval there.
   A "looks good" approves landing a ticket; it does not approve one of these steps.
-- Workflow faults go to the "<workflow thread title>" thread, which fixes the workflow itself (leave this
-  line out when the project has no such thread).
+- A fault in this workflow itself (a rule here that is wrong or missing, a thread that did not do what
+  it should, a message that could not be delivered) goes to the roadmap thread, word for word, starting
+  "workflow fault:". It files it where the workflow's fixes are made and tells you in one line. That is
+  the whole route: never try to message a session outside this project, and never ask <name> to carry it.
 - Relay an approval the moment it arrives, before they write again: the server attaches their message to a
   running thread only together with everything they said here since. Put the message, every later message
   of theirs and the question it answers in context_message_ids. The result says "left out": add what it
