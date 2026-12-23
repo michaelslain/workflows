@@ -18,10 +18,9 @@ html,body{overflow:hidden}
 .pane>div{display:block;position:absolute;top:0;left:0;transform-origin:0 0}
 /* a tile's title strip, for a look that frames its tiles */
 .tab{display:none}
-/* a project's look: graph paper is a sheet ruled fine and, every fifth line, heavier; the panels are drawn on it bare */
-body.graph-paper{--bg:light-dark(#fbfaf4,#0c1222);--fine:light-dark(rgba(38,84,196,.10),rgba(150,172,255,.07));--bold:light-dark(rgba(38,84,196,.17),rgba(150,172,255,.12));
-  background:linear-gradient(var(--bold) 1px,transparent 1px) 0 0/80px 80px,linear-gradient(90deg,var(--bold) 1px,transparent 1px) 0 0/80px 80px,
-    linear-gradient(var(--fine) 1px,transparent 1px) 0 0/16px 16px,linear-gradient(90deg,var(--fine) 1px,transparent 1px) 0 0/16px 16px,var(--bg)}
+/* a project's look: graph paper is a sheet ruled in even fine lines; the panels are drawn on it bare */
+body.graph-paper{--bg:light-dark(#fbfaf4,#0c1222);--fine:light-dark(rgba(38,84,196,.10),rgba(150,172,255,.07));
+  background:linear-gradient(var(--fine) 1px,transparent 1px) 0 0/16px 16px,linear-gradient(90deg,var(--fine) 1px,transparent 1px) 0 0/16px 16px,var(--bg)}
 /* one ink on the sheet: every tile is a framed plate with its title in a strip, as on a drawing */
 body.graph-paper{--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4)}
 body.graph-paper #grid{background:none;gap:10px;padding:10px}
@@ -49,7 +48,7 @@ const KATEX='https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min'
 let FONT='"IBM Plex Mono",ui-monospace,Menlo,monospace'
 // what a look gives every panel in place of the panel's own colours and corners: one ink, one accent, square corners
 const LOOKS={'graph-paper':':host{--bg:light-dark(#fbfaf4,#0c1222);--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4);--line:light-dark(#c3cbea,#2b3768);--go:var(--ink);--hot:light-dark(#c9341a,#ff8a70);--you:var(--hot);--bad:var(--hot);--radius:0px}'}
-// a look whose sheet is ruled: the pitch of its fine lines in pixels, and how many of them to each heavier line.
+// a look whose sheet is ruled: the pitch of its fine lines in pixels, and how many of them a graph counts as one step of its axes.
 // A tile carries it as data-paper="<pitch>,<count>", so a panel can set a graph's axes on the sheet's own lines.
 const PAPER={'graph-paper':[16,5]}
 // how far from square a layout may drift to leave no tile empty: four panels make two rows of two, not three and one
