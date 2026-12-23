@@ -14,6 +14,8 @@
 //   dashboard     the dashboard page has had no data for DASH_STALE_MS while the roadmap session runs
 //   load          the machine is near full (1-minute load above LOAD_SHARE of its cores): say what runs
 //                 before the user notices; a little load is fine and is not reported
+//   memory        macOS itself reports memory pressure (its own warn or critical level): names the largest
+//                 process, so a model or server that grew to many GB is caught before the user says so
 //   landed        the branch the queue shows as merging is already on main and its branch is gone
 // A ruling the user gave that was not applied cannot be read from files; the pause one is covered by
 // `resume`, which reads the pause line rather than a session's memory.
@@ -155,6 +157,8 @@ export function audit(now = Date.now()): string[] {
         const from = readings.filter(x => now - x.at <= 10 * 60_000 && now - x.at >= 30_000 && cur.all > x.all && cur.busy >= x.busy).sort((a, b) => a.at - b.at)[0]
         if (from) load = ((cur.busy - from.busy) / (cur.all - from.all)) * cores
     } catch {}
+    const mem = memoryPressure()
+    if (mem) out.push(mem)
     if (load > cores * LOAD_SHARE) {
         let owner = 'nothing'
         try {
@@ -165,6 +169,27 @@ export function audit(now = Date.now()): string[] {
         out.push(`audit: load ${load.toFixed(1)} of ${cores} cores busy, the test lock held by ${owner} // do: tell the user in one line what runs and until about when`)
     }
     return out
+}
+
+/** The line for memory pressure, or null. The level is the system's own (1 normal, 2 warn, 4 critical), not a
+ *  figure chosen here; another system than macOS has no such reading and reports nothing. */
+export function memoryPressure(level = Number(spawnSync('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' }).stdout), ps = spawnSync('ps', ['-axo', 'rss=,pid=,comm='], { encoding: 'utf8' }).stdout ?? ''): string | null {
+    if (!(level >= 2)) return null
+    const top = ps
+        .split('\n')
+        .map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/))
+        .filter((m): m is RegExpMatchArray => !!m)
+        .map(m => ({ gb: Number(m[1]) / 1024 / 1024, pid: m[2], name: m[3].split('/').pop()! }))
+        .sort((a, b) => b.gb - a.gb)[0]
+    // many small processes of one program add up (a browser's tabs, a test run's workers)
+    const sums = new Map<string, number>()
+    for (const l of ps.split('\n')) {
+        const m = l.trim().match(/^(\d+)\s+\d+\s+(.*)$/)
+        if (m) sums.set(m[2].split('/').pop()!, (sums.get(m[2].split('/').pop()!) ?? 0) + Number(m[1]) / 1024 / 1024)
+    }
+    const most = [...sums].sort((a, b) => b[1] - a[1])[0]
+    const swap = (spawnSync('sysctl', ['-n', 'vm.swapusage'], { encoding: 'utf8' }).stdout ?? '').match(/used = ([\d.]+)M/)?.[1]
+    return `audit: memory pressure ${level >= 4 ? 'critical' : 'high'}${swap ? `, swap ${(Number(swap) / 1024).toFixed(1)} GB used` : ''}; the largest process is ${top ? `${top.name} (pid ${top.pid}, ${top.gb.toFixed(1)} GB)` : 'unknown'}${most && top && most[0] !== top.name ? `, and all ${most[0]} processes hold ${most[1].toFixed(1)} GB` : ''} // do: if a ticket or agent started it, tell that session to stop it now; otherwise tell the user in one line what it is`
 }
 
 type Seen = Record<string, { at: number; n: number; muted?: boolean } | number>

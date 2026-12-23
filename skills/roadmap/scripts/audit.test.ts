@@ -55,3 +55,11 @@ test('a stray process growing older is one fault, said again only after the limi
     expect(limited([stray(6490)], seen, 116 * MIN)).toEqual([])
     expect(limited([stray(6474).replace('27444', '37950')], seen, 116 * MIN)).toHaveLength(1)
 })
+
+test('memory pressure is reported from the system level and names the largest process', async () => {
+    const { memoryPressure } = await import('./audit.ts')
+    expect(memoryPressure(1, '')).toBeNull()
+    const line = memoryPressure(2, ' 104857  11 /bin/small\n 13631488  4242 /opt/x/ollama\n')!
+    expect(line).toContain('memory pressure high')
+    expect(line).toContain('ollama (pid 4242, 13.0 GB)')
+})

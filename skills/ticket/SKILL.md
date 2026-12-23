@@ -88,7 +88,11 @@ handed off and resumed in the other.
   background tool call, which a session restart kills unseen.
 - **The user works on this computer while tickets run.** Every test run, typecheck, gate, server and
   browser sweep, here and in agents, starts under `nice -n 19`. Full suites and sweeps over many
-  stories run one at a time, at no more `--concurrency` than the script picks itself.
+  stories run one at a time, with `--concurrency` set to what `agents.ts --want <the script's own pick>`
+  prints then: a pool sized from the cores free at its start takes them from everything started after.
+- **A process that takes gigabytes** (a local language model, a second app build, a database loaded
+  whole) is started for one short check, one at a time across the machine, and stopped by its pid
+  straight after, with its pid in the run file. Never left running for the next check.
 - **The gates are the notes'.** Never a bypass the notes name, never `--no-verify`. A red gate
   follows `~/.claude/rules/failed-gate-goes-to-opus.md`; one red on `main` too goes to the roadmap
   session.
