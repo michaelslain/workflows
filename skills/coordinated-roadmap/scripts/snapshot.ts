@@ -19,8 +19,6 @@ const round = (t: number) => Math.round(t / MIN) * MIN
 const config = overlayFile(PROJECT.slug, 'coordinated.json')
 const pages: { dashboardPage?: string | null; agentsPage?: string | null } = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}
 const page = pages.dashboardPage ?? null
-// a page's data is one document: a session that ran a hundred agents lists the newest few
-const FINISHED_SHOWN = 12
 
 const now = Date.now()
 const cols = readTickets()
@@ -88,14 +86,12 @@ const data = {
     })(),
     done: done && { at: round(done.at), late: done.late },
 }
-// the agent tree: the sessions, and under each the agents it has running now and the last FINISHED_SHOWN that
-// finished (`finished` counts them all). A finished agent's time is how long it ran, so its row never changes.
+// the agent tree: the sessions, and under each the agents it has running now
 const agentTree = {
     name: PROJECT.name,
     sessions: nodes.map(n => ({
         role: n.role, ticket: n.ticket ?? '', title: n.title, state: n.state, model: n.model, doing: n.doing, startedAt: n.startedAt ?? null, finished: n.finished,
         agents: n.agents.filter(a => a.state === 'running').map(a => ({ id: a.id, parent: a.parent ?? null, type: a.type, what: a.what, model: a.model, startedAt: a.startedAt })),
-        done: n.done.slice(0, FINISHED_SHOWN).map(a => ({ type: a.type, what: a.what, model: a.model, minutes: a.minutes })),
     })),
 }
 const more = pages.agentsPage ? [{ page: pages.agentsPage, data: agentTree }] : []

@@ -19,24 +19,20 @@ h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin
 .node i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin-right:6px;vertical-align:1px}
 .on{border-color:var(--go);border-width:1.5px}
 .off{border-style:dashed}.off b{color:var(--soft);font-weight:500}.off i{background:none;border:1px solid var(--soft)}
-.fin{border-style:dashed;height:34px;color:var(--soft);font-size:12.5px;padding:7px 11px;white-space:nowrap}
 #tree{overflow-x:auto;padding-bottom:10px}#canvas{position:relative;margin:0 auto}
 #canvas svg{position:absolute;inset:0;overflow:visible}#canvas path{fill:none;stroke:var(--line);stroke-width:1.2}#canvas path.live{stroke:var(--go)}
-h2{font-size:14px;font-weight:600;margin:30px 0 6px}
-#done details{color:var(--soft);font-size:13px;padding:3px 0}#done summary{cursor:pointer;color:var(--ink)}#done ul{list-style:none;margin:4px 0 8px;padding:0 0 0 16px}#done li{padding:2px 0;overflow-wrap:break-word}
 #key{color:var(--soft);font-size:13px;margin:0 0 18px}#key i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin:0 6px 0 0}#key i+i,#key span i{margin-left:14px}#key .o{background:none;border:1px solid var(--soft)}
 </style></head><body><main>
 <header><div id="n" hidden></div><div><h1 id="head">Loading the agents…</h1><p id="sub"></p><p id="stale" hidden></p></div></header>
-<p id="key" hidden><i></i>running<span><i class="o"></i>not running, or finished</span></p>
+<p id="key" hidden><i></i>running<span><i class="o"></i>not running</span></p>
 <div id="tree"><div id="canvas"></div></div>
-<div id="done" hidden><h2>Finished agents</h2><div id="lists"></div></div>
 </main><script>{
 const $=id=>document.getElementById(id),MIN=60000,STALE=12*MIN
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 const dur=ms=>{const m=Math.max(0,Math.round(ms/MIN));return m<60?m+'m':Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'}
 const plural=(n,w)=>n+' '+w+(n===1?'':'s')
 let doc=null,seen=false
-const W=196,H=74,FH=34,GX=18,GY=52,NS='http://www.w3.org/2000/svg'
+const W=196,H=74,GX=18,GY=52,NS='http://www.w3.org/2000/svg'
 // one box of the diagram: {cls,name,meta,kids,live}; live says the line down to it is in use
 const box=(cls,name,meta,kids,live)=>({cls,name,meta,kids,live})
 function agentsOf(s,parent,now){
@@ -47,7 +43,7 @@ function agentsOf(s,parent,now){
 function sessionOf(s,now,extra){
   const run=s.state==='working'||s.agents.length>0
   const on=s.state==='working'?'working':s.agents.length?'waiting for its agents':s.state==='gone'?'session closed':s.state==='built'?'built, waiting to land':s.state
-  const kids=[...agentsOf(s,null,now),...(s.finished?[box('fin',plural(s.finished,'agent')+' finished','',[],false)]:[]),...extra]
+  const kids=[...agentsOf(s,null,now),...extra]
   return box(run?'on':'off',s.role==='roadmap'?'Roadmap':s.ticket+' '+s.title,[s.state==='working'?'':on,s.model,s.startedAt?dur(now-s.startedAt):''].filter(Boolean).join(' // '),kids,run)
 }
 // a tidy tree: leaves take the next column, a parent sits over the middle of its children
@@ -58,11 +54,10 @@ function place(n,depth,st){
 }
 function paint(n,svg,into){
   const d=el('div','node '+n.cls)
-  if(n.cls==='fin')d.textContent=n.name
-  else{const b=el('b');b.append(el('i'),n.name);d.append(b,el('span','',n.meta));d.title=n.name+'\n'+n.meta}
+  const b=el('b');b.append(el('i'),n.name);d.append(b,el('span','',n.meta));d.title=n.name+'\n'+n.meta
   d.style.left=n.x+'px';d.style.top=n.y+'px';into.append(d)
   for(const k of n.kids){
-    const x1=n.x+W/2,y1=n.y+(n.cls==='fin'?FH:H),x2=k.x+W/2,y2=k.y,m=(y1+y2)/2
+    const x1=n.x+W/2,y1=n.y+H,x2=k.x+W/2,y2=k.y,m=(y1+y2)/2
     const p=document.createElementNS(NS,'path');p.setAttribute('d',`M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`);if(k.live)p.classList.add('live');svg.append(p)
     paint(k,svg,into)
   }
@@ -87,13 +82,6 @@ function draw(){
   c.replaceChildren(svg);paint(top,svg,c)
   // a diagram wider than the window opens with the roadmap in view
   if(!seen){seen=true;const z=+c.style.zoom;$('tree').scrollLeft=(top.x+W/2)*z-$('tree').clientWidth/2}
-  const fin=d.sessions.filter(s=>s.finished)
-  $('done').hidden=!fin.length
-  $('lists').replaceChildren(...fin.map(s=>{
-    const t=el('details'),u=el('ul');t.append(el('summary','',(s.role==='roadmap'?'Roadmap':s.ticket+' '+s.title)+' // '+s.finished+' finished'))
-    for(const a of s.done??[])u.append(el('li','',(a.what||a.type)+' // '+a.model+' // ran '+dur(a.minutes*MIN)))
-    if(s.finished>(s.done??[]).length)u.append(el('li','','and '+(s.finished-(s.done??[]).length)+' earlier'))
-    t.append(u);return t}))
 }
 addEventListener('resize',draw)
 const fail=m=>{if(!doc){$('head').textContent='No agent data yet';$('sub').textContent=m}}
