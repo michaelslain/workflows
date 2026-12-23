@@ -107,7 +107,7 @@ start 2 now
 /ticket T129  model dialog empty for a connector
 ```
 
-- **The machine decides the number**, up to the project's `maxTickets`, which leaves out this thread. A ticket starts whenever one is ready and the machine has the memory and
+- **The machine decides the number, and it moves by itself**: up when the Mac has room, to nothing new while macOS reports memory pressure or the cores are near full, and never more than one above the most it has been measured building. Nobody is asked before it changes. A project's `maxTickets` is an extra cap only where its user set one; it leaves out this thread. A ticket starts whenever one is ready and the machine has the memory and
   cores for it and the repo's test lock has time left, measured live. A repo whose test runs take no turns
   has no test lock line. Nobody has to ask, and no message to the user explains a count they did not
   ask about.

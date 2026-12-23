@@ -35,3 +35,11 @@ test('usage readings never fall inside one week', async () => {
     const r = (pct: number, resetsAt = 'w1') => ({ at: 0, pct, resetsAt, building: 0 })
     expect(rising([r(14), r(16), r(15), r(17), r(15), r(3, 'w2'), r(2, 'w2')]).map(x => x.pct)).toEqual([14, 16, 16, 17, 17, 3, 3])
 })
+
+test('the most tickets seen building is the highest count with enough readings', async () => {
+    const { mostSeen } = await import('./capacity.ts')
+    const line = (at: number, t: string) => `{"ticket":"${t}","at":${at},"bytes":1,"cores":0}`
+    const log = [...Array(40).keys()].flatMap(i => [line(i, 'T1'), line(i, 'T2')]).concat([line(99, 'T1'), line(99, 'T2'), line(99, 'T3')]).join('\n')
+    expect(mostSeen(log)).toBe(2)
+    expect(mostSeen('')).toBeNull()
+})

@@ -79,6 +79,23 @@ function paceUsage(): boolean {
     return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).paceUsage === true : false
 }
 
+/** The same share of the cores the audit's load line uses (audit.ts LOAD_SHARE): chosen there, not measured. */
+const NEAR_FULL = 0.9
+/** The most tickets the load record shows building at once for at least SEEN_MIN readings, or null with no
+ *  record. The number at once rises one past it at a time, so each new height is measured before the next. */
+const SEEN_MIN = 30
+export function mostSeen(log: string): number | null {
+    const at = new Map<string, number>()
+    for (const l of log.split('\n')) {
+        const m = l.match(/"at":(\d+)/)
+        if (m) at.set(m[1], (at.get(m[1]) ?? 0) + 1)
+    }
+    const counts = new Map<number, number>()
+    for (const n of at.values()) counts.set(n, (counts.get(n) ?? 0) + 1)
+    const ok = [...counts].filter(([, c]) => c >= SEEN_MIN).map(([n]) => n)
+    return ok.length ? Math.max(...ok) : null
+}
+
 function maxTickets(): number | null {
     const f = overlayFile(PROJECT.slug, 'coordinated.json')
     return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')).maxTickets ?? null) : null
@@ -306,10 +323,17 @@ function plan() {
     const hour = new Date(at).getHours()
     const night = hour >= 1 && hour < 9
     const held = mq.paused ? 'the queue is paused (STOP)' : mq.fixingMain ? 'main is being fixed' : null
+    const pressure = Number(spawnSync('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' }).stdout) || 1
+    const seen = mostSeen(existsSync(LOAD) ? readFileSync(LOAD, 'utf8') : '')
     const limits = [
         ...(held ? [{ n: 0, why: held }] : []),
         ...(underStop !== null ? [{ n: underStop, why: `usage stop ${stop}%: ${use!.pct}% used, about ${perTicket.toFixed(1)} points a ticket (${ticketHours.toFixed(1)}h typical) for each unfinished ticket, paused ones included` }] : []),
         memory(),
+        // the system's own warning, not a figure chosen here: under it nothing new starts
+        ...(pressure >= 2 ? [{ n: 0, why: `macOS reports memory pressure (${pressure >= 4 ? 'critical' : 'high'}): nothing new starts until it clears` }] : []),
+        // the share of cores at which the audit tells the user the Mac is near full
+        ...(busy > cpus().length * NEAR_FULL ? [{ n: 0, why: `${busy.toFixed(1)} of ${cpus().length} cores busy: the Mac is near full` }] : []),
+        ...(seen === null ? [] : [{ n: seen + 1 - building.length - starting, why: `one more than the ${seen} this Mac has been measured building at once` }]),
         { n: Math.floor(spare.cores / cost.cores), why: `${Math.max(0, cpus().length - busy).toFixed(1)} of ${cpus().length} cores free, ${growth('cores').toFixed(1)} of them for the ${inFlight}, about ${cost.cores.toFixed(1)} a ticket` },
         ...(tests
             ? [{ n: tests.n, why: `the test lock (${tests.slots} run${tests.slots === 1 ? '' : 's'} at once) was in use ${Math.round(tests.busy * 100)}% of the last 30 minutes, ${tests.waiting.toFixed(1)} runs waiting on average, about ${Math.round(tests.share * 100)}% of a run a ticket` }]
