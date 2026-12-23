@@ -13,7 +13,7 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:26px}
 #n{font-size:72px;line-height:.95;font-weight:600;letter-spacing:-.03em}
 h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin:0}
 #sub,#stale{color:var(--soft);margin:4px 0 0}#stale{color:var(--you)}
-.node{position:absolute;width:196px;height:74px;border:1px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--bg);overflow:hidden}
+.node{position:absolute;width:196px;height:74px;border:1px solid var(--line);border-radius:var(--radius,10px);padding:8px 11px;background:var(--bg);overflow:hidden}
 .node b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;font-size:13.5px;line-height:1.25}
 .node span{display:block;color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:absolute;left:11px;right:11px;bottom:7px}
 .node i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin-right:6px;vertical-align:1px}
@@ -21,6 +21,7 @@ h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin
 .off{border-style:dashed}.off b{color:var(--soft);font-weight:500}.off i{background:none;border:1px solid var(--soft)}
 #tree{overflow-x:auto;padding-bottom:10px}#canvas{position:relative;margin:0 auto}
 #canvas svg{position:absolute;inset:0;overflow:visible}#canvas path{fill:none;stroke:var(--line);stroke-width:1.2}#canvas path.live{stroke:var(--go)}
+:host main{max-width:none;margin:0;padding:12px 18px 14px}
 #key{color:var(--soft);font-size:13px;margin:0 0 18px}#key i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin:0 6px 0 0}#key i+i,#key span i{margin-left:14px}#key .o{background:none;border:1px solid var(--soft)}
 </style></head><body><main>
 <header><div id="n" hidden></div><div><h1 id="head">Loading the agents…</h1><p id="sub"></p><p id="stale" hidden></p></div></header>

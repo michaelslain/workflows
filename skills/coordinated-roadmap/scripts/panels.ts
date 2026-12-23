@@ -11,6 +11,8 @@
 // "roadmap", "agents", or one of the project's own: { "name", "html", "script" }, both files in its
 // overlay. The page reads `dashboard/now` as any standalone page does; in the dashboard that is its own
 // document. The script prints the panel's data as JSON.
+// In a tile the page's styles sit in a shadow tree, so a rule that starts `:host` holds only there: it drops a
+// heading the tile's strip already shows, takes the tile's margins, or sizes a graph to `--tile-h`, the tile's height.
 //
 // `font` in the same file sets the dashboard's typeface, for a project with its own: { "family", "fallback",
 // "faces": [{ "file": "<path from the repo's root>", "weight": 400, "style": "normal" }] }. The files are staged

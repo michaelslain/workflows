@@ -26,7 +26,7 @@ li:last-child{border:0}
 .links{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px}.links a{padding:5px 0}
 .pause{display:inline-block;width:8px;height:10px;border:solid;border-width:0 3px;margin-right:6px}
 .you{color:var(--you)}.go{color:var(--go)}.bad{color:var(--bad)}
-.bar{grid-column:2/-1;height:3px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}
+.bar{grid-column:2/-1;height:3px;border-radius:var(--radius,2px);background:var(--line);margin-top:5px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--go)}
 #pc{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:12px;margin:18px 0 0}
 #pc[hidden]{display:none}
@@ -34,9 +34,12 @@ li:last-child{border:0}
 #pc .bar{display:block;position:relative}#pc .bar i{background:var(--soft)}#pc .go .bar i{background:var(--go)}#pc .you .bar i{background:var(--you)}#pc .bad .bar i{background:var(--bad)}#pc .you b{color:var(--you)}#pc .bad b{color:var(--bad)}#pc .bar i.stop{position:absolute;top:0;width:2px;background:var(--bad)}
 #stale{margin:14px 0 0;color:var(--you)}
 #use{margin:8px 0 0;color:var(--soft);font-size:13px}
-#app{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px;margin:14px 0 0;cursor:pointer}
+#app{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:var(--radius,8px);padding:7px 12px;margin:14px 0 0;cursor:pointer}
 #app:hover{border-color:var(--soft)}#app:focus-visible{outline:2px solid var(--go);outline-offset:2px}
 body{container-type:inline-size}
+/* in a dashboard tile: the tile's own margins, and two columns of sections once it is wide */
+:host main{max-width:none;margin:0;padding:12px 18px 14px}
+@container(min-width:900px){:host #body{columns:2;column-gap:44px}:host #body h2{break-after:avoid;margin-top:0;padding-top:26px}:host #body li{break-inside:avoid}}
 @container(max-width:520px){header{flex-wrap:wrap;gap:10px 24px}header>div{flex:1 0 100%}#rate{margin-left:0!important}#rate,#turn{text-align:left}#pc{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}}
 </style>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay"]}</script>
