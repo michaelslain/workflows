@@ -44,6 +44,8 @@ h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin
 :host([data-solo]) #tree{flex:1;min-height:0;padding:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 :host([data-solo]) #tree.drag{cursor:grabbing}
 :host([data-solo]) #canvas{margin:0;transform-origin:0 0}
+/* on a phone's home the diagram is a list: one box under another, indented by its depth, as wide as the tile */
+:host([data-phone]:not([data-solo])) #canvas .node{max-width:100%}
 #key{color:var(--soft);font-size:13px;margin:0 0 18px}#key i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin:0 6px 0 0}#key i+i,#key span i{margin-left:14px}#key .o{background:none;border:1px solid var(--soft)}
 </style></head><body><main>
 <header><div id="n" hidden></div><div><h1 id="head">Loading the agents…</h1><p id="sub"></p><p id="stale" hidden></p></div></header>
@@ -77,15 +79,24 @@ function place(n,depth,st){
   if(!n.kids.length)n.x=st.next++*(W+GX)
   else{for(const k of n.kids)place(k,depth+1,st);n.x=(n.kids[0].x+n.kids.at(-1).x)/2;if(U)n.x=Math.round(n.x/U)*U}
 }
+// the list on a phone's home: a box a line down from the last, a step in from its parent
+function stack(n,depth,st){
+  n.x=depth*st.step;n.y=st.y
+  n.w=U?Math.floor((st.wide-n.x)/U)*U+1:st.wide-n.x
+  n.h=n.cls==='off'&&!n.kids.length&&!open.has(n.name)?(U?U+1:26):(U?3*U+1:H)
+  st.y+=n.h-(U?1:0)+st.gap
+  for(const k of n.kids)stack(k,depth+1,st)
+}
 function paint(n,svg,into){
   // idle and childless: small until clicked
   const fold=n.cls==='off'&&!n.kids.length,d=el('div','node '+n.cls+(fold?open.has(n.name)?' shut':' small':''))
   if(fold){let at=null;d.onpointerdown=e=>{at=[e.clientX,e.clientY]};d.onclick=e=>{if(at&&Math.hypot(e.clientX-at[0],e.clientY-at[1])>4)return;open.has(n.name)?open.delete(n.name):open.add(n.name);draw()}}
   const b=el('b');b.append(el('i'),n.name);d.append(b,el('span','',n.meta));d.title=n.name+'\n'+n.meta
-  d.style.left=n.x+'px';d.style.top=n.y+'px';into.append(d)
+  d.style.left=n.x+'px';d.style.top=n.y+'px';if(n.w)d.style.width=n.w+'px';into.append(d)
   for(const k of n.kids){
     const x1=n.x+W/2,y1=n.y+H,x2=k.x+W/2,y2=k.y,m=(y1+y2)/2
-    const p=document.createElementNS(NS,'path');p.setAttribute('d',`M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`);if(k.live)p.classList.add('live');svg.append(p)
+    const line=n.w?`M${n.x+(k.x-n.x)/2},${n.y+n.h} V${k.y+(U||26)/2} H${k.x}`:`M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`
+    const p=document.createElementNS(NS,'path');p.setAttribute('d',line);if(k.live)p.classList.add('live');svg.append(p)
     paint(k,svg,into)
   }
 }
@@ -109,40 +120,69 @@ function draw(){
   // the coordinator starts the roadmap and every other session, so it is the one root; without one, each stands alone
   const under=[top,...others.map(s=>sessionOf(s,now,[]))]
   const tops=d.root?[box('off',d.root.title,d.root.where,under,under.some(k=>k.live))]:under
+  const c=$('canvas'),svg=document.createElementNS(NS,'svg')
+  if(phone()&&!solo()){
+    const at={y:0,step:U||18,gap:U||10,wide:$('tree').clientWidth}
+    for(const t of tops)stack(t,0,at)
+    cam=null;moved=false
+    c.style.cssText='width:'+at.wide+'px;height:'+(at.y-at.gap)+'px'
+    c.replaceChildren(svg);for(const t of tops)paint(t,svg,c)
+    return
+  }
   for(const t of tops)place(t,0,st)
-  const w=st.next*(W+GX)-GX,h=st.depth*(H+GY)+H,c=$('canvas'),svg=document.createElementNS(NS,'svg')
+  const w=st.next*(W+GX)-GX,h=st.depth*(H+GY)+H
   // shrink to fit its tile or window, down to 45%; past that, and when the panel is shown alone, the diagram scrolls sideways
   c.style.width=w+'px';c.style.height=h+'px';c.style.zoom=solo()?1:Math.max(.45,Math.min(1,$('tree').clientWidth/w))
   // the diagram stands in the middle of its tile, moved whole squares
   if(U&&!solo())c.style.marginLeft=(+c.style.zoom===1?Math.max(0,Math.floor(($('tree').clientWidth-w)/2/U)*U):0)+'px'
   c.replaceChildren(svg);for(const t of tops)paint(t,svg,c)
-  if(solo()){c.style.marginLeft='';cam&&moved?show():whole()}else{cam=null;moved=false;c.style.transform=''}
+  // a phone's canvas opens at full size on the root, where its words can be read; the others open on the whole tree
+  if(solo()){c.style.marginLeft='';cam&&moved?show():phone()?on(tops[0]):whole()}else{cam=null;moved=false;c.style.transform=''}
   // a diagram wider than the window opens with the roadmap in view
   if(!seen){seen=true;const z=+c.style.zoom;$('tree').scrollLeft=(top.x+W/2)*z-$('tree').clientWidth/2}
 }
 addEventListener('resize',draw)
 // the canvas: where the diagram stands and how large, kept while the panel is shown alone
-let cam=null,held=null,moved=false
-const solo=()=>!!document.documentElement.hasAttribute?.('data-solo')
+let cam=null,moved=false
+// the fingers or the mouse button down on the canvas, by pointer
+const held=new Map()
+const solo=()=>!!document.documentElement.hasAttribute?.('data-solo'),phone=()=>!!document.documentElement.hasAttribute?.('data-phone')
+const on=n=>{cam={x:$('tree').clientWidth/2-n.x-W/2,y:0,k:1};moved=false;show()}
 // screen pixels to the panel's own: the dashboard may draw the panel at another size
 const scale=()=>{const h=$('tree'),w=h.offsetWidth;return w?h.getBoundingClientRect().width/w:1}
 const show=()=>{$('canvas').style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.k})`}
 // the whole tree in view, never larger than its own size, on the sheet's lines when it has room
 function whole(){
-  const t=$('tree'),c=$('canvas'),w=c.offsetWidth,h=c.offsetHeight;if(!w||!h||!t.clientWidth)return
+  const t=$('tree'),c=$('canvas'),w=c.offsetWidth+(phone()?1:0),h=c.offsetHeight;if(!w||!h||!t.clientWidth)return
   const k=Math.min(1,t.clientWidth/w,t.clientHeight/h),x=(t.clientWidth-w*k)/2
   cam={x:U&&k===1?Math.floor(x/U)*U:x,y:0,k};moved=false;show()
 }
-$('fit').addEventListener('click',whole)
-$('tree').addEventListener('dblclick',()=>{if(solo())whole()})
-$('tree').addEventListener('pointerdown',e=>{if(!solo()||!cam||e.button||e.target.closest?.('.small,.shut'))return;held={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y};$('tree').classList.add('drag');try{$('tree').setPointerCapture(e.pointerId)}catch{}})
-$('tree').addEventListener('pointermove',e=>{if(!held)return;const s=scale();cam.x=held.cx+(e.clientX-held.x)/s;cam.y=held.cy+(e.clientY-held.y)/s;moved=true;show()})
-for(const ev of ['pointerup','pointercancel'])$('tree').addEventListener(ev,()=>{held=null;$('tree').classList.remove('drag')})
+// a phone keeps the whole tree once asked for it, through the next redraw
+const all=()=>{whole();moved=phone()}
+$('fit').addEventListener('click',all)
+$('tree').addEventListener('dblclick',()=>{if(solo())all()})
+// sized by a factor, holding still the point of the canvas under (x,y) of the window
+const size=(x,y,by)=>{const r=$('tree').getBoundingClientRect(),s=scale(),px=(x-r.left)/s,py=(y-r.top)/s,k=Math.min(3,Math.max(.15,cam.k*by));cam.x=px-(px-cam.x)*k/cam.k;cam.y=py-(py-cam.y)*k/cam.k;cam.k=k}
+// where the pointers are: the middle of the first two, and how far apart they stand
+const mid=()=>{const [a,b=a]=[...held.values()];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}}
+// a pointer is captured only once it moves, so a press that stays put still clicks what it is on
+$('tree').addEventListener('pointerdown',e=>{if(!solo()||!cam||e.button)return;held.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moving:false})})
+$('tree').addEventListener('pointermove',e=>{
+  const f=held.get(e.pointerId);if(!f||!cam)return
+  if(!f.moving){
+    if(held.size<2&&Math.hypot(e.clientX-f.x0,e.clientY-f.y0)<=4)return
+    f.moving=true;$('tree').classList.add('drag');try{$('tree').setPointerCapture(e.pointerId)}catch{}
+  }
+  const was=mid();f.x=e.clientX;f.y=e.clientY;const now=mid(),s=scale()
+  cam.x+=(now.x-was.x)/s;cam.y+=(now.y-was.y)/s
+  if(was.d&&now.d)size(now.x,now.y,now.d/was.d)
+  moved=true;show()
+})
+for(const ev of ['pointerup','pointercancel'])addEventListener(ev,e=>{held.delete(e.pointerId);if(!held.size)$('tree').classList.remove('drag')})
 $('tree').addEventListener('wheel',e=>{
   if(!solo()||!cam)return
   e.preventDefault()
-  const r=$('tree').getBoundingClientRect(),s=scale(),px=(e.clientX-r.left)/s,py=(e.clientY-r.top)/s,k=Math.min(3,Math.max(.15,cam.k*Math.exp(-e.deltaY*(e.ctrlKey?.01:.002))))
-  cam.x=px-(px-cam.x)*k/cam.k;cam.y=py-(py-cam.y)*k/cam.k;cam.k=k;moved=true;show()
+  size(e.clientX,e.clientY,Math.exp(-e.deltaY*(e.ctrlKey?.01:.002)));moved=true;show()
 },{passive:false})
 const fail=m=>{if(!doc){$('head').textContent='No agent data yet';$('sub').textContent=m}}
 const timer=setTimeout(()=>fail('It fills in once the roadmap thread runs on the Mac.'),10000)
