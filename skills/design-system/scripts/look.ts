@@ -23,7 +23,7 @@
 // Chrome runs headless, one process per frame, never a window.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { cpus, freemem, loadavg } from 'node:os'
+import { cpus, freemem, loadavg, setPriority } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { deflateSync, inflateSync } from 'node:zlib'
 
@@ -252,6 +252,11 @@ async function main() {
     if (base && !baseIds.size) console.log(`look: no Storybook answers at ${base}; every frame is new`)
     mkdirSync(out, { recursive: true })
 
+    // the lowest priority, which every Chrome started here inherits: a sweep takes the cores nobody else
+    // wants, and the person at the computer keeps theirs
+    try {
+        setPriority(0, 19)
+    } catch {}
     const chrome = chromePath()
     // a headless Chrome per frame: about one core and 300 MB each while it runs
     const room = Math.min(Math.floor(cpus().length - loadavg()[0]), Math.floor(freemem() / 300e6))

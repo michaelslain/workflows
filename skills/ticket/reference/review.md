@@ -41,7 +41,8 @@ Evidence: the gate log at <path>; the proof output of each step, below.
 <the proof lines>
 
 Report findings most severe first, each with file, line, what goes wrong and with what input.
-Say which you verified by running something. Change no files. Start no reviewers of your own.
+Say which you verified by running something, under `nice -n 19`. Change no files. Start no reviewers
+of your own.
 ```
 
 **A security review as well**, the built-in `/security-review` run the same way by a second

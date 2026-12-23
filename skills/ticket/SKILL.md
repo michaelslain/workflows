@@ -43,7 +43,7 @@ with every Roadmap step left out, as `reference/start.md` says.
 - **A project's own facts live in its overlay**, `~/.claude/roadmap-projects/<slug>/`: `project.json`, `project.md` (its last section, `## Only here`, holds rules and steps of this project alone, and wins over the engine's text), `coordinated.json` and `coordinated.md`.
 - **A change that would not be right in every project goes in the overlay.** `project.ts sync` brings an overlay up to the template, `project.ts leaks` fails when an engine file names something of one project, and a hook denies engine edits from a session that did not start from `/workflow-edit`.
 
-This session runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` before it claims, and reads the notes' `## Only here` after this file. When `~/.claude/machine.md` exists it holds this machine's own rules: read it after the engine text and before the project's notes, which win over it.
+This session runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` before it claims, and reads the notes' `## Only here` after this file. Its last line says whether `~/.claude/machine.md`, this machine's own rules, exists (no project here → check with `ls`, on its own): only then read it, after the engine text and before the project's notes, which win over it. A command that names a missing file fails, and a failed command's output is cut in the middle, so never read a file that may be missing in one command with others.
 
 **A lesson learned while building is sorted before the End report** by one test: does the line name anything of this project (a file, command, port, feature, gate)? Yes → add it to the overlay's `## Only here`, and that is all. No → add it to `## Only here` now, so it holds at once, and add the same line to `~/.claude/workflow/engine-requests.md` as `- <date> <slug> T<n>: <the line>`. Filing it is the whole job: this session never edits the engine, and the roadmap session clears the requests.
 
@@ -86,6 +86,9 @@ handed off and resumed in the other.
 - **A server an agent starts opens no browser tab** (`--no-open`, `BROWSER=none`). A job that runs
   past a few minutes is started detached with its pid and log in the run file, never as a
   background tool call, which a session restart kills unseen.
+- **The user works on this computer while tickets run.** Every test run, typecheck, gate, server and
+  browser sweep, here and in agents, starts under `nice -n 19`. Full suites and sweeps over many
+  stories run one at a time, at no more `--concurrency` than the script picks itself.
 - **The gates are the notes'.** Never a bypass the notes name, never `--no-verify`. A red gate
   follows `~/.claude/rules/failed-gate-goes-to-opus.md`; one red on `main` too goes to the roadmap
   session.

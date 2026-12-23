@@ -57,6 +57,13 @@ test('sync adds a section the template gained and keeps what the notes hold', ()
     expect(notes).toMatch(/## Only here\n\nnone\n/)
 })
 
+test('sync ends with whether this machine has rules of its own', () => {
+    const s = scratch()
+    expect(s.run('sync').stdout.trim().split('\n').at(-1)).toBe('machine rules: none on this machine')
+    writeFileSync(join(s.engine, 'machine.md'), '# This machine\n')
+    expect(s.run('sync').stdout.trim().split('\n').at(-1)).toBe(`machine rules: read ${join(s.engine, 'machine.md')}`)
+})
+
 test('leaks fails on an engine line that names the project, and passes without one', () => {
     const s = scratch()
     const config = join(s.projects, 'blank/project.json')

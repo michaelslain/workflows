@@ -243,7 +243,7 @@ export function auditFix(now = Date.now()): string[] {
         }
     }
     const sync = run('project.ts', 'sync').stdout ?? ''
-    for (const l of sync.split('\n').filter(l => l.trim() && !/matches the template|promote\?/.test(l))) out.push(`fixed: overlay: ${l.replace(/^sync:\s*/, '')}`)
+    for (const l of sync.split('\n').filter(l => l.trim() && /^sync: \S+ added /.test(l))) out.push(`fixed: overlay: ${l.replace(/^sync:\s*/, '')}`)
     logFaults(out, now)
     return out
 }
