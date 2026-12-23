@@ -13,8 +13,8 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:26px}
 #n{font-size:72px;line-height:.95;font-weight:600;letter-spacing:-.03em}
 h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin:0}
 #sub,#stale{color:var(--soft);margin:4px 0 0}#stale{color:var(--you)}
-.branch{display:flex;align-items:center}
-.node{flex:0 0 auto;width:210px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;overflow-wrap:break-word}
+.branch{display:flex;flex-direction:column;align-items:stretch}
+.node{border:1px solid var(--line);border-radius:8px;padding:9px 12px;overflow-wrap:break-word;background:var(--bg)}
 .node b{font-weight:600;display:block}
 .node span{display:block;color:var(--soft);font-size:13px}
 .node .go{color:var(--go)}
@@ -23,19 +23,25 @@ h1{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin
 .off{border-style:dashed}.off b{color:var(--soft);font-weight:500}.off i{background:none;border:1px solid var(--soft)}
 details.node{color:var(--soft);border-style:dashed;font-size:13px}details.node summary{cursor:pointer}details.node li{padding:3px 0;overflow-wrap:break-word}details.node ul{list-style:none;margin:6px 0 0;padding:0}
 #key{color:var(--soft);font-size:13px;margin:0 0 18px}#key i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--go);margin:0 6px 0 0}#key i+i,#key span i{margin-left:14px}#key .o{background:none;border:1px solid var(--soft)}
-.kids{position:relative;flex:0 1 auto;margin-left:22px}
-.kids::before{content:"";position:absolute;left:-22px;top:50%;width:22px;border-top:1px solid var(--line)}
-.kids>.branch{position:relative;padding:6px 0 6px 22px}
-.kids>.branch::before{content:"";position:absolute;left:0;top:50%;width:22px;border-top:1px solid var(--line)}
+/* under a ticket: its agents hang from a rail on the left, one below the other */
+.kids{margin-left:14px}
+.kids>.branch{position:relative;padding:10px 0 0 18px}
+.kids>.branch::before{content:"";position:absolute;left:0;top:31px;width:18px;border-top:1px solid var(--line)}
 .kids>.branch::after{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1px solid var(--line)}
-.kids>.branch:first-child::after{top:50%}.kids>.branch:last-child::after{bottom:50%}
-@media(max-width:719px){
-.branch{flex-direction:column;align-items:stretch}.node{width:auto}
-.kids{margin-left:14px}.kids::before{display:none}
-.kids>.branch{padding:10px 0 0 18px}
-.kids>.branch::before{top:31px;width:18px}
-.kids>.branch::after,.kids>.branch:first-child::after{top:0}
 .kids>.branch:last-child::after{bottom:auto;height:31px}
+/* wide: the roadmap on top, its tickets side by side beneath it, joined by one bar */
+@media(min-width:720px){
+#tree{overflow-x:auto;padding-bottom:8px}
+.top{align-items:center;width:max-content;min-width:100%}
+.top>.node{width:240px}
+.top>.kids{display:flex;justify-content:center;align-items:flex-start;margin:0;padding-top:24px;position:relative}
+.top>.kids::before{content:"";position:absolute;left:50%;top:0;height:24px;border-left:1px solid var(--line)}
+.top>.kids>.branch{flex:0 0 auto;width:264px;padding:24px 12px 0}
+.top>.kids>.branch::before{left:50%;top:0;width:0;height:24px;border-top:0;border-left:1px solid var(--line)}
+.top>.kids>.branch::after{left:0;right:0;top:0;bottom:auto;height:0;border-left:0;border-top:1px solid var(--line)}
+.top>.kids>.branch:first-child::after{left:50%}
+.top>.kids>.branch:last-child::after{right:50%;height:0}
+.top>.kids>.branch:only-child::after{display:none}
 }
 </style></head><body><main>
 <header><div id="n" hidden></div><div><h1 id="head">Loading the agents…</h1><p id="sub"></p><p id="stale" hidden></p></div></header>
@@ -80,7 +86,8 @@ function draw(){
   $('stale').hidden=!old;$('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
   // every ticket's session hangs under the roadmap: the ones with work running first, the rest dashed
   const kids=[...live,...parked].map(s=>session(s,now,[]))
-  $('tree').replaceChildren(root?session(root,now,kids):branch(node('','Roadmap',[]),kids))
+  const top=root?session(root,now,kids):branch(node('','Roadmap',[]),kids);top.classList.add('top')
+  $('tree').replaceChildren(top)
 }
 const fail=m=>{if(!doc){$('head').textContent='No agent data yet';$('sub').textContent=m}}
 const timer=setTimeout(()=>fail('It fills in once the roadmap thread runs on the Mac.'),10000)
