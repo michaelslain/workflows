@@ -8,6 +8,8 @@
 //                         runs the command under nice, gives the room back when it ends, exits with its code
 //   bun heavy.ts hold --pid <pid> --cores <n> --gib <n> [--what "<words>"]
 //                         the same room for a process started another way (a model server): held until it ends
+//   --alone on either    nothing else heavy runs beside it (a local language model): it waits for the others
+//                         to end, and the others wait for it
 //   bun heavy.ts status   what holds room now, and what is free
 //
 // The first step is admitted unless it asks for more memory than is free while macOS reports memory pressure. The room is read from the machine (cores
@@ -20,20 +22,25 @@ import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
 import { freeMemory } from './machine.ts'
 
-export type Hold = { pid: number; cores: number; gib: number; what: string; at: number }
+export type Hold = { pid: number; cores: number; gib: number; what: string; at: number; alone?: boolean }
 export type Reading = { freeCores: number; freeGib: number; pressure: number }
 
 const DIR = process.env.HEAVY_DIR || join(homedir(), '.cache/roadmap-heavy')
 /** A step shows in the machine's readings only once it is running: until then its claim is taken off what is free. */
 const SETTLE_MS = 60_000
+const KEPT_FREE = 0.25
 
 /** Whether a step asking for `want` may start beside `holds`, given what the machine has free now. */
-export function room(want: { cores: number; gib: number }, holds: Hold[], r: Reading, now: number): { ok: boolean; why: string } {
+export function room(want: { cores: number; gib: number; alone?: boolean }, holds: Hold[], r: Reading, now: number): { ok: boolean; why: string } {
     if (!holds.length && r.pressure >= 2 && want.gib > r.freeGib) return { ok: false, why: `memory pressure is high and ${r.freeGib.toFixed(1)} GiB is free, ${want.gib} wanted` }
     if (!holds.length) return { ok: true, why: 'nothing else holds room' }
+    const solo = holds.find(h => h.alone)
+    if (solo) return { ok: false, why: `${solo.what} runs alone` }
+    if (want.alone) return { ok: false, why: 'it runs alone, after the steps holding room now' }
     if (r.pressure >= 2) return { ok: false, why: `memory pressure is ${r.pressure >= 4 ? 'critical' : 'high'}: one heavy step at a time` }
     const young = holds.filter(h => now - h.at < SETTLE_MS)
-    const cores = r.freeCores - young.reduce((s, h) => s + h.cores, 0)
+    // a quarter of the cores stay free for the person at the machine: chosen, not measured
+    const cores = r.freeCores - cpus().length * KEPT_FREE - young.reduce((s, h) => s + h.cores, 0)
     const gib = r.freeGib - young.reduce((s, h) => s + h.gib, 0)
     if (want.cores > cores) return { ok: false, why: `${Math.max(0, cores).toFixed(1)} cores free, ${want.cores} wanted` }
     if (want.gib > gib) return { ok: false, why: `${Math.max(0, gib).toFixed(1)} GiB free, ${want.gib} wanted` }
@@ -112,7 +119,7 @@ if (import.meta.main) {
         for (const h of hs) console.log(`  pid ${h.pid}: ${h.what} // ${h.cores} cores, ${h.gib} GiB // ${Math.round((Date.now() - h.at) / 60_000)}m`)
         process.exit(0)
     }
-    const want = { cores: Number(flag('cores')), gib: Number(flag('gib')) }
+    const want = { cores: Number(flag('cores')), gib: Number(flag('gib')), ...(own.includes('--alone') ? { alone: true } : {}) }
     if (!(want.cores > 0) || !(want.gib > 0)) stop('--cores <n> and --gib <n> say what the step takes at its peak')
     const what = flag('what') ?? (cut >= 0 ? args.slice(cut + 1, cut + 3).join(' ') : 'a process')
     const asked = Date.now()

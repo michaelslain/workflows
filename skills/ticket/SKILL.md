@@ -96,7 +96,8 @@ handed off and resumed in the other.
   it waits until that much is free beside the heavy steps of every other ticket, then runs. Test runs
   keep the project's own test lock instead.
 - **A process that takes gigabytes and outlives one command** (a local language model, a database
-  loaded whole) is given room with `heavy.ts hold --pid <pid> --cores <n> --gib <n>`, started for one
+  loaded whole) is given room with `heavy.ts hold --alone --pid <pid> --cores <n> --gib <the memory it
+  really takes>`, so no other heavy step runs beside it, started for one
   short check, and stopped by its pid straight after, with its pid in the run file. Never left
   running for the next check.
 - **The gates are the notes'.** Never a bypass the notes name, never `--no-verify`. A red gate
