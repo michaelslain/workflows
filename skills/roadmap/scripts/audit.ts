@@ -33,9 +33,10 @@ import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
 import { awakeMs } from './away.ts'
 import { ticketIdsIn } from './project.ts'
-import { cpuTimes, pausedUntil, PREFIX, roadmapSessionId, readAgents, readMq, readTickets, REPO, runFinished, sid, waitsFor } from './state.ts'
+import { cpuTimes, pausedAt, pausedUntil, PREFIX, roadmapSessionId, readAgents, readMq, readTickets, REPO, runFinished, sid, waitsFor } from './state.ts'
 
 const STALL_MS = 25 * 60_000
+const PAUSE_SETTLE_MS = 5 * 60_000
 const REPEAT_MS = 30 * 60_000
 const GIVE_UP = 3
 const LOAD_SHARE = 0.9
@@ -117,7 +118,8 @@ export function audit(now = Date.now()): string[] {
             const named = ticketIdsIn(until, PREFIX)
             if (named.length && named.every(n => status.get(n) === 'landed'))
                 out.push(`audit: resume ${t.ticket}: ${named.join(' and ')} landed // do: tell its session to go on (tk unpause)`)
-            else if (agent.status === 'busy')
+            // a session takes a few minutes to reach a safe point after its pause; five is chosen, not measured
+            else if (agent.status === 'busy' && Date.now() - (pausedAt(t.branch) ?? 0) > PAUSE_SETTLE_MS)
                 out.push(`audit: paused-busy ${t.ticket}: working while paused until ${until} // do: tell its session to stop at the next safe point`)
             continue
         }

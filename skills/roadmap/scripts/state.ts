@@ -289,6 +289,11 @@ export function answered(t: Ticket): boolean {
 }
 
 /** What a paused ticket is paused until (tk pause), or null. */
+/** When the branch's pause began, in ms, or null. */
+export const pausedAt = (branch: string) => {
+    const s = runFile(branch).match(/^paused: (\d+) /m)?.[1]
+    return s ? Number(s) * 1000 : null
+}
 export const pausedUntil = (branch: string) => runFile(branch).match(/^paused: \d+ (.*)$/m)?.[1].trim() ?? null
 
 export type TryLink = { url: string; label: string }
