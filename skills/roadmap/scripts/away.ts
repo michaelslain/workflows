@@ -119,6 +119,19 @@ export function awaySpans(now = Date.now()): Span[] {
     return (known = merge([...c.asleep, ...quietOf(c.minutes, now)]))
 }
 
+const secOf = (s: string) => Number(s.match(/sec = (\d+)/)?.[1] ?? NaN) * 1000
+
+/** How long the computer has been properly awake, from the kernel's last sleep and last full wake
+ *  (`sysctl -n kern.sleeptime kern.waketime`, two lines). 0 while it sleeps, a lid-closed wake of a few
+ *  seconds included: that wake enters no new full wake, so the last sleep is the later of the two.
+ *  Infinity where the kernel has neither (not macOS). A check that measures an age calls a thing late
+ *  only once the computer has been awake that long, since nothing could have happened while it slept. */
+export function awakeMs(now = Date.now(), out = spawnSync('sysctl', ['-n', 'kern.sleeptime', 'kern.waketime'], { encoding: 'utf8' }).stdout ?? ''): number {
+    const [slept, woke] = out.trim().split('\n').map(secOf)
+    if (!Number.isFinite(slept) || !Number.isFinite(woke)) return Infinity
+    return slept > woke ? 0 : Math.max(0, now - woke)
+}
+
 /** Forget what was read, so the next call looks again (a dashboard that stays open). */
 export const refreshAway = () => void (known = null)
 

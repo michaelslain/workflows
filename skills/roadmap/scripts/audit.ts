@@ -31,6 +31,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
+import { awakeMs } from './away.ts'
 import { ticketIdsIn } from './project.ts'
 import { cpuTimes, pausedUntil, PREFIX, roadmapSessionId, readAgents, readMq, readTickets, REPO, runFinished, sid, waitsFor } from './state.ts'
 
@@ -90,6 +91,7 @@ export function audit(now = Date.now()): string[] {
     const cols = readTickets()
     const mq = readMq()
     if (!cols || !mq) return []
+    const awake = awakeMs(now)
     const all = cols.flatMap(c => c.tickets.map(t => ({ ...t, status: c.status })))
     const status = new Map(all.map(t => [t.ticket, t.status]))
     const running = all.filter(t => t.status === 'in progress')
@@ -121,7 +123,8 @@ export function audit(now = Date.now()): string[] {
         }
         if (agent.status === 'busy' || inQueue.has(t.branch) || runFinished(t.branch) || waitsFor(t.branch)) continue
         const age = id ? transcriptAge(id, now) : null
-        if (age !== null && age > STALL_MS)
+        // an age counts the time the computer slept, so both are late only once it has been awake that long
+        if (age !== null && Math.min(age, awake) > STALL_MS)
             out.push(`audit: stalled ${t.ticket}: idle ${Math.round(age / 60_000)}m, not paused or waiting for the user // do: ask its session what it waits for, and nudge it on`)
     }
     const live = new Set(running.map(t => t.branch).filter(Boolean) as string[])
@@ -138,7 +141,7 @@ export function audit(now = Date.now()): string[] {
     // the mod's mark after each publish that went through
     const sent = join(REPO, '.claude/coord/dashboard-sent')
     const rid = roadmapSessionId()
-    if (existsSync(sent) && rid && agents.has(rid) && now - statSync(sent).mtimeMs > DASH_STALE_MS)
+    if (existsSync(sent) && rid && agents.has(rid) && Math.min(now - statSync(sent).mtimeMs, awake) > DASH_STALE_MS)
         out.push(`audit: dashboard has had no new data for ${Math.round((now - statSync(sent).mtimeMs) / 60_000)}m // do: run /roadmap-dash in the roadmap session, which restarts the publishing; still stale, tell the user the dashboard is behind`)
     // cores busy since the oldest of capacity.ts's CPU readings in the last 10 minutes: the load average
     // counts threads that only wait, and read 17 to 20 on 15 cores while 1.5 to 12 were in use (2026-12-14)

@@ -127,7 +127,7 @@ What you post
   not show it. A thread's post says its link is missing from the dashboard: send the thread back to add it
   (tk waits --link) before you post. A picture a thread attached for a phone still goes with the post.
   A look whose question is whether something is correct goes back to the thread: it checks that itself
-  and lands. One ticket per message, so a reply names it.
+  and lands, unless its post says the project always has that kind tried: then relay it. One ticket per message, so a reply names it.
 - A ticket that adds a feature posts mockup stories for them to pick from before it builds, when the
   design or how you start it is a real choice. Relay each as its own message, in the usual shape, soon
   after it arrives, because the ticket waits on their pick.

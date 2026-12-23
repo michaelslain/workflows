@@ -64,7 +64,8 @@ Built means every item is done, follow-up runs included (`/ticket`, Follow-ups).
 decides the ending: **can the user judge it by looking at a story or using it for a minute?** How
 something looks, reads or feels is theirs to judge. Whether something is correct is yours: hidden files stay
 hidden, merged pages keep their ink, a fix writes the right link. A ticket whose question is only "is it
-correct?" takes the No path, however visible its feature is.
+correct?" takes the No path, however visible its feature is, unless the notes' `## Nothing to try` says its
+kind is always tried: that section wins, and the post says so in its first line.
 
 ### Yes: they try it
 

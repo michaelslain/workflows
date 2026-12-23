@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { awayIn, merge, quietOf, sleepsOf, workedIn } from './away.ts'
+import { awakeMs, awayIn, merge, quietOf, sleepsOf, workedIn } from './away.ts'
 
 const at = (hm: string) => Date.parse(`2026-12-14T${hm}:00-08:00`)
 
@@ -26,4 +26,15 @@ test('overlapping away times count once, and only inside the asked span', () => 
     const spans = merge([[at('02:10'), at('02:30')], [at('02:00'), at('02:20')]])
     expect(awayIn(at('02:05'), at('03:00'), spans)).toBe(25 * 60_000)
     expect(workedIn(at('02:05'), at('03:00'), spans)).toBe(30 * 60_000)
+})
+
+test('awake time is zero while asleep and counts from the last full wake', () => {
+    const k = (sec: number) => `{ sec = ${sec}, usec = 5 } Tue Dec 22 20:54:15 2026`
+    const now = 2_000_000_000_000
+    // slept, then woke ten minutes ago
+    expect(awakeMs(now, `${k(now / 1000 - 1200)}\n${k(now / 1000 - 600)}\n`)).toBe(600_000)
+    // a lid-closed wake: the last sleep is later than the last full wake
+    expect(awakeMs(now, `${k(now / 1000 - 30)}\n${k(now / 1000 - 600)}\n`)).toBe(0)
+    // no such kernel values
+    expect(awakeMs(now, '')).toBe(Infinity)
 })
