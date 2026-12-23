@@ -20,7 +20,7 @@
 //   failed <id>: <why>
 // and ends with the counts. Exit 1 when a story failed to shoot: a failed frame is not a pass.
 // Frames are 1x. A changed region under 300 px a side also gets a 3x copy (…x3.png) for hairlines.
-// Chrome runs headless, one process per frame, never a window.
+// One headless Chrome for the sweep, one tab per frame, never a window.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus, freemem, loadavg, setPriority } from 'node:os'
@@ -199,17 +199,106 @@ function chromePath(): string {
     return found
 }
 
-function shoot(chrome: string, url: string, file: string, size: [number, number], timeoutMs: number): Promise<string | null> {
-    const profile = `${file}.profile`
-    return new Promise(done => {
-        const p = spawn(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--force-device-scale-factor=1', `--window-size=${size[0]},${size[1]}`, '--virtual-time-budget=6000', `--user-data-dir=${profile}`, `--screenshot=${file}`, url], { stdio: 'ignore' })
-        const timer = setTimeout(() => p.kill('SIGKILL'), timeoutMs)
-        p.on('exit', code => {
-            clearTimeout(timer)
-            rmSync(profile, { recursive: true, force: true })
-            done(existsSync(file) ? null : code === null ? `no frame after ${timeoutMs / 1000}s` : `chrome exited ${code} without a frame`)
-        })
-    })
+type Browser = { port: number; stop: () => void; newTab: () => Promise<string> }
+/** One headless Chrome for the whole sweep; every frame is a tab of it. */
+async function openBrowser(chrome: string, dir: string): Promise<Browser> {
+    const profile = join(dir, '.look-profile')
+    rmSync(profile, { recursive: true, force: true })
+    const p = spawn(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--force-device-scale-factor=1', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' })
+    const stop = () => {
+        p.kill('SIGKILL')
+        rmSync(profile, { recursive: true, force: true })
+    }
+    for (let i = 0; i < 150; i++) {
+        await new Promise(r => setTimeout(r, 100))
+        try {
+            const port = Number(readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0])
+            if (port > 0) {
+                // each frame gets a window of its own: a tab behind another reports itself hidden, and a page
+                // that pauses while hidden draws nothing
+                const ws = new WebSocket(((await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()) as { webSocketDebuggerUrl: string }).webSocketDebuggerUrl)
+                await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = no)))
+                let n = 0
+                const wait = new Map<number, (id: string) => void>()
+                ws.onmessage = e => {
+                    const m = JSON.parse(String(e.data))
+                    if (m.id && wait.has(m.id)) {
+                        wait.get(m.id)!(m.result?.targetId ?? '')
+                        wait.delete(m.id)
+                    }
+                }
+                const newTab = () =>
+                    new Promise<string>(r => {
+                        wait.set(++n, r)
+                        ws.send(JSON.stringify({ id: n, method: 'Target.createTarget', params: { url: 'about:blank', newWindow: true } }))
+                    })
+                return { port, stop, newTab }
+            }
+        } catch {}
+    }
+    stop()
+    throw new Error('look: Chrome did not start')
+}
+
+/** One frame of a page, in a tab of its own, taken once two pictures in a row are the same. */
+async function shoot(b: Browser, url: string, file: string, size: [number, number], timeoutMs: number): Promise<string | null> {
+    let tab: string | undefined
+    let ws: WebSocket | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+        tab = await b.newTab()
+        if (!tab) return 'chrome opened no tab'
+        const sock = (ws = new WebSocket(`ws://127.0.0.1:${b.port}/devtools/page/${tab}`))
+        await new Promise((ok, no) => ((sock.onopen = ok), (sock.onerror = no)))
+        let n = 0
+        const wait = new Map<number, (v: { data?: string }) => void>()
+        let loaded = () => {}
+        const load = new Promise<void>(r => (loaded = r))
+        sock.onmessage = e => {
+            const m = JSON.parse(String(e.data))
+            if (m.method === 'Page.loadEventFired') loaded()
+            if (m.id && wait.has(m.id)) {
+                wait.get(m.id)!(m.result ?? {})
+                wait.delete(m.id)
+            }
+        }
+        const send = (method: string, params: Record<string, unknown> = {}) =>
+            new Promise<{ data?: string }>(r => {
+                wait.set(++n, r)
+                sock.send(JSON.stringify({ id: n, method, params }))
+            })
+        const frame = (async () => {
+            await send('Page.enable')
+            await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false })
+            await send('Page.navigate', { url })
+            await load
+            // Storybook marks the body once the story is drawn (or its error is); a spinner is not a frame
+            for (let i = 0; i < 400; i++) {
+                const shown = (await send('Runtime.evaluate', { expression: "/sb-show-(main|errordisplay|nopreview)/.test(document.body.className)", returnByValue: true })) as { result?: { value?: boolean } }
+                if (shown.result?.value) break
+                await new Promise(r => setTimeout(r, 250))
+            }
+            // settled: the same picture twice, half a second apart; a page that never rests gives its last one
+            let last: string | undefined
+            for (let i = 0; i < 12; i++) {
+                await new Promise(r => setTimeout(r, 500))
+                const now = (await send('Page.captureScreenshot', { format: 'png' })).data
+                if (now && now === last && i >= 2) return now
+                last = now
+            }
+            return last
+        })()
+        const data = await Promise.race([frame, new Promise<null>(r => (timer = setTimeout(() => r(null), timeoutMs)))])
+        if (!data) return `no frame after ${timeoutMs / 1000}s`
+        writeFileSync(file, Buffer.from(data, 'base64'))
+        return null
+    } catch (e) {
+        return `chrome gave no frame: ${(e as Error).message}`
+    } finally {
+        clearTimeout(timer)
+        ws?.close()
+        if (tab) await fetch(`http://127.0.0.1:${b.port}/json/close/${tab}`).catch(() => {})
+    }
 }
 
 async function main() {
@@ -257,10 +346,12 @@ async function main() {
     try {
         setPriority(0, 19)
     } catch {}
-    const chrome = chromePath()
-    // a headless Chrome per frame: about one core and 300 MB each while it runs
-    const room = Math.min(Math.floor(cpus().length - loadavg()[0]), Math.floor(freemem() / 300e6))
+    // a tab per frame: about one core and 100 MB each while it loads
+    const room = Math.min(Math.floor(cpus().length - loadavg()[0]), Math.floor(freemem() / 100e6))
     const pool = Math.max(1, Math.min(Number(arg('concurrency') ?? room), ids.length))
+    const browser = await openBrowser(chromePath(), out)
+    process.on('exit', browser.stop)
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => process.exit(130))
     const counts = { same: 0, changed: 0, new: 0, failed: 0, unsteady: 0 }
     const results: Record<string, unknown>[] = []
     const url = (root: string, id: string) => `${root}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`
@@ -270,16 +361,16 @@ async function main() {
         const before = join(out, `${id}.before.png`)
         for (const f of [after, before]) rmSync(f, { force: true })
         if (!known.has(id)) return { id, state: 'failed', why: `no story "${id}" on ${head}` }
-        const failed = await shoot(chrome, url(head, id), after, size, timeoutMs)
+        const failed = await shoot(browser, url(head, id), after, size, timeoutMs)
         if (failed) return { id, state: 'failed', why: failed }
         if (!baseIds.has(id)) return { id, state: 'new', read: [after] }
-        const failedBase = await shoot(chrome, url(base!, id), before, size, timeoutMs)
+        const failedBase = await shoot(browser, url(base!, id), before, size, timeoutMs)
         if (failedBase) return { id, state: 'failed', why: `before: ${failedBase}` }
         const a = decodePng(readFileSync(before)), b = decodePng(readFileSync(after))
         if (!diff(a, b)) return { id, state: 'same' }
         // a second frame of each side: what moves between two frames of one build is not a change
         const again = [join(out, `${id}.before.2.png`), join(out, `${id}.after.2.png`)]
-        const failedAgain = (await shoot(chrome, url(base!, id), again[0], size, timeoutMs)) ?? (await shoot(chrome, url(head, id), again[1], size, timeoutMs))
+        const failedAgain = (await shoot(browser, url(base!, id), again[0], size, timeoutMs)) ?? (await shoot(browser, url(head, id), again[1], size, timeoutMs))
         if (failedAgain) return { id, state: 'failed', why: `second frame: ${failedAgain}` }
         const moving = [unsteady(a, decodePng(readFileSync(again[0]))), unsteady(b, decodePng(readFileSync(again[1])))]
         for (const f of again) rmSync(f, { force: true })

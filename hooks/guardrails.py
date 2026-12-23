@@ -147,6 +147,7 @@ for m in re.finditer(r"\b(?:(?:ba|z)?sh\s+(?:-\w+\s+)*-\w*c\w*|eval)\s+('([^']*)
 # Shell text inside "$(...)" and a heredoc fed to a shell count too.
 shell_text = unquoted + ''.join(' ; ' + m for m in re.findall(r'\$\(([^()]*)\)', cmd)) + ''.join(
     ' ; ' + m[1] for m in re.findall(r"\b(?:ba|z)?sh\b[^\n|;]*<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", raw, flags=re.S))
+READS = {'grep', 'egrep', 'rg', 'ps', 'pgrep', 'cat', 'head', 'tail', 'sed', 'awk', 'ls', 'wc', 'find', 'echo', 'printf', 'git', 'less', 'cut', 'sort', 'lsof', 'stat', 'file', 'which', 'cd', 'test', '['}
 if 'heavy.ts' not in raw:
     cwd = os.path.realpath(p.get('cwd') or os.getcwd())
     heavy = [r'design-system/scripts/look\.ts']
@@ -160,10 +161,18 @@ if 'heavy.ts' not in raw:
         except Exception:
             pass
     for pat in heavy:
-        try:
-            hit = re.search(pat, shell_text)
-        except re.error:
-            continue
+        # only where the script is what runs: a grep, a ps or a cat that names its path reads, it does not run
+        hit = None
+        for part in re.split(r'[;&|\n]+|\$\(|`', shell_text):
+            words = [w for w in part.split() if not re.match(r'^(\w+=\S*|nice|-n|\d+|nohup|time|env|exec|command|sudo|then|do|else|\(|\{)$', w)]
+            if not words or os.path.basename(words[0]) in READS:
+                continue
+            try:
+                hit = re.search(pat, part)
+            except re.error:
+                break
+            if hit:
+                break
         if hit:
             decide('deny', f'heavy-step hook: `{hit.group(0).strip()}` takes several cores or gigabytes, and every ticket on '
                            'this machine shares one budget for such steps. Run it as: bun ~/.claude/skills/roadmap/scripts/heavy.ts '
