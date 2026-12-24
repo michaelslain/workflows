@@ -70,8 +70,8 @@ kind is always tried: that section wins, and the post says so in its first line.
 ### Yes: they try it
 
 **Post before the tests.** The story is served from the worktree's files, so it needs no commit: once the
-look or run that the Review stage ends a change with is done, post the ready-to-try. Only then commit through the
-gate and run the slow suites the change reaches, in the background while they look. A red test is
+quick checks and the look or run of the Review stage are done, post the ready-to-try. The review, then
+the commit's gate and the slow suites, run in the background while they look. A red test is
 fixed on the branch without a new post, unless the fix changes what they see: then say what changed in
 one line, with the link.
 
@@ -125,10 +125,11 @@ its one line. Post it once; no reply means the user has not answered yet.
 - Their go-ahead ("looks good", "land it", "T129 good") → Finish. The user approves in words, so a
   waiting thread sets no timer to look for reactions. Anything else they say is work: do it, then post
   the ready message again.
-- **Reviewed while it waits.** In the same turn as the post, start the gate with the slow suites the change reaches and the
-  one review of "No" below (steps 1 to 3), both in the background, as far as `agents.ts` gives room, so
-  their go-ahead lands a ticket that is already clean. This holds for a second post after their changes
-  too. A go-ahead that arrives before both are done is answered in one line with what is still running.
+- **Reviewed while it waits.** In the same turn as the post, start the one review of "No" below in the background and go
+  on through its steps 1 to 3 without waiting for them, so their go-ahead lands a ticket that is
+  already clean. The commit's gate comes after the review's fixes, never beside the review. This holds for a
+  second post after their changes too: the check of that diff, then the commit. A go-ahead that arrives
+  before the gate has passed is answered in one line with what is still running.
   The user judges what they see, so this review's brief adds: `The user tries the look themselves: do not
   review appearance, layout or wording; review what the change does behind it (what is saved, odd input,
   other features it touches).` A fix that changes what the user sees → post the ready message

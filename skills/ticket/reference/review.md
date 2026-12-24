@@ -1,12 +1,12 @@
 # Review — in this order, each one only after the last passes
 
-## 1. The gate and the tests the change reaches
+Nothing is committed before step 4: a gate run on code the review then changes is run again.
 
-The repo's gate (the notes' Gates), the focused tests of every piece the change adds, and those slow
-suites the gate leaves for later that the change's files reach, run once the branch is final. A ticket
-never runs the repo's whole test set on its branch: the push runs it once for everything that landed,
-and every ticket's tests wait in one line behind it. Typecheck every workspace the
-change touched. A later fix reruns only what changed since the last full pass.
+## 1. The quick checks and the change's own tests
+
+The quick checks the notes' Gates name (the gate's checks that take seconds and need no place in the
+test line), the focused tests of every piece the change adds, and a typecheck of every workspace it
+touched. Red → fix it here, where it costs seconds and not a place in the line.
 
 ## 2. The look, for anything a person sees
 
@@ -31,15 +31,18 @@ run there. A probe never puts a window on the user's screen and never raises a s
 
 ## 3. One fresh review
 
-One `reviewer` agent, `model: opus`, `effort: high`, once per ticket. A hook refuses a second full
-review: fix what the first found, then have a reviewer check only those fixes.
+`git add -A`, then one `reviewer` agent, `model: opus`, `effort: high`, once per ticket. A hook refuses
+a second full review: fix what the first found, leave the fixes unstaged, and have a reviewer check
+only those (`git diff`; `reference/claude-project.md`, "No", step 3). Refused for lack of room though
+your reviewer has returned → send the fixes' diff to that same reviewer with `SendMessage`; never check
+your own fixes instead.
 
 ```
-Worktree: <absolute path>, branch <slug>, base <sha>.
-Run the built-in /code-review at high on `git diff <base>..HEAD` in that worktree.
+Worktree: <absolute path>, branch <slug>, base <sha>. The change is not committed.
+Run the built-in /code-review at high on `git diff <base>` in that worktree.
 Read first: <the plan's path> (the goal quoted at its top is what the change must do; Rules for
 builders are the conventions it must keep).
-Evidence: the gate log at <path>; the proof output of each step, below.
+Evidence: the output of step 1's checks at <path>; the proof output of each step, below.
 <the proof lines>
 
 Report findings most severe first, each with file, line, what goes wrong and with what input.
@@ -54,7 +57,14 @@ appearance out and read the behaviour behind it (`reference/claude-project.md`, 
 `reviewer`, when the diff touches access checks, tokens, secrets, routes, anything that parses
 outside input, or anything that runs a command.
 
-## 4. A benchmark, only when the plan named a number
+## 4. The commit, through the gate
+
+Rerun step 1's checks when fixes were made, then commit once (`reference/build.md`, "The commit"), and
+run those slow suites the gate leaves for later that the change's files reach. A ticket never runs the
+repo's whole test set on its branch: the push runs it once for everything that landed, and every
+ticket's tests wait in one line behind it. A later fix reruns only what changed since the last full pass.
+
+## 5. A benchmark, only when the plan named a number
 
 Run it on the branch and on the base, the same way, and report both. A gain is the difference, not
 the branch's number alone. A skipped or unsafe result is not a pass.

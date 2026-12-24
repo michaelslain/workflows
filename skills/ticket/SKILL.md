@@ -19,7 +19,7 @@ per new session.
 | Brainstorm | only when two builds fit the words | `reference/brainstorm.md` |
 | Plan | numbered steps a cheaper model can build | `reference/plan.md` |
 | Build | itself, or one agent per parallel step | `reference/build.md` |
-| Review | gate, look, one fresh review | `reference/review.md` |
+| Review | quick checks, look, one fresh review, then the commit's gate | `reference/review.md` |
 | Repeat | findings become plan steps | below |
 | Finish | commit, docs, the report, the queue | `reference/finish.md` |
 
@@ -43,7 +43,7 @@ with every Roadmap step left out, as `reference/start.md` says.
 - **A project's own facts live in its overlay**, `~/.claude/roadmap-projects/<slug>/`: `project.json`, `project.md` (its last section, `## Only here`, holds rules and steps of this project alone, and wins over the engine's text), `coordinated.json` and `coordinated.md`.
 - **A change that would not be right in every project goes in the overlay.** `project.ts sync` brings an overlay up to the template, `project.ts leaks` fails when an engine file names something of one project, and a hook denies engine edits from a session that did not start from `/workflow-edit`.
 
-This session runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` before it claims, and reads the notes' `## Only here` after this file. Its last line says whether `~/.claude/machine.md`, this machine's own rules, exists (no project here → check with `ls`, on its own): only then read it, after the engine text and before the project's notes, which win over it. A command that names a missing file fails, and a failed command's output is cut in the middle, so never read a file that may be missing in one command with others.
+This session runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` before it claims, and reads the notes' `## Only here` after this file. When `~/.claude/machine.md` exists it holds this machine's own rules: read it, in a command of its own, after the engine text and before the project's notes, which win over it.
 
 **A lesson learned while building is sorted before the End report** by one test: does the line name anything of this project (a file, command, port, feature, gate)? Yes → add it to the overlay's `## Only here`, and that is all. No → add it to `## Only here` now, so it holds at once, and add the same line to `~/.claude/workflow/engine-requests.md` as `- <date> <slug> T<n>: <the line>`. Filing it is the whole job: this session never edits the engine, and the roadmap session clears the requests.
 
@@ -140,9 +140,10 @@ Each stage's reference file is its whole text. In short:
   its proof and the model that builds it. It is saved on the ticket, so a resume never plans twice.
 - **Build**: one or two steps, this session builds them. Several parallel steps, one `builder`
   agent per step in this worktree, on disjoint files, as many at once as `agents.ts` allows.
-- **Review**, in order: the gate and the tests the change reaches; a look at every surface a person
-  sees; one fresh-context `/code-review` by a `reviewer` agent; a security review when the diff
-  touches access, tokens, secrets or routes; a benchmark only when the plan named a number.
+- **Review**, in order: the quick checks and the change's own tests; a look at every surface a person
+  sees; one fresh-context `/code-review` by a `reviewer` agent, on the uncommitted change; a security
+  review when the diff touches access, tokens, secrets or routes; the fixes, checked; one commit through
+  the gate; a benchmark only when the plan named a number.
 
 **A ticket that changes any UI** (a file matching the config's `design.ui`) loads the design skill
 (`~/.claude/skills/design-system/SKILL.md`) and reads the config's `design.read` files whole

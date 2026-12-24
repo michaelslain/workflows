@@ -24,8 +24,7 @@
 //                                         vault and notes exist, remote matches `push`, .claude/ ignored
 //   bun project.ts sync [--all]           bring the overlay up to the template: add each missing notes
 //                                         section (as `none`) and config key (as its default), print what
-//                                         was added, print `Only here` lines two projects share, and end
-//                                         with whether this machine has a machine.md to read
+//                                         was added, and print `Only here` lines two projects share
 //   bun project.ts leaks [--staged]       fail when an engine file names something of one project (its
 //                                         repo, vault, gate, env variables, or a word its config lists
 //                                         under "own"); --staged checks only what the commit holds
@@ -293,10 +292,6 @@ function sync(ps: Project[]): void {
     for (const [l, slugs] of seen)
         if (slugs.length > 1 && !named.some(t => l.includes(t))) console.log(`promote? ${slugs.join(' + ')} both keep: ${l}`)
     installCommitCheck()
-    // said here because a session that cats a missing file gets an error, and an error's output is cut to 10,000
-    // characters: whatever it read in the same command is lost and read again
-    const machine = join(CLAUDE, 'machine.md')
-    console.log(existsSync(machine) ? `machine rules: read ${machine}` : 'machine rules: none on this machine')
 }
 
 // the ~/.claude repo refuses a commit that puts a project's names into the engine

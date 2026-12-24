@@ -71,10 +71,9 @@ builders.
 
 ## The commit
 
-One commit on the branch when the steps are built, the focused tests and the look pass and the
-reviewers have started (`reference/review.md`); later rounds add one commit each. The message follows
-the user's commit style: about 50 characters, lowercase, at most three `+` parts, no prefix, no trailer
-of any kind.
+One commit on the branch once the review's fixes are checked (`reference/review.md`, step 4); later
+rounds add one commit each. The message follows the user's commit style: about 50 characters, lowercase,
+at most three `+` parts, no prefix, no trailer of any kind.
 
 - Send the gate's output to a log (`mkdir -p .claude/run && git commit … > .claude/run/gate.log
   2>&1`) with the call's longest timeout and nothing that kills it early: a killed commit commits

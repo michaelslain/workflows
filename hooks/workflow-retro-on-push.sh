@@ -144,10 +144,11 @@ if [ "${1:-}" = "--run" ]; then
     exec 2>>"$run/claude.log"
     changed=""
     if [ $status -eq 0 ]; then
-        # Copy back only what the agent changed, and skip any file that also changed live since the
-        # snapshot (an edit made while the retro ran wins; the report lists the skip).
+        # Copy back only what the agent changed. A file that also changed live since the snapshot gets
+        # both edits merged; where they touch the same lines the live edit wins and the file is skipped.
+        # Every skip is listed in the report, and the ledger loses the lines that name a skipped file.
         files=$(python3 - "$work" "$HOME/.claude" <<'PY'
-import filecmp, os, shutil, sys
+import filecmp, json, os, shutil, subprocess, sys
 work, home = sys.argv[1:]
 def walk(root):
     out = set()
@@ -161,18 +162,50 @@ new = {f'{t}/{r}' for t in ('skills', 'rules', 'workflow', 'roadmap-projects') f
 def same(a, b):
     return (not os.path.exists(a) and not os.path.exists(b)) or (
         os.path.exists(a) and os.path.exists(b) and filecmp.cmp(a, b, shallow=False))
-for rel in sorted(orig | new):
+LEDGER = 'workflow/retro-ledger.jsonl'
+skipped = []
+def merged(o, n, live, union=False):
+    # both edits in one text, or None where they touch the same lines (or a side is missing)
+    if not all(os.path.exists(x) for x in (o, n, live)): return None
+    r = subprocess.run(['git', 'merge-file', '-p'] + (['--union'] if union else []) + [n, o, live], capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+# the ledger last, so it knows what was skipped
+for rel in sorted(orig | new, key=lambda r: (r == LEDGER, r)):
     o, n, live = f'{work}/orig/{rel}', f'{work}/{rel}', f'{home}/{rel}'
     if same(o, n): continue
+    if rel == LEDGER and os.path.exists(n):
+        both = n if same(o, live) else None
+        text = open(n, 'rb').read() if both else merged(o, n, live, union=True)
+        if text is None:
+            skipped.append(rel); continue
+        had = set(open(o, 'rb').read().splitlines()) if os.path.exists(o) else set()
+        keep = []
+        for line in text.splitlines():
+            try:
+                names = json.loads(line).get('files') or []
+            except Exception:
+                names = []
+            if line not in had and any(f in skipped for f in names): continue
+            keep.append(line)
+        open(live, 'wb').write(b'\n'.join(keep) + b'\n'); print(rel); continue
     if not same(o, live):
-        print(f'skipped (changed live during the retro): {rel}', file=sys.stderr); continue
+        text = merged(o, n, live)
+        if text is None:
+            skipped.append(rel); continue
+        open(live, 'wb').write(text); print(rel); continue
     if os.path.exists(n):
         os.makedirs(os.path.dirname(live), exist_ok=True); shutil.copy2(n, live)
     else:
         os.remove(live)
     print(rel)
+if skipped:
+    for rel in skipped: print(f'skipped (changed live during the retro): {rel}', file=sys.stderr)
+    with open(f'{work}/skipped.txt', 'w') as f: f.write('\n'.join(skipped) + '\n')
 PY
         )
+        if [ -f "$work/skipped.txt" ]; then
+            printf '\n## Skipped\n\nThese files also changed while the retro ran, on the same lines, so the live edit stays and the retro'"'"'s is dropped:\n\n%s\n' "$(sed 's/^/- /' "$work/skipped.txt")" >>"$run/report.md"
+        fi
         # the same checks an engine edit by a session passes: no project's own words in the engine,
         # and the scripts' tests (the blank project among them). A failure puts every file back.
         if [ -n "$files" ]; then

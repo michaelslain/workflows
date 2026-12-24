@@ -90,7 +90,11 @@ if tool == 'Agent':
                 continue
             log = os.path.join(subs, f[:-len('.meta.json')] + '.jsonl')
             with open(os.path.join(subs, f)) as m:
-                done = json.load(m).get('finished')
+                meta = json.load(m)
+            # an agent started inside another agent (a review's own) never gets a finished mark: its parent counts
+            if (meta.get('spawnDepth') or 1) > 1:
+                continue
+            done = meta.get('finished')
             # as tree.ts reads it: no finished mark, and its transcript moved within the hour
             if not done and os.path.exists(log) and time.time() - os.path.getmtime(log) < 3600:
                 running += 1

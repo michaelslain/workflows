@@ -153,7 +153,7 @@ opening naming the repo:
 
 | section | holds | read by |
 |---|---|---|
-| `## Gates` | merge verify command and its pass line; pre-push run and the markers of its failure; bypasses never used; test lock and how to find a holder that outlived its push | `/roadmap` loop, Cancel a push, `/ticket` |
+| `## Gates` | merge verify command and its pass line; the quick checks, those of the commit's gate that take seconds and no test lock, as commands; pre-push run and the markers of its failure; bypasses never used; test lock and how to find a holder that outlived its push | `/roadmap` loop, Cancel a push, `/ticket` |
 | `## Ranking` | the sorter's ranking rule and the evidence it measures | the sorter, through `TICKET add` |
 | `## Sorter reads` | the directories the sorter may read: the repo, the vault, the memory dir | the sorter |
 | `## Design tickets` | the design skill, or `none` | `/ticket` Start step 6 |
