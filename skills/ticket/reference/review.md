@@ -39,7 +39,8 @@ your own fixes instead.
 
 ```
 Worktree: <absolute path>, branch <slug>, base <sha>. The change is not committed.
-Run the built-in /code-review at high on `git diff <base>` in that worktree.
+Run the built-in /code-review with exactly these args: `high git diff <base> in <absolute path>`.
+Never <base> alone: it then reviews that commit, already on main, and not this change.
 Read first: <the plan's path> (the goal quoted at its top is what the change must do; Rules for
 builders are the conventions it must keep).
 Evidence: the output of step 1's checks at <path>; the proof output of each step, below.

@@ -15,11 +15,13 @@ import { join } from 'node:path'
 // else 366k
 const FALLBACK_CEILING = 366_000
 const NEIGHBOURS = 40
-// room a busy stretch needs: the most this transcript grew over any 20 turns, else 34k, the median of
-// that figure over five roadmap threads on 2026-12-19 (27k to 51k). A thread starts at about 127k of a
-// ~246k ceiling, so a fixed share of the ceiling handed over after 40 minutes of work.
+// room a busy stretch needs: the most this transcript grew over any 20 turns after its start, else
+// FALLBACK_STRETCH, the median of that figure over 16 roadmap threads on 2026-12-24 (38k to 103k). The
+// start ends when the watcher first runs: reading the skills and the old threads adds 38k to 105k once,
+// and counted as a busy stretch it handed a thread over 16 minutes in.
 const STRETCH_TURNS = 20
-const FALLBACK_STRETCH = 34_000
+const FALLBACK_STRETCH = 54_000
+const STARTED = 'watch.ts --coordinated'
 
 const i = process.argv.indexOf('--session-id')
 const id = i >= 0 ? process.argv[i + 1] : process.env.CLAUDE_CODE_SESSION_ID
@@ -43,6 +45,8 @@ function read(path: string) {
     let model = ''
     const sizes: number[] = []
     const peaks: number[] = []
+    let started = 0
+    let last = ''
     for (const line of readFileSync(path, 'utf8').split('\n')) {
         if (!line) continue
         if (line.includes('"isCompactSummary":true')) compactions++
@@ -50,18 +54,24 @@ function read(path: string) {
         try {
             const m = JSON.parse(line).message
             const u = m?.usage
-            if (!u) continue
+            // an app notice is written as a turn with no usage; it is not a drop to zero
+            if (!u || m.model === '<synthetic>') continue
             const n = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
             if (used - n > 50_000) peaks.push(used)
             used = n
-            sizes.push(n)
+            // a turn is written once per content block, each with the same id and usage
+            if (m.id && m.id === last) sizes[sizes.length - 1] = n
+            else sizes.push(n)
+            last = m.id ?? ''
             if (m.model) model = m.model
+            if (!started && Array.isArray(m.content) && m.content.some((b: any) => b.type === 'tool_use' && String(b.input?.command ?? '').includes(STARTED)))
+                started = sizes.length
         } catch {}
     }
-    return { used, compactions, model, sizes, peaks }
+    return { used, compactions, model, sizes, peaks, started }
 }
 const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]
-const { used, compactions, model, sizes, peaks } = read(file)
+const { used, compactions, model, sizes, peaks, started } = read(file)
 /** Where compaction last fired in each of the newest other transcripts beside this one, same model. */
 function neighbours(): number[] {
     const dir = join(file, '..')
@@ -81,7 +91,7 @@ function neighbours(): number[] {
 const near = peaks.length ? [] : neighbours()
 const ceiling = peaks.length ? median(peaks) : near.length ? median(near) : FALLBACK_CEILING
 let stretch = 0
-for (let k = 0; k + STRETCH_TURNS < sizes.length; k++) {
+for (let k = started; k + STRETCH_TURNS < sizes.length; k++) {
     const grew = Math.max(...sizes.slice(k, k + STRETCH_TURNS + 1)) - sizes[k]
     // a compaction inside the window is a drop, not growth
     if (grew > stretch && !sizes.slice(k, k + STRETCH_TURNS + 1).some((v, j, a) => j > 0 && a[j - 1] - v > 50_000)) stretch = grew
