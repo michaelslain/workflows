@@ -56,6 +56,7 @@ and the requests file. A line that is not is left, and its request is closed wit
 | when the workflow retro runs and what it may change | `skills/roadmap/scripts/retro.ts`, `hooks/workflow-retro-on-push.sh`, `hooks/workflow-retro-prompt.md` |
 | what a session is refused (engine edits, an agent with no model, a second review, the agent budget) | `hooks/guardrails.py`, `hooks/agent-budget.py` |
 | how every session behaves, in any repo | a file in `rules/`: what to do, the exceptions, one line of why; its stories go in `rule-notes/` |
+| what a repo or machine that is new or behind is told to do | `project.ts next`, `skills/roadmap-init/SKILL.md`, `rules/know-the-workflow.md` |
 | which paths are the engine | `workflow/engine.json` |
 | how a machine installs, updates and keeps its own edits | `workflow/install.sh`, `skills/roadmap/scripts/edits.ts` |
 | where a landing's gate runs, and reading it from CI | `mode` and `cloud` in the overlay's `project.json`, `skills/roadmap/scripts/cigate.ts`, `roadmap/reference/landing.md` |

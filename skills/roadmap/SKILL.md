@@ -31,7 +31,7 @@ vault, `push`, `notes`). Every `tk`, `mq` and `dash` call resolves the same proj
 project's notes file (`notes`) holds what differs between projects: the gate commands and how to read
 their verdict, the pre-push run, the bypasses that are never used, the test lock, how the sorter
 ranks, and the design skill. Below, "the notes' Gates" means that file's `## Gates` section. A repo
-with no project gets one from `/roadmap-ticket-init`; a change to this system goes through
+with no project gets one from `/roadmap-init`; a change to this system goes through
 `/workflow-edit`.
 
 ## TICKET
@@ -102,7 +102,7 @@ Before anything else, in this order:
    `.claude/handoff/roadmap.md` (the merge queue, main vs origin, the test lock, each ticket by
    column, holds, waits, cleanup owed).
 0c. **Read the project's notes** whole: `project.ts` prints the path as `notes`. A `project.ts`
-   error (no project for this repo) stops Start with its line and `/roadmap-ticket-init` as the fix.
+   error (no project for this repo) stops Start with its line and `/roadmap-init` as the fix.
 1. **Claim the role.** Run `mq claim --session-id "$CLAUDE_CODE_SESSION_ID"`. It refuses when
    another recorded roadmap session is still running; reply with its line and stop until the user
    answers: `🛑 another roadmap session is running (<its name>); close it, then run /roadmap again`.

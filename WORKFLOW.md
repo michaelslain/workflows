@@ -86,7 +86,8 @@ want is not a machine edit: it is asked for upstream as an option of the shared 
 | `/roadmap` | makes the session the roadmap session: the only writer of the project's Roadmap and the only place branches land on `main`. `ADD <words>` saves a goal as a ticket; `TICKET <n>` prints `/ticket T<n>` lines to start |
 | `/ticket T<n>` or `/ticket <idea>` | builds one ticket in its own worktree through fixed stages: start, checks, brainstorm, plan, build, review, repeat, finish. It writes the briefs for its `builder` and `reviewer` agents itself and ends by queueing its branch |
 | `/coordinated-roadmap` | the same Roadmap run from a Claude project with no lines to paste: a roadmap thread works out how many tickets fit, and the project's coordinator starts one thread per ticket and relays between the user and the threads |
-| `/roadmap-ticket-init` | sets a repo up: its overlay from `skills/roadmap/template/`, its Roadmap, and the files a Claude project needs |
+| `/roadmap-init` | the way in for any repo: finds whether it needs a set up, an update or nothing, and does it |
+| `/roadmap-ticket-init` | the set up itself: its overlay from `skills/roadmap/template/`, its Roadmap, and the files a Claude project needs |
 | `/workflow-edit` | the way to change any of this: decides engine or overlay, names the file, lists the checks |
 | `/design-system` | how a UI change is designed and checked; a ticket loads it when its change is one a person sees |
 | `/clean` | a whole-repo sweep (duplication, dead code, conventions, bugs, docs against code) that ends in a findings brief `/ticket` builds |
@@ -157,7 +158,7 @@ alone, wires the two guard hooks into `settings.json`, and replays the machine e
 ```bash
 bun --version && git --version                                          # both print a version
 bun ~/.claude/skills/roadmap/scripts/project.ts list                    # this machine's projects, or nothing yet
-cd <a repo> && bun ~/.claude/skills/roadmap/scripts/project.ts check    # ok: <slug> (…), once /roadmap-ticket-init has run there
+cd <a repo> && bun ~/.claude/skills/roadmap/scripts/project.ts next     # what this machine and this repo need, or ready:
 cd <a repo> && env -u TK_PROJECT bun test ~/.claude/skills/roadmap/scripts ~/.claude/skills/coordinated-roadmap/scripts   # 0 fail
 bun ~/.claude/skills/roadmap/scripts/project.ts leaks                   # leaks: none
 ```

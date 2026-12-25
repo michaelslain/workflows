@@ -32,8 +32,8 @@ value from this repo. A change to the shared system itself goes through `/workfl
    with `AskUserQuestion` which one to set up, one option per repo with its remote; each repo gets
    its own project, so a folder of three repos means up to three runs. No repo anywhere → stop and
    say so; never `git init` here.
-2. **Stop if it is set up.** `cd <repo> && bun ~/.claude/skills/roadmap/scripts/project.ts`
-   exits 0 and prints this repo → run `project.ts check <slug>` and report its line. Both
+2. **Stop if it is set up.** `bun ~/.claude/skills/roadmap/scripts/project.ts next <repo>` says `is set
+   up` → do its `do:` lines and report what it then prints. Both
    `roadmap-projects/<slug>/coordinated.*` files there too → stop. Missing → do only the coordinated
    parts: the last bullets of steps 3 and 5, then steps 8b, 10 and 11.
 3. **Read the repo's facts**, each from a command, never from memory:

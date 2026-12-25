@@ -264,7 +264,7 @@ for it. `~/.claude/skills/ticket/SKILL.md` holds the client side in full.
   `tk` never repairs one on its own.
 - **Which project.** `scripts/project.ts` resolves it: `TK_PROJECT=<slug>`, else `TK_REPO`'s
   project, else the cwd's main checkout. Outside any git repo it is the only project when there is
-  one; inside a repo with no project `tk` refuses and names `/roadmap-ticket-init`.
+  one; inside a repo with no project `tk` refuses and names `/roadmap-init`.
 - **Testing.** `TK_VAULT`, `TK_REPO` (with `TK_PROJECT`, that project on another repo) and `TK_CLI`
   point `tk` at a scratch vault, a scratch coordination directory and a CLI source entry;
   `TK_PROJECTS` points every script at another projects folder.

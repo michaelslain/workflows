@@ -57,7 +57,7 @@ refused by the Skill tool: Read `~/.claude/skills/<name>/SKILL.md` and follow it
      report never holds a question: post the question by itself.
    - The user's consent to push is their starting this skill, as it is for `/roadmap`.
 2. Read `~/.claude/roadmap-projects/<slug>/coordinated.json` and `coordinated.md` beside it. Neither exists → stop,
-   with `/roadmap-ticket-init` as the fix.
+   with `/roadmap-init` as the fix.
 3. `bun ~/.claude/skills/coordinated-roadmap/scripts/block.ts stamp` prints the stamp of the current
    block. The prompt that started this thread ends `My block: <stamp>`. When it names another stamp, `none`,
    or nothing, send the coordinator the block `block.ts` prints, with every other `<…>` filled in, as a

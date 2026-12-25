@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { earlier, expectedMs } from './state.ts'
+import { earlier, expectedMs, onAnswer } from './state.ts'
 
 test("a session's long guess is held to what landed tickets took, and kept when none ran this long", () => {
     const typ = { ms: 120, n: 3, all: [60, 120, 180] }
@@ -19,4 +19,11 @@ test('a queued message starts a turn, so idle time before it is not work', async
         `{"type":"assistant","timestamp":"${at(930)}"}`,
     ])
     expect(spans.reduce((s, [a, b]) => s + b - a, 0)).toBe(90_000)
+})
+
+test('a session that closed after reading an answer waits for the user again', () => {
+    const t = { ticket: 'T1', title: 'x', session: 'T1 x [aaaaaaaa-1]' } as Parameters<typeof onAnswer>[0]
+    expect(onAnswer(t, [{ sessionId: 'aaaaaaaa-1' }], () => true)).toBe(true)
+    expect(onAnswer(t, [{ sessionId: 'bbbbbbbb-2' }], () => true)).toBe(false)
+    expect(onAnswer(t, [{ sessionId: 'aaaaaaaa-1' }], () => false)).toBe(false)
 })

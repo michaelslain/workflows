@@ -288,6 +288,13 @@ export function answered(t: Ticket): boolean {
     return !!asked && userSpoke(id) > Number(asked) * 1000
 }
 
+/** The user's answer is being worked on: the ticket's session read it and is still open. A session that closed
+ *  with its question still marked waits for the user, whatever it read before. */
+export const onAnswer = (t: Ticket, agents: Pick<Agent, 'sessionId'>[], said: (t: Ticket) => boolean = answered): boolean => {
+    const id = sid(t.session)
+    return !!id && agents.some(a => a.sessionId === id) && said(t)
+}
+
 /** What a paused ticket is paused until (tk pause), or null. */
 /** When the branch's pause began, in ms, or null. */
 export const pausedAt = (branch: string) => {
@@ -373,7 +380,7 @@ export function progressOf(t: Ticket, slots: Map<string, Slot>, agents: Agent[],
     // the ticket's own word first: its session can be busy (slow tests, a timer) while it waits
     const until = t.branch ? pausedUntil(t.branch) : null
     const needs = t.branch ? waitsFor(t.branch) : null
-    const back = !!needs && answered(t)
+    const back = !!needs && onAnswer(t, agents)
     // a question to the user stays open while the ticket is paused
     if (until && (!needs || back)) return { kind: 'paused', until }
     if (back) return { kind: 'again' }

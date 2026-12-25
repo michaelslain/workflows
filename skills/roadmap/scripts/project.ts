@@ -22,6 +22,8 @@
 //   bun project.ts list                   every project: slug, repo, Roadmap path
 //   bun project.ts check [<slug>]         validate a config: repo is a main checkout on `main`,
 //                                         vault and notes exist, remote matches `push`, .claude/ ignored
+//   bun project.ts next [<dir>]           what the repo of <dir> (default: the cwd) needs before it can run
+//                                         a Roadmap: a set up, an update, or nothing. Changes nothing
 //   bun project.ts sync [--all]           bring the overlay up to the template: add each missing notes
 //                                         section (as `none`) and config key (as its default), print what
 //                                         was added, and print `Only here` lines two projects share
@@ -31,7 +33,7 @@
 //   bun project.ts edit-engine            mark this session as allowed to edit the engine (the guardrails
 //                                         hook records it; run only from /workflow-edit)
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -209,7 +211,7 @@ export function project(): Project {
     if (process.env.TK_PROJECT) throw new Error(`no project "${process.env.TK_PROJECT}" in ${PROJECTS}; set up: ${known}`)
     if (!f.repo) throw new Error(`outside any git repo: run this from a project's repo, or set TK_PROJECT to one of ${known}`)
     throw new Error(
-        `no Roadmap is set up for ${f.repo}: run /roadmap-ticket-init there, or run this from inside a set-up repo (${known})`,
+        `no Roadmap is set up for ${f.repo}: run /roadmap-init there, or run this from inside a set-up repo (${known})`,
     )
 }
 
@@ -304,6 +306,65 @@ function installCommitCheck(): void {
     console.log('sync: installed the leak check as the pre-commit hook of ~/.claude')
 }
 
+// ---- next: what a repo needs, for a session that knows nothing of the workflow -------------------
+
+/** What `sync` would add to a project's files, without adding it. */
+function missingFromTemplate(slug: string): string[] {
+    const coordinated = JSON.parse(readFileSync(join(TEMPLATE, 'coordinated.json'), 'utf8')) as Record<string, unknown>
+    const keys = (name: string, defaults: Record<string, unknown>) => {
+        const file = overlayFile(slug, name)
+        if (!existsSync(file)) return [name]
+        const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+        return Object.keys(defaults).filter(k => !(k in raw)).map(k => `${name} "${k}"`)
+    }
+    const notes = (name: string) => {
+        const file = overlayFile(slug, name)
+        if (!existsSync(file)) return [name]
+        const have = new Set(sections(readFileSync(file, 'utf8')))
+        return sections(readFileSync(join(TEMPLATE, name), 'utf8')).filter(h => !have.has(h)).map(h => `${name} "## ${h}"`)
+    }
+    return [...keys('project.json', CONFIG_DEFAULTS), ...notes('project.md'), ...keys('coordinated.json', coordinated), ...notes('coordinated.md')]
+}
+
+/** Whether this machine has the newest shared workflow, and the command that brings it there. */
+function machineNext(): string[] {
+    if (existsSync(join(CLAUDE, 'skills/update-workflows'))) return ['workflow: this machine is where it is written, so it is the newest']
+    const read = (f: string) => (existsSync(join(CLAUDE, 'workflow', f)) ? readFileSync(join(CLAUDE, 'workflow', f), 'utf8').trim() : '')
+    const [src, from] = [read('source'), read('installed-from')]
+    if (!src || !from || !existsSync(src)) return ['workflow: its version is unknown (no checkout of the workflows repo is recorded here)']
+    const git = (...a: string[]) => spawnSync('git', ['-C', src, ...a], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })
+    const fetched = git('fetch', '-q', 'origin', 'main').status === 0
+    const n = git('rev-list', '--count', `${from}..${fetched ? 'FETCH_HEAD' : 'HEAD'}`)
+    if (n.status !== 0) return [`workflow: its version is unknown (${from} is not in ${src})`]
+    const behind = Number(n.stdout.trim())
+    if (behind) return [`workflow: ${behind} change(s) behind the shared version`, `do: cd "${src}" && git pull && bash install.sh`]
+    return [fetched ? 'workflow: the newest' : 'workflow: as new as its checkout (the shared version could not be reached)']
+}
+
+function next(dir: string): string[] {
+    const out = machineNext()
+    const repo = mainCheckoutOf(dir)
+    if (!repo) return [...out, `repo: ${dir} is not in a git repo, so it cannot have a Roadmap`]
+    const real = (p: string) => (existsSync(p) ? realpathSync(p) : p)
+    const p = allProjects().find(x => real(x.repo) === real(repo))
+    if (!p) {
+        const git = (...a: string[]) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' })
+        const first: string[] = []
+        if (git('rev-parse', '--verify', '--quiet', 'refs/heads/main').status !== 0) first.push('note: the repo has no branch `main`, and branches land there')
+        const dirty = git('status', '--porcelain').stdout.split('\n').filter(Boolean).length
+        if (dirty) first.push(`note: ${dirty} uncommitted file(s); a ticket builds from what is committed on main and does not see them`)
+        return [...out, `repo: ${repo} is not set up`, ...first, `do: /roadmap-init in ${repo}`]
+    }
+    const bad = check(p)
+    const missing = missingFromTemplate(p.slug)
+    out.push(`repo: ${repo} is set up as "${p.slug}"`)
+    for (const b of bad) out.push(`bad: ${b}`)
+    if (bad.length) out.push(`do: /roadmap-init in ${repo}, which repairs what is there`)
+    if (missing.length) out.push(`behind: its files lack ${missing.join(', ')}`, `do: cd "${repo}" && bun ~/.claude/skills/roadmap/scripts/project.ts sync`)
+    if (!bad.length && !missing.length) out.push('ready: /roadmap in a session there, or /coordinated-roadmap in a Claude project')
+    return out
+}
+
 // ---- leaks: the engine names nothing of one project -------------------------------------------
 
 type Engine = { paths: string[]; skip: string[] }
@@ -379,6 +440,8 @@ if (import.meta.main) {
             for (const b of bad) console.log(`bad: ${b}`)
             if (bad.length) process.exit(1)
             console.log(`ok: ${p.slug} (${p.repo}, Roadmap ${join(p.vault, p.base)}, push ${p.push ? 'on' : 'off'})`)
+        } else if (cmd === 'next') {
+            for (const l of next(resolve(arg ?? process.cwd()))) console.log(l)
         } else if (cmd === 'sync') {
             sync(arg === '--all' ? allProjects() : [project()])
         } else if (cmd === 'leaks') {
@@ -397,7 +460,7 @@ if (import.meta.main) {
                 'engine edits are allowed in this session for 12 hours. A line that names one project still goes in its overlay; ' +
                     'run `project.ts leaks` before committing',
             )
-        } else throw new Error(`unknown command ${cmd}: use list, check [<slug>], sync [--all], leaks [--staged], edit-engine, or no command`)
+        } else throw new Error(`unknown command ${cmd}: use list, check [<slug>], next [<dir>], sync [--all], leaks [--staged], edit-engine, or no command`)
     } catch (e) {
         console.error(`project: ${(e as Error).message}`)
         process.exit(1)

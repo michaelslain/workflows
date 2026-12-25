@@ -30,7 +30,7 @@ import { newlySlow, slowTickets } from '../../roadmap/scripts/slow.ts'
 import { look, sleepWatch } from '../../roadmap/scripts/watch.ts'
 import { stampOf, template } from './block.ts'
 import { describe as usageWhy, pace, readReadings, usageStop } from './usage.ts'
-import { answered, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, pausedUntil, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
+import { onAnswer, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, pausedUntil, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
 
 const GB = 1024 ** 3
 // Until MIN_SAMPLED finished tickets are sampled: the middle of six tickets sampled 2026-12-14 (peaks
@@ -258,7 +258,7 @@ function plan() {
     const inQueue = new Set([...(mq.merging ? [mq.merging] : []), ...mq.queued].map(s => s.branch))
     const building = running.filter(
         // a paused ticket is on the back burner: it keeps its work and takes no place, like one waiting for the user
-        t => !t.branch || (!inQueue.has(t.branch) && !((runFinished(t.branch) || pausedUntil(t.branch) || (waitsFor(t.branch) && !answered(t))) && status.get(sid(t.session) ?? '') !== 'busy')),
+        t => !t.branch || (!inQueue.has(t.branch) && !((runFinished(t.branch) || pausedUntil(t.branch) || (waitsFor(t.branch) && !onAnswer(t, agents))) && status.get(sid(t.session) ?? '') !== 'busy')),
     )
 
     const isQueued = new Set(queued.map(t => t.ticket))

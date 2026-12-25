@@ -1,7 +1,7 @@
 // A project made from the blank template, in a scratch folder: what stands in for another machine.
 import { expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -88,4 +88,44 @@ test('a project numbers its tickets with its own prefix, and ids of any prefix a
     const file = join(s.projects, 'blank/project.json')
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), prefix: 'web' }))
     expect(s.run('check').stderr + s.run('check').stdout).toContain('"prefix" is one to three capital letters')
+})
+
+test('next names the set up, the update, or nothing, and changes no file', () => {
+    const s = scratch()
+    writeFileSync(join(s.repo, 'draft.txt'), 'x')
+    const bare = join(s.root, 'bare')
+    mkdirSync(bare)
+    spawnSync('git', ['-C', bare, 'init', '-q', '-b', 'main'])
+    writeFileSync(join(bare, 'draft.txt'), 'x')
+    const fresh = s.run('next', bare).stdout
+    expect(fresh).toContain('is not set up')
+    expect(fresh).toContain('1 uncommitted file(s)')
+    expect(fresh).toContain('do: /roadmap-init in')
+    const old = s.run('next').stdout
+    expect(old).toContain('is set up as "blank"')
+    expect(old).toContain('behind: its files lack')
+    expect(old).toContain('project.ts sync')
+    expect(existsSync(join(s.projects, 'blank/project.md'))).toBe(false)
+    s.run('sync')
+    expect(s.run('next').stdout).not.toContain('behind:')
+    expect(s.run('next', s.root).stdout).toContain('is not in a git repo')
+})
+
+test('next counts how far this machine is behind the shared workflow', () => {
+    const s = scratch()
+    const src = join(s.root, 'shared')
+    const git = (dir: string, ...a: string[]) =>
+        spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).stdout.trim()
+    mkdirSync(src)
+    git(src, 'init', '-q', '-b', 'main')
+    git(src, 'commit', '-q', '--allow-empty', '-m', 'one')
+    const clone = join(s.root, 'clone')
+    git(s.root, 'clone', '-q', src, clone)
+    writeFileSync(join(s.engine, 'workflow/source'), clone)
+    writeFileSync(join(s.engine, 'workflow/installed-from'), git(clone, 'rev-parse', '--short', 'HEAD'))
+    expect(s.run('next').stdout).toContain('workflow: the newest')
+    git(src, 'commit', '-q', '--allow-empty', '-m', 'two')
+    const out = s.run('next').stdout
+    expect(out).toContain('workflow: 1 change(s) behind')
+    expect(out).toContain('bash install.sh')
 })

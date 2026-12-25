@@ -77,6 +77,34 @@ export function endsOf(text: string, ids: string[]): Map<string, number> {
     return out
 }
 
+/** When an agent began: its first prompt. The lines above that prompt are copied from the session that started it
+ *  and carry that session's times. */
+export function beganAt(file: string): number {
+    for (const bytes of [4000, 2_000_000]) {
+        for (const line of head(file, bytes).split('\n')) {
+            if (!line.includes('"type":"user"')) continue
+            const at = Date.parse(line.match(/"timestamp":"([^"]+)"/)?.[1] ?? '')
+            if (at) return at
+        }
+    }
+    return Date.parse(head(file).match(/"timestamp":"([^"]+)"/)?.[1] ?? '') || statSync(file).mtimeMs
+}
+
+/** Whether a transcript's last message is a finished reply, with no prompt or tool result after it. */
+export function repliedLast(text: string): boolean {
+    for (const line of text.split('\n').reverse()) {
+        if (!/"type":"(user|assistant)"/.test(line)) continue
+        try {
+            const d = JSON.parse(line)
+            if (d.type === 'user') return false
+            if (d.type === 'assistant') return d.message?.stop_reason === 'end_turn'
+        } catch {
+            // the first line of a tail is cut
+        }
+    }
+    return false
+}
+
 /** The agents a session started, from its transcript folder. */
 export function subsOf(transcript: string, now: number): Sub[] {
     const dir = join(transcript.replace(/\.jsonl$/, ''), 'subagents')
@@ -94,12 +122,15 @@ export function subsOf(transcript: string, now: number): Sub[] {
                 return []
             }
             if (!existsSync(log)) return []
-            const started = Date.parse(head(log).match(/"timestamp":"([^"]+)"/)?.[1] ?? '') || statSync(log).mtimeMs
+            const started = beganAt(log)
             const ended = statSync(log).mtimeMs
             // an agent with no finished mark whose transcript has been still for an hour died with its session
             // one that ended and wrote again since was resumed
-            const running = !meta.finished && now - ended < 60 * 60_000 && !((ends.get(idOf(f)) ?? 0) >= ended - 5_000)
-            const last = lastOf(tail(log, 60_000))
+            // an agent another agent started ends with no notice in the session's transcript: its finished reply says so
+            const text = tail(log, 60_000)
+            const replied = !!meta.parentAgentId && repliedLast(text)
+            const running = !meta.finished && !replied && now - ended < 60 * 60_000 && !((ends.get(idOf(f)) ?? 0) >= ended - 5_000)
+            const last = lastOf(text)
             return [{ type: meta.agentType ?? 'agent', what: meta.description ?? '', model: short(meta.model ?? last.model), state: running ? ('running' as const) : ('done' as const), minutes: Math.round(((running ? now : ended) - started) / 60_000), last: last.tool, id: idOf(f), startedAt: started, endedAt: ended, ...(meta.parentAgentId ? { parent: meta.parentAgentId } : {}) }]
         })
         .sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || a.minutes - b.minutes)

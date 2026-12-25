@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { busy, draw, ended, endsOf, lastOf, subsOf, type Node } from './tree.ts'
+import { beganAt, busy, draw, ended, endsOf, lastOf, repliedLast, subsOf, type Node } from './tree.ts'
 
 const line = (at: string, body: string) => `{"timestamp":"${at}",${body}}\n`
 
@@ -71,4 +71,30 @@ test('the drawing: one line a session, its agents under it, and only busy sessio
         '`-- 3 finished',
     ])
     expect(busy(nodes).map(n => n.ticket)).toEqual(['T4'])
+})
+
+test('an agent began at its first prompt, not at the lines copied from its parent', () => {
+    const root = mkdtempSync(join(tmpdir(), 'tree-'))
+    const log = join(root, 'a.jsonl')
+    writeFileSync(log, line('2026-12-22T10:00:00Z', `"type":"attachment","x":"${'a'.repeat(9000)}"`) + line('2026-12-22T11:00:00Z', '"type":"user","message":{}'))
+    expect(beganAt(log)).toBe(Date.parse('2026-12-22T11:00:00Z'))
+    writeFileSync(log, line('2026-12-22T10:00:00Z', '"message":{}'))
+    expect(beganAt(log)).toBe(Date.parse('2026-12-22T10:00:00Z'))
+})
+
+test('an agent another agent started is done once its last message is a finished reply', () => {
+    const reply = (stop: string) => line('2026-12-22T11:00:00Z', `"type":"assistant","message":{"stop_reason":"${stop}"}`)
+    const user = line('2026-12-22T11:01:00Z', '"type":"user","message":{}')
+    expect(repliedLast(user + reply('end_turn') + line('2026-12-22T11:02:00Z', '"type":"api-request"'))).toBe(true)
+    expect(repliedLast(user + reply('tool_use'))).toBe(false)
+    expect(repliedLast(reply('end_turn') + user)).toBe(false)
+
+    const root = mkdtempSync(join(tmpdir(), 'tree-'))
+    const dir = join(root, 'sess', 'subagents')
+    mkdirSync(dir, { recursive: true })
+    for (const id of ['a', 'b']) {
+        writeFileSync(join(dir, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'reviewer', ...(id === 'b' ? { parentAgentId: 'a' } : {}) }))
+        writeFileSync(join(dir, `agent-${id}.jsonl`), user + reply('end_turn'))
+    }
+    expect(subsOf(join(root, 'sess.jsonl'), Date.now()).map(s => [s.id, s.state])).toEqual([['a', 'running'], ['b', 'done']])
 })
