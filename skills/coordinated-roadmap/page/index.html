@@ -18,7 +18,11 @@ h2 span{color:var(--soft);font-weight:400}
 ul{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:3.1em minmax(0,1fr) auto;gap:2px 8px;padding:9px 0;border-bottom:1px solid var(--line)}
 li:last-child{border:0}
-.id,.more,.when{color:var(--soft)}.where{color:var(--ink)}
+.id,.more,.when{color:var(--soft)}
+/* where a ticket is built: a tag under its number, so the tags make one column. Filled in the cloud, outlined on this computer */
+.where{align-self:start;width:42px;margin-top:2px;text-align:center;border:1px solid color-mix(in srgb,var(--soft) 45%,transparent);border-radius:var(--radius,3px);font-size:11px;line-height:16px;color:var(--soft)}
+.where.cloud{border-color:transparent;background:color-mix(in srgb,var(--soft) 22%,transparent);color:var(--ink)}
+.name{font-weight:500}
 .more{grid-column:2/-1;font-size:13.5px}
 .when{text-align:right;white-space:nowrap}
 #body a{color:var(--you);text-underline-offset:3px;overflow-wrap:anywhere}
@@ -50,6 +54,7 @@ body{container-type:inline-size}
 :host([data-paper]) h2{margin:var(--u) 0 0}
 :host([data-paper]) li{padding:0;border:0;row-gap:0}
 :host([data-paper]) .links a{padding:0}
+:host([data-paper]) .where{margin:0;line-height:calc(var(--u) - 2px)}
 :host([data-paper]) #app{margin:var(--u) 0 0;padding:0 12px;line-height:calc(var(--u) - 2px)}
 @container(min-width:900px){:host([data-paper]) #body{column-gap:calc(2*var(--u))}:host([data-paper]) #body h2{margin:0;padding-top:var(--u)}}
 /* alone in the dashboard: one straight list, at a width that reads */
@@ -77,9 +82,9 @@ const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit
 const plural=(n,w)=>n+' '+w+(n===1?'':'s')
 let doc=null
 function row(t,when,cls,more,pct){
-  const li=el('li');li.append(el('span','id',t.ticket??''),el('span','',t.title),el('span','when '+(cls??''),when??''))
-  // where it is built comes first, so it stands in the same place on every row
-  if(more||t.where){const m=el('span','more');if(t.where)m.append(el('span','where',t.where),more?' // ':'');m.append(more??'');li.append(m)}
+  const li=el('li');li.append(el('span','id',t.ticket??''),el('span','name',t.title),el('span','when '+(cls??''),when??''))
+  if(t.where)li.append(el('span','where '+t.where,t.where))
+  if(more)li.append(el('span','more',more))
   const links=(t.links??[]).filter(l=>/^https?:\/\//.test(l.url))
   if(links.length){
     const box=el('span','links')
