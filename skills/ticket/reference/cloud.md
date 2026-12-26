@@ -19,7 +19,11 @@ them. This session builds, tests what it can, pushes its branch and reports.
    a pull request; the repo may be public, and a pushed branch is visible at once.
 4. The clone this thread starts in is the worktree, and the branch the thread was given is the ticket's branch:
    keep its name. Install the packages with the lockfile's own manager.
-5. The roadmap thread claims the ticket. `tk`, `mq`, `mk-worktree`, `finish.ts`, `land.ts` and `project.ts` need
+5. **The ticket draws, changes or mocks up anything on screen, or may** → before the first mockup or UI edit, read whole
+   every file the brief lists under `Read whole before the first UI edit`, the design skill
+   (`/tmp/workflows/skills/design-system/SKILL.md`) among them. From then on that skill decides how the UI is designed.
+   A thing the app already shows somewhere (a settings file, a list, a menu) is shown with that same component.
+6. The roadmap thread claims the ticket. `tk`, `mq`, `mk-worktree`, `finish.ts`, `land.ts` and `project.ts` need
    the Roadmap and are never run here; a step that calls one is left out or is a message below.
 
 ## What tells the roadmap thread
@@ -55,6 +59,9 @@ from these, so each is sent when it becomes true, and nothing else is:
 
 ## They try it
 
+Before any post that shows them UI, mockups included: `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts ui --brief <the
+brief>`, with `--uses` for a build. What it refuses is fixed first; `report` runs the same check.
+
 A server here is not reachable from the user's computer. The ready-to-try post carries pictures: the
 frames of each story the change affects, before and after, at a size readable on a phone, attached to the post.
 Its last line asks whether it looks right and says they can ask to open it on their computer. They ask → send the
@@ -67,7 +74,7 @@ Something that only using it can show (a gesture, a drag, timing) is asked for w
 1. Commit as `reference/build.md` says. The clone has no commit gate installed, so the checks above are run
    before the commit, by hand.
 2. `git push -u origin <branch>`: this branch only, never `main`, never a pull request.
-3. `bun ~/.claude/skills/roadmap/scripts/cloud.ts report T<n>`, with `--not-done` and `--dropped` as
+3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--uses` when it changes UI, and `--not-done` and `--dropped` as
    `reference/finish.md` says. It refuses uncommitted or unpushed work. Conflicts with main are resolved here first:
    merge `origin/main` in, run the tests again, push, report again.
 4. Send what it prints, word for word.

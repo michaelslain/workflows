@@ -124,6 +124,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { withFileLock } from './lock.ts'
+import { changesMarkup, drawnBoxes, uiFiles, unread } from './uiChange.ts'
 import { COLUMNS, isTicketId, project, QUEUED, ticketIdsIn, ticketNum, type Queued } from './project.ts'
 
 const PROJECT = (() => {
@@ -576,40 +577,22 @@ function designProblem(t: Ticket, isQuestion: boolean): string | null {
     const wt = t.branch ? worktreeByBranch().get(t.branch) : undefined
     if (!design || !wt) return null
     const git = (...a: string[]) => Bun.spawnSync(['git', '-C', wt, ...a], { stdout: 'pipe', stderr: 'pipe' }).stdout.toString().trim()
-    const changed = `${git('diff', '--name-only', git('merge-base', 'main', 'HEAD'))}\n${git('ls-files', '--others', '--exclude-standard')}`
     const globs = design.ui.map(g => new Bun.Glob(g))
-    const ui = changed.split('\n').filter(f => f && globs.some(g => g.match(f)) && !/\.(stories|test)\.tsx?$/.test(f))
-    if (!ui.length) return null
-    // behaviour only: no new UI file, no stylesheet that changes what is drawn, and no changed line of
-    // markup (a JSX tag, a class or a style) in a component; nothing for the design system to judge
     const base = git('merge-base', 'main', 'HEAD')
-    const markup = (f: string) =>
-        git('diff', base, '--', f)
-            .split('\n')
-            .some(l => /^[+-](?![+-])/.test(l) && /<\/?[A-Za-z][\w.]*[\s>/]|\b(class|classList|style)\s*=/.test(l))
-    if (visibleChange(t) === false && !ui.some(f => f.endsWith('.tsx') && markup(f))) return null
+    const ui = uiFiles(git, base, design.ui)
+    if (!ui.length) return null
+    // behaviour only: no new UI file, no stylesheet that changes what is drawn, and no markup changed in a
+    // component; nothing for the design system to judge
+    if (visibleChange(t) === false && !ui.some(f => f.endsWith('.tsx') && changesMarkup(git, base, f))) return null
     const ref = refOf(t.session)
     const transcript = ref ? findTranscript(join(process.env.HOME ?? '', '.claude/projects'), ref) : undefined
     if (transcript) {
-        // a file that was read left its title in a tool result; a pointer to it in a goal file did not
-        const seen = readFileSync(transcript, 'utf8').split('\n').filter(l => l.includes('"type":"user"'))
-        const unread = design.read.filter(f => {
-            const title = readFileSync(f, 'utf8').match(/^# .+$/m)?.[0]
-            return title && !seen.some(l => l.includes(JSON.stringify(title).slice(1, -1) + '\\n'))
-        })
-        if (unread.length && !(isQuestion && !process.argv.includes('--design')))
-            return `this branch changes UI (${ui[0]}${ui.length > 1 ? ` and ${ui.length - 1} more` : ''}) and its session has not read ${unread.join(' or ')}. Read it whole, bring the UI in line with it, then run this again`
+        const missed = unread(design.read, readFileSync(transcript, 'utf8'))
+        if (missed.length && !(isQuestion && !process.argv.includes('--design')))
+            return `this branch changes UI (${ui[0]}${ui.length > 1 ? ` and ${ui.length - 1} more` : ''}) and its session has not read ${missed.join(' or ')}. Read it whole, bring the UI in line with it, then run this again`
     }
     // a box, rule or fill drawn in a stylesheet instead of composed from the design system's components
-    const css = ui.filter(f => f.endsWith('.module.css'))
-    const drawn = css.flatMap(f =>
-        git('diff', git('merge-base', 'main', 'HEAD'), '--', f)
-            .split('\n')
-            .filter(l => l.startsWith('+') && !l.startsWith('+++') && !/^\+\s*(\/\*|\*)/.test(l))
-            .flatMap(l => [...l.matchAll(/(?:^\+|[;{\s])\s*((?:border(?:-[a-z]+)?|outline|box-shadow|background(?:-color|-image)?)\s*:[^;}]*)/g)].map(m => m[1].trim()))
-            .filter(d => !/:\s*(none|0|transparent|inherit|unset)$/.test(d))
-            .map(d => `${f}: ${d}`),
-    )
+    const drawn = drawnBoxes(git, base, ui)
     if (drawn.length && !cleanReason(flagOf('drawn')))
         return `it draws its own ${drawn.length === 1 ? 'box or fill' : `boxes or fills (${drawn.length})`} instead of using the design system's components:\n  ${drawn.slice(0, 8).join('\n  ')}\n` +
             'Compose the component that draws it (design/catalogue.md lists them, or node ~/.claude/skills/design-system/scripts/catalogue.mjs --root .). ' +

@@ -14,8 +14,12 @@
 //   cloud.ts clean T<n>                         once it landed: delete the branch its thread pushed from origin, only
 //                                               while that is still the commit `take` read
 // In the cloud thread, from its clone (needs no project config):
-//   cloud.ts report T<n> [--not-done "2 3"] [--dropped "5: <their words>"]
-//                                               the message that says the ticket is built, for the roadmap thread
+//   cloud.ts ui --brief <the brief> [--uses "<the app's components it is built from>"] [--drawn "<why>"]
+//                                               why its UI is not ready to be shown: a design file its session never
+//                                               read, a box it draws itself, or a failing design check
+//   cloud.ts report T<n> --brief <the brief> [--not-done "2 3"] [--dropped "5: <their words>"]
+//                                               the message that says the ticket is built, for the roadmap thread;
+//                                               refuses UI that `ui` refuses
 //   cloud.ts chrome                             put a launcher for the container's Chromium where tools look for
 //                                               Chrome, and print its path for CHROME
 import { spawnSync } from 'node:child_process'
@@ -23,6 +27,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { homedir, platform } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isTicketId, overlayFile, project, type Project } from './project.ts'
+import { changesMarkup, drawnBoxes, uiFiles, unread } from './uiChange.ts'
 
 type Ran = { ok: boolean; out: string; err: string }
 type Card = { ticket: string; title: string; status: string; items?: string; why?: string; mode?: string; branch?: string; session?: string; local?: string }
@@ -75,7 +80,7 @@ export function briefOf(p: Project, t: Card, notes: string, coordinated: string,
         '',
         `- Name: ${p.name}; ticket ids start with ${p.prefix}`,
         ...(p.design
-            ? [`- UI files: ${p.design.ui.join(', ')}`, `- Read whole before the first UI edit: ${p.design.read.map(f => f.replace(`${p.repo}/`, '')).join(', ')}`, `- Design check: ${p.design.check ?? 'none'}`]
+            ? [`- UI files: ${p.design.ui.join(', ')}`, `- Read whole before the first UI edit: ${p.design.read.map(f => thereOf(f, p.repo)).join(', ')}`, `- Design check: ${thereOf(p.design.check ?? 'none', p.repo)}`, '', 'A ticket that draws, changes or mocks up anything on screen reads those files before its first mockup, and shows a thing with the component the app already shows it with.']
             : ['- No design files']),
         '',
         'The paths in the notes below are on the machine the Roadmap lives on. A path under the repo is the same',
@@ -91,6 +96,17 @@ export function briefOf(p: Project, t: Card, notes: string, coordinated: string,
         '',
         ...more.flatMap(m => [`# ${m.title}`, '', m.text.replace(/^# /gm, '## ').trim(), '']),
     ].join('\n')
+}
+
+/** A path of this machine as a cloud thread finds it: in its clone, or in the clone of the workflow's repo. */
+export const thereOf = (text: string, repo: string): string =>
+    text.replaceAll(`${repo}/`, '').replaceAll(`${homedir()}/.claude/skills/`, '/tmp/workflows/skills/').replaceAll('~/.claude/skills/', '/tmp/workflows/skills/')
+
+/** The project's design facts, read back from a brief. Null when the project has no design files. */
+export function designIn(brief: string): { ui: string[]; read: string[]; check: string | null } | null {
+    const line = (label: string) => brief.match(new RegExp(`^- ${label}: (.+)$`, 'm'))?.[1]
+    const [ui, read, check] = [line('UI files'), line('Read whole before the first UI edit'), line('Design check')]
+    return ui && read ? { ui: ui.split(', '), read: read.split(', '), check: !check || check === 'none' ? null : check } : null
 }
 
 /** The other files of the project's notes that `text` names, which a cloud thread could not open. */
@@ -126,6 +142,37 @@ const flag = (k: string) => {
 }
 const need = (k: string) => flag(k) ?? fail(`--${k} is required`)
 
+/** Why the UI in this clone is not ready to be shown or reported, or null. */
+function uiProblem(): string | null {
+    const file = need('brief')
+    if (!existsSync(file)) fail(`no brief at ${file}: give the path the starting prompt named`)
+    const design = designIn(readFileSync(file, 'utf8'))
+    if (!design) return null
+    const cwd = process.cwd()
+    const git = (...a: string[]) => sh('git', a, cwd).out
+    if (!sh('git', ['fetch', '-q', 'origin', 'main'], cwd).ok) fail('cannot fetch main from origin')
+    const base = git('merge-base', 'FETCH_HEAD', 'HEAD')
+    // a mockup is a story, so a branch that holds only stories is UI too
+    const globs = design.ui.map(g => new Bun.Glob(g))
+    const stories = `${git('diff', '--name-only', base)}\n${git('ls-files', '--others', '--exclude-standard')}`.split('\n').filter(f => /\.stories\.tsx$/.test(f) && globs.some(g => g.match(f)))
+    const ui = uiFiles(git, base, design.ui)
+    const drawnIn = ui.filter(f => !f.endsWith('.tsx') || changesMarkup(git, base, f) || !git('ls-files', '--', f))
+    const all = [...drawnIn, ...stories]
+    if (!all.length) return null
+    const projects = join(homedir(), '.claude/projects')
+    const transcripts = existsSync(projects) ? [...new Bun.Glob('*/*.jsonl').scanSync({ cwd: projects })].map(f => readFileSync(join(projects, f), 'utf8')).join('\n') : ''
+    if (!transcripts) fail(`no transcript under ${projects}, so what this session read cannot be checked`)
+    const missed = unread(design.read.map(f => (f.startsWith('/') ? f : join(cwd, f))), transcripts)
+    if (missed.length) return `this branch changes UI (${all[0]}${all.length > 1 ? ` and ${all.length - 1} more` : ''}) and this session has not read ${missed.join(' or ')}. Read each whole, bring the UI in line with it, then run this again`
+    const drawn = drawnBoxes(git, base, ui)
+    if (drawn.length && !flag('drawn')) return `it draws its own boxes or fills (${drawn.length}) instead of using the design system's components:\n  ${drawn.slice(0, 8).join('\n  ')}\nCompose the component that draws it, or add --drawn "<the rule and why no component draws it>"`
+    if (!drawnIn.length) return null
+    if (!flag('uses')) return `this branch changes UI (${drawnIn.length} files). Compare every editor, dialog, menu, button, field and label it adds or changes with the one the app already uses for the same thing, replace any lookalike, then add --uses "<the app's components it is built from>", or --uses "no new parts"`
+    if (!design.check) return null
+    const r = sh('sh', ['-c', design.check], cwd)
+    return r.ok ? null : `the design check fails (${design.check}):\n${`${r.out}\n${r.err}`.trim().slice(-2000)}`
+}
+
 function report(ticket: string): string {
     const git = (...a: string[]) => sh('git', a, process.cwd())
     const dirty = git('status', '--porcelain', '-uno')
@@ -139,6 +186,8 @@ function report(ticket: string): string {
     if (!git('fetch', '-q', 'origin', 'main').ok) fail('cannot fetch main from origin')
     const ahead = git('rev-list', '--count', 'FETCH_HEAD..HEAD').out
     if (ahead === '0') fail('the branch holds nothing main lacks')
+    const ui = uiProblem()
+    if (ui) fail(ui)
     const dry = git('merge-tree', '--write-tree', '--name-only', 'FETCH_HEAD', 'HEAD')
     const files = dry.out.split('\n\n')[0].split('\n').slice(1).filter(Boolean)
     const [notDone, dropped] = [flag('not-done'), flag('dropped')]
@@ -271,8 +320,13 @@ function onMachine(cmd: string, ticket: string): void {
 if (import.meta.main) {
     const [cmd, ticket] = args
     try {
-        if (!['brief', 'claim', 'take', 'try', 'clean', 'report', 'chrome'].includes(cmd ?? '')) fail('commands: brief, claim, take, try, clean (on this machine), report, chrome (in the cloud thread)')
+        if (!['brief', 'claim', 'take', 'try', 'clean', 'ui', 'report', 'chrome'].includes(cmd ?? '')) fail('commands: brief, claim, take, try, clean (on this machine), ui, report, chrome (in the cloud thread)')
         if (cmd === 'chrome') console.log(chrome())
+        else if (cmd === 'ui') {
+            const why = uiProblem()
+            if (why) fail(why)
+            console.log('ui: ready to be shown')
+        }
         else if (!isTicketId(ticket ?? '')) fail(`"${ticket ?? ''}" is not a ticket id`)
         else if (cmd === 'report') console.log(report(ticket!))
         else onMachine(cmd!, ticket!)

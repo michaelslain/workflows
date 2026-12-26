@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
-import { briefOf, claimOf, followUps, localFiles, named, openItems, remoteBranch, slugOf } from './cloud.ts'
+import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, remoteBranch, slugOf } from './cloud.ts'
 import { cloudBlockers, type Project } from './project.ts'
+import { unread } from './uiChange.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
@@ -53,4 +54,20 @@ test('a project without a remote or a checked environment stays local', () => {
     expect(cloudBlockers(p)).toHaveLength(2)
     spawnSync('git', ['-C', repo, 'remote', 'add', 'origin', 'git@github.com:someone/thing.git'])
     expect(cloudBlockers({ ...p, cloudEnvironment: 'workflow' })).toEqual([])
+})
+
+test('the design files in a brief are paths a cloud thread can open, and read back', () => {
+    const design = { ui: ['app/**/*.tsx', 'app/**/*.css'], read: ['/r/DESIGN.md', `${homedir()}/.claude/skills/design-system/SKILL.md`], check: 'node gate.mjs --root .' }
+    const b = briefOf({ name: 'Demo', prefix: 'D', repo: '/r', design } as Project, { ticket: 'D1', title: 't', status: 'queued', items: '- [ ] a' }, 'n', 'c', 'abc1234', 'cmsg_r')
+    expect(b).not.toContain(homedir())
+    expect(designIn(b)).toEqual({ ui: design.ui, read: ['DESIGN.md', '/tmp/workflows/skills/design-system/SKILL.md'], check: design.check })
+    expect(designIn('- No design files')).toBeNull()
+    expect(thereOf('none', '/r')).toBe('none')
+})
+
+test('a design file counts as read only when its text came back from a tool', () => {
+    const f = join(mkdtempSync(join(tmpdir(), 'cloud-')), 'DESIGN.md')
+    writeFileSync(f, '# The look\n\nrules\n')
+    expect(unread([f], JSON.stringify({ type: 'user', message: `read ${f} first` }))).toEqual([f])
+    expect(unread([f], JSON.stringify({ type: 'user', message: '# The look\n\nrules' }))).toEqual([])
 })
