@@ -8,7 +8,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cloudBlockers, overlayFile, project, type Project } from '../../roadmap/scripts/project.ts'
+import { allProjects, cloudBlockers, overlayFile, project, type Project } from '../../roadmap/scripts/project.ts'
 
 export type Facts = { origin: string | null; visibility: string | null; canPush: boolean; behind: number | null; ahead: number | null }
 
@@ -29,7 +29,7 @@ function factsOf(p: Project): Facts {
     }
 }
 
-export function lines(p: Project, f: Facts): string[] {
+export function lines(p: Project, f: Facts, known: string | null = null): string[] {
     const out: string[] = []
     if (!f.origin) return ['need: a GitHub repo // ask the user for its link, then git remote add origin <link>; creating or pushing one needs their yes', 'next: the repo link']
     if (!/github\.com[:/]/.test(f.origin)) return [`need: a remote on GitHub; origin is ${f.origin} // cloud threads clone from GitHub only`, 'next: the repo link']
@@ -42,12 +42,18 @@ export function lines(p: Project, f: Facts): string[] {
     if (!p.push) out.push('note: main is pushed only when the user says so here, and a cloud ticket builds from GitHub\'s main: one that needs work landed since the last push waits for that push')
     out.push(p.cloud ? `ok: CI gate "${p.cloud.check}" (in use: ${p.mode === 'cloud' ? 'yes' : 'no, the landing tests on this machine'})` : 'note: no CI gate, so landings are tested on this machine; nothing to do')
     if (out.some(l => l.startsWith('need:'))) return [...out, 'next: the first need above']
-    if (!p.cloudEnvironment) return [...out, 'need: a cloud environment that installs the workflow, checked in one thread // SKILL.md, "The environment"', `change: project.json "cloudEnvironment", once checked`, 'next: the environment']
+    if (!p.cloudEnvironment)
+        return [
+            ...out,
+            `need: one check that this project's cloud threads start with the workflow // SKILL.md, "The environment"${known ? `; the environment "${known}" exists already, another project here uses it` : ''}`,
+            'change: project.json "cloudEnvironment", once checked',
+            'next: the environment',
+        ]
     out.push(`ok: cloud environment "${p.cloudEnvironment}" was checked`)
     return p.tickets === 'cloud'
         ? [...out, 'ok: tickets started from now on are built in the cloud', 'next: nothing; --off goes back to this machine']
         : [...out, 'change: project.json "tickets": "local" becomes "cloud", for tickets started from now on',
-              'change: on GitHub, each cloud ticket pushes a branch claude/…, deleted there once the ticket landed', 'next: init.ts --on, on the user\'s yes']
+              'change: on GitHub, each cloud ticket pushes a branch claude/…, deleted there once the ticket landed', 'next: init.ts --on']
 }
 
 function set(p: Project, key: string, value: unknown) {
@@ -63,7 +69,7 @@ if (import.meta.main) {
         const p = project()
         if (!cmd) {
             console.log(`${p.name} (${p.slug}): tickets are built ${p.tickets === 'cloud' ? 'in the cloud' : 'on this machine'}`)
-            for (const l of lines(p, factsOf(p))) console.log(l)
+            for (const l of lines(p, factsOf(p), allProjects().find(o => o.cloudEnvironment)?.cloudEnvironment ?? null)) console.log(l)
         } else if (cmd === '--checked') {
             if (!arg || arg.startsWith('--')) throw new Error('--checked needs the environment\'s name')
             set(p, 'cloudEnvironment', arg)

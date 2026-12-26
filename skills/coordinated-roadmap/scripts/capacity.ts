@@ -31,7 +31,7 @@ import { join } from 'node:path'
 import { withFileLock } from '../../roadmap/scripts/lock.ts'
 import { newlySlow, slowTickets } from '../../roadmap/scripts/slow.ts'
 import { look, sleepWatch } from '../../roadmap/scripts/watch.ts'
-import { stampOf, template } from './block.ts'
+import { block, stampOf } from './block.ts'
 import { describe as usageWhy, type Pace, pace, readReadings, usageStop } from './usage.ts'
 import { isCloud, onAnswer, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, pausedUntil, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
 
@@ -418,7 +418,7 @@ export function readyWaiting(r: { start: number; ready: string[]; held: string |
 
 // The coordinator cannot read this machine: a block that changed under a running thread is sent at once.
 const BLOCK_SENT = join(COORD, 'block-sent')
-export function blockNote(now = stampOf(template()), file = BLOCK_SENT): string[] {
+export function blockNote(now = stampOf(block()), file = BLOCK_SENT): string[] {
     const sent = existsSync(file) ? readFileSync(file, 'utf8').trim() : null
     // no record yet: the thread's start sends the block, so the current one counts as sent
     if (sent === null) writeFileSync(file, now + '\n')
@@ -470,8 +470,8 @@ export async function main(args: string[]) {
     try {
         if (cmd === 'block-sent') {
             mkdirSync(COORD, { recursive: true })
-            writeFileSync(BLOCK_SENT, stampOf(template()) + '\n')
-            console.log(`block ${stampOf(template())} recorded as sent`)
+            writeFileSync(BLOCK_SENT, stampOf(block()) + '\n')
+            console.log(`block ${stampOf(block())} recorded as sent`)
         } else if (cmd === 'forget') {
             locked(() => {
                 const h = readHanded()

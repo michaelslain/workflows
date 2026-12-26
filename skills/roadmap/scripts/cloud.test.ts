@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { briefOf, claimOf, followUps, openItems, remoteBranch, slugOf } from './cloud.ts'
+import { briefOf, claimOf, followUps, localFiles, named, openItems, remoteBranch, slugOf } from './cloud.ts'
 import { cloudBlockers, type Project } from './project.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -31,6 +31,11 @@ test('a brief holds the open items and the notes, not the finished ones', () => 
     expect(b).not.toContain('dropped thing')
     expect(b).toContain('run make')
     expect(b).toContain('Roadmap thread: cmsg_r')
+})
+
+test('what the notes and items name on this machine travels along', () => {
+    expect(named('see `~/.claude/roadmap-projects/demo/goals.md` and roadmap-projects/demo/project.md, roadmap-projects/other/x.md', 'demo')).toEqual(['goals.md'])
+    expect(localFiles('- [ ] a (from: `~/Documents/a b.pdf`), `core/src/x.ts`')).toEqual(['~/Documents/a b.pdf'])
 })
 
 test('follow-ups are read from the plans of the clone', () => {

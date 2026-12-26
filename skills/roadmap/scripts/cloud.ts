@@ -18,8 +18,9 @@
 //                                               the message that says the ticket is built, for the roadmap thread
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isTicketId, project, type Project } from './project.ts'
+import { isTicketId, overlayFile, project, type Project } from './project.ts'
 
 type Ran = { ok: boolean; out: string; err: string }
 type Card = { ticket: string; title: string; status: string; items?: string; why?: string; mode?: string; branch?: string; session?: string }
@@ -49,7 +50,7 @@ export function remoteBranch(name: string | undefined): string {
 /** The items still open on a card, as its lines. */
 export const openItems = (items = ''): string[] => items.split('\n').filter(l => /^\s*- \[[ /]\] /.test(l))
 
-export function briefOf(p: Project, t: Card, notes: string, coordinated: string, main: string, roadmapThread: string): string {
+export function briefOf(p: Project, t: Card, notes: string, coordinated: string, main: string, roadmapThread: string, more: { title: string; text: string }[] = []): string {
     return [
         `# ${t.ticket}: ${t.title}`,
         '',
@@ -86,8 +87,18 @@ export function briefOf(p: Project, t: Card, notes: string, coordinated: string,
         '',
         coordinated.replace(/^# /gm, '## ').trim(),
         '',
+        ...more.flatMap(m => [`# ${m.title}`, '', m.text.replace(/^# /gm, '## ').trim(), '']),
     ].join('\n')
 }
+
+/** The other files of the project's notes that `text` names, which a cloud thread could not open. */
+export function named(text: string, slug: string): string[] {
+    const found = [...text.matchAll(new RegExp(`roadmap-projects/${slug}/([\\w.-]+\\.md)`, 'g'))].map(m => m[1])
+    return [...new Set(found)].filter(f => f !== 'project.md' && f !== 'coordinated.md')
+}
+
+/** Files on this machine an item points at, which have to be sent along. */
+export const localFiles = (items: string): string[] => [...new Set([...items.matchAll(/`((?:~|\/Users|\/home)\/[^`]+)`/g)].map(m => m[1]))]
 
 /** What a cloud thread is started with. It reads the newest skills from their public repo, since the copy its
  *  environment installed can be days old. `<path>` is filled in with where the brief can be read there. */
@@ -164,9 +175,15 @@ function onMachine(cmd: string, ticket: string): void {
         const file = join(p.repo, '.claude/coord/cloud', `${ticket}.md`)
         mkdirSync(join(p.repo, '.claude/coord/cloud'), { recursive: true })
         const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : 'none')
-        writeFileSync(file, briefOf(p, card, read(p.notes), read(p.notes.replace(/project\.md$/, 'coordinated.md')), git('rev-parse', '--short', 'FETCH_HEAD').out, thread))
+        const [notes, coordinated] = [read(p.notes), read(overlayFile(p.slug, 'coordinated.md'))]
+        const more = named(notes + coordinated, p.slug).map(f => ({ title: `${f}, which the notes above name`, text: read(overlayFile(p.slug, f)) }))
+        // the index of what earlier sessions in this checkout saved: one line each
+        const memory = join(homedir(), '.claude/projects', p.repo.replace(/[^A-Za-z0-9]/g, '-'), 'memory/MEMORY.md')
+        if (existsSync(memory)) more.push({ title: 'What earlier sessions learned (one line each; the files behind the links are not here)', text: read(memory) })
+        writeFileSync(file, briefOf(p, card, notes, coordinated, git('rev-parse', '--short', 'FETCH_HEAD').out, thread, more))
         console.log(`brief:  ${file}`)
         console.log(`prompt: ${promptOf(ticket)}`)
+        for (const f of localFiles(openItems(card.items).join('\n'))) console.log(`send:   ${f}, which an item names, with the brief`)
         if (behind) console.log(`note:   GitHub's main is ${behind} commit(s) behind this machine's, and the ticket builds from GitHub's: ${p.push ? 'push main first when it needs them' : 'this project pushes main only on the user\'s word, so hand it out only when it does not need them'}`)
         return
     }

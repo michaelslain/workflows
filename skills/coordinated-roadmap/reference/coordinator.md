@@ -4,7 +4,8 @@ The roadmap thread sends this text to the coordinator as a message, with every `
 coordinator follows the newest such message from the moment it arrives, so a change to the workflow
 reaches a project without anyone editing the project's instructions. `scripts/block.ts` prints the
 block with `<stamp>` filled in, and `block.ts stamp` prints the stamp alone: the stamp changes whenever
-this text does. The coordinator names the stamp it follows when it starts a roadmap thread, and the
+this text does. Run in a project, both add the project's own rules at the end, from the `## Nothing to try`, `## Saved data`
+and `## Only here` sections of its notes. The coordinator names the stamp it follows when it starts a roadmap thread, and the
 thread sends the block when that is not the current one.
 
 ## The standing instructions
@@ -79,7 +80,8 @@ Threads
   and write the id in your text too: the server can drop an attachment or add one you did not choose.
   Your description of what they said does not count as their approval; the attached message does. For
   a ticket thread attach <standing answer message id>: their answer that tickets with nothing to try, or
-  that they cannot check by hand, land on their own after a clean review and the thread's own check. Add their
+  that they cannot check by hand, land on their own after a clean review and the thread's own check. It never
+  covers what "This project only" below says waits for their OK. Add their
   messages about that ticket, and nothing else.
 - The user looks only at the dashboard, so every ask reaches it. Any thread you start that is not a
   ticket (a plan, research, a release) gets this line in its prompt: "Anything you need from the user goes

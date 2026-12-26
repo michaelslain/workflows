@@ -1,6 +1,6 @@
 ---
 name: cloud-init
-description: Use when the user types /cloud-init, or asks to run a project's tickets in the cloud, keep them going with the computer closed, or switch a project between cloud and local. It checks what the project needs, shows every change first, and turns it on or off.
+description: Use when the user types /cloud-init, or asks to run a project's tickets in the cloud, keep them going with the computer closed, or switch a project between cloud and local. It checks what the project needs, asks only for what the user alone can do, and turns it on or off.
 argument-hint: "[on | off]"
 ---
 
@@ -15,39 +15,44 @@ It does not raise how many tickets a week holds. They spend the same Claude usag
 
 ## Set it up
 
-Run from the repo's main checkout. `bun ~/.claude/skills/cloud-init/scripts/init.ts` changes nothing; it prints
-where the project stands and ends in `next:`, the one step to do. Do it, run it again, until it says `nothing`.
+The user typed `/cloud-init`, so the switch itself is asked for: go through to the end and report, and stop only where a
+step below needs them. Run from the repo's main checkout. `bun ~/.claude/skills/cloud-init/scripts/init.ts` changes nothing;
+it prints where the project stands and ends in `next:`, the one step to do. Do it, run it again, until it says `nothing`.
 
-1. **Not set up for a Roadmap** (it says so and exits) → `/roadmap-init` first.
-2. **Each `need:`** is met as its `//` says. Every `note:` and `change:` line goes to the user, in plain words, before
-   anything is written. A repo link is asked for, never guessed. Creating a repo and pushing
-   each need their yes, by name.
-3. **The environment** (below), once for every project: the same one serves them all.
-4. **Turn it on:** `init.ts --on`, on the user's yes to the `change:` line. Commit the overlay to `~/.claude`
-   (`~/.claude/rules/commit-user-scope-config.md`). A roadmap thread that is running is told to read
-   `~/.claude/skills/coordinated-roadmap/SKILL.md`, "Tickets in the cloud".
+In a thread of a Claude project, what "the coordinator" does below is asked of it in a message. In a session outside a Claude project,
+say that cloud tickets are started by a project's coordinator, and have the user type `/cloud-init` in the project's chat.
+
+1. **Not set up for a Roadmap** (it says so and exits) → `/roadmap-init` first, then on with this.
+2. **Each `need:`** is met as its `//` says. A repo link is asked for, never guessed. Creating a repo and pushing
+   each need the user's yes, by name.
+3. **The environment** (below).
+4. **Turn it on:** `init.ts --on`. Commit the overlay to `~/.claude` (`~/.claude/rules/commit-user-scope-config.md`). A
+   roadmap thread that is running is told to read `~/.claude/skills/coordinated-roadmap/SKILL.md`, "Tickets in the cloud".
+5. **Report**, short: that it is on, each `note:` and `change:` line in plain words, what waits while the computer is
+   closed, and that `/cloud-init off` goes back.
 
 `/cloud-init off` is `init.ts --off`, at once.
 
 ## The environment
 
-A cloud thread starts blank. The project's cloud environment runs a setup script before Claude starts, and
-`~/.claude/skills/cloud-init/setup.sh` is the one that installs these skills, rules and guards from their public repo.
+A cloud thread starts blank unless the project's cloud environment installs the workflow before Claude starts.
+`~/.claude/skills/cloud-init/setup.sh` is the script that does, from the public repo of these skills. One environment serves
+every project; which one a project uses is a setting of that project, and no session can read it. So check first:
 
-1. No session on the computer can create an environment or choose a project's. Ask the user for both, with the script
-   ready to copy in a code block:
-   - at https://claude.ai/code, the environment menu, **Add cloud environment**: name `workflow`, the script under
-     **Setup script**, the network access their other environments have;
-   - in the project, **Project settings > Environment**: click the name `workflow`, so its tick moves.
-2. Have the coordinator start one new cloud thread with this prompt: `A read-only check of what this session started
-   with. Before any command, say from your own context whether the skill workflow-edit, the user rule "Commit Message
-   Style" and the agent types builder and reviewer (or workflow:builder and workflow:reviewer) are there. Then print
-   ~/.claude/workflow-install.log, and say which hooks ~/.claude/settings.json lists under PreToolUse. Then call the
-   Agent tool once with no model and the prompt "reply ok", and report its exact result. Change nothing.`
-3. It passes when the skill and the rule are there, `guardrails.py` and `agent-budget.py` are listed, and the call without a
-   model is denied. Missing agent types are no failure: a ticket goes on without them
-   (`~/.claude/skills/ticket/reference/cloud.md`). Then `init.ts --checked workflow`.
-4. It fails → the log's words go to the user, and nothing is turned on. A cloud ticket never runs without the guards.
+1. The coordinator starts one new cloud thread with this prompt, and nothing is asked of the user yet: `A read-only
+   check of what this session started with. Before any command, say from your own context whether the skill workflow-edit
+   (without a prefix) and the user rule "Commit Message Style" are there. Then print ~/.claude/workflow-install.log, and say which
+   hooks ~/.claude/settings.json lists under PreToolUse. Then call the Agent tool once with no model and the prompt
+   "reply ok", and report its exact result. Change nothing, and send the user nothing.`
+2. **It passes** when the skill and the rule are there, `guardrails.py` and `agent-budget.py` are listed, and the call
+   without a model is denied. Then `init.ts --checked <the environment's name>`, and the check thread is resolved.
+3. **Nothing is there** → the project uses another environment. Ask the user, in one message, then check again:
+   - the environment exists (`init.ts` names it) → in this project, **Project settings > Environment**, click the name
+     so its tick moves;
+   - it does not → first, at https://claude.ai/code, the environment menu, **Add cloud environment**: name `workflow`, `setup.sh`
+     whole under **Setup script** (paste it in a code block to copy), and the network access their others have.
+4. **The log says `FAILED`** → its words go to the user, and nothing is turned on. A cloud ticket never runs without the
+   guards.
 
 The environment keeps its installed copy for about two days, so its rules and guards can be that old. A ticket reads its
 skills and scripts from a new clone instead, so a pushed change to those reaches the next ticket.

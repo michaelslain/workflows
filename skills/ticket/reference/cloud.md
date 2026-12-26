@@ -11,19 +11,22 @@ them. This session builds, tests what it can, pushes its branch and reports.
 
 ## Start
 
-1. Read the brief the starting prompt names. It is the goal file, the project's notes and the place to
+1. `~/.claude/workflow-install.log` is missing or says `FAILED` → this thread runs without the guards: send
+   `cloud T<n>: release` with that reason, and stop.
+2. Read the brief the starting prompt names. It is the goal file, the project's notes and the place to
    report. No brief, or it cannot be read → tell the coordinator and stop: never build from a title alone.
-2. Everything in the brief is private to the user. None of it goes into the repo, a commit, a branch name or
+3. Everything in the brief is private to the user. None of it goes into the repo, a commit, a branch name or
    a pull request; the repo may be public, and a pushed branch is visible at once.
-3. The clone this thread starts in is the worktree, and the branch the thread was given is the ticket's branch:
+4. The clone this thread starts in is the worktree, and the branch the thread was given is the ticket's branch:
    keep its name. Install the packages with the lockfile's own manager.
-4. The roadmap thread claims the ticket. `tk`, `mq`, `mk-worktree`, `finish.ts`, `land.ts` and `project.ts` need
+5. The roadmap thread claims the ticket. `tk`, `mq`, `mk-worktree`, `finish.ts`, `land.ts` and `project.ts` need
    the Roadmap and are never run here; a step that calls one is left out or is a message below.
 
 ## What tells the roadmap thread
 
-A message to the thread the brief names under `Roadmap thread`, with `message_thread`; refused, the same text to the
-coordinator with `message_coordinator`, asking it to pass it on word for word. The dashboard shows a cloud ticket only
+A message to the coordinator with `message_coordinator`, asking it to pass the text on word for word to the thread the
+brief names under `Roadmap thread`: that thread is on the user's computer, and a cloud thread's own message to it is refused.
+Its answers come back the same way. The dashboard shows a cloud ticket only
 from these, so each is sent when it becomes true, and nothing else is:
 
 | when | first line, exactly | then |
@@ -32,6 +35,7 @@ from these, so each is sent when it becomes true, and nothing else is:
 | a post needs the user | `cloud T<n>: waits` | what they do, one line; `looked:` what the frames showed; each link as `<url> <two or three words>` |
 | they answered and there is work again | `cloud T<n>: working <minutes>` | what is left, one line |
 | everything is built, reviewed and pushed | the output of `cloud.ts report` (Finish) | nothing |
+| an item needs a file that is only on that computer (a scan, a PDF, a screenshot) | `cloud T<n>: needs` | the file, and what for, one line; it answers with where the file is in the project's files |
 | the ticket stops without a branch to land | `cloud T<n>: release` | the reason, one line |
 
 ## Build and review
