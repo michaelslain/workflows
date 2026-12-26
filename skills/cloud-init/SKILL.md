@@ -11,7 +11,8 @@ user's computer closed. The Roadmap, the merge queue, the landing and the dashbo
 computer, so nothing lands and no new ticket starts until it is open. A project is on or off by itself, and can be
 switched while tickets run: each finishes where it started.
 
-It does not raise how many tickets a week holds. They spend the same Claude usage.
+Every ticket in Ready starts at once, since none of them loads the computer. They spend the same Claude usage as before, so
+more at once uses up the week sooner; `maxTickets` in the project's `coordinated.json` caps the number when that is unwanted.
 
 ## Set it up
 

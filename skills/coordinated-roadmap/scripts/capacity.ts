@@ -22,7 +22,7 @@
 // building ticket's worktrees into .claude/coord/ticket-load.jsonl.
 //
 // With the project's tickets built in the cloud (project.ts tickets cloud) none of this machine's limits hold a
-// ticket back: the week's usage does, whatever `paceUsage` says, since nothing else would.
+// ticket back: every ready ticket starts, unless the project's own `maxTickets`, `usageStop` or `paceUsage` says less.
 import { overlayFile } from '../../roadmap/scripts/project.ts'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -249,11 +249,9 @@ export function needsThread(prev: Seen | null, r: Seen, now: number, since: numb
     ]
 }
 
-/** What the week's usage leaves room for, null when it is not a limit here. In the cloud it always is: with no
- *  pace measured yet, one ticket at a time. */
-export function usageRoom(use: Pace | null, going: number, inCloud: boolean, paced: boolean): { n: number; why: string } | null {
-    if (use?.tickets != null && (paced || inCloud)) return { n: use.tickets - going, why: `usage: ${usageWhy(use)}` }
-    return inCloud ? { n: 1 - going, why: 'tickets run in the cloud and no usage pace is measured yet: one at a time' } : null
+/** What the week's usage leaves room for, null when the project does not pace itself by it. */
+export function usageRoom(use: Pace | null, going: number, paced: boolean): { n: number; why: string } | null {
+    return use?.tickets != null && paced ? { n: use.tickets - going, why: `usage: ${usageWhy(use)}` } : null
 }
 
 function plan() {
@@ -334,9 +332,9 @@ function plan() {
     const perTicket = use?.perTicketHour != null ? use.perTicketHour * ticketHours : 3
     // every ticket building plus each new one burns until it finishes; all of it must land under the stop
     const underStop = stop !== null && use !== null ? Math.floor((stop - use.pct) / perTicket) - running.filter(t => !t.branch || !runFinished(t.branch)).length - handedOut : null
-    // 1-9 am local the user is asleep: what needs their look would pile up unseen (SKILL.md "Overnight")
+    // 1-9 am local the user is asleep: what needs their look would pile up unseen (SKILL.md "Overnight"), in the cloud at no cost
     const hour = new Date(at).getHours()
-    const night = hour >= 1 && hour < 9
+    const night = !inCloud && hour >= 1 && hour < 9
     const held = mq.paused ? 'the queue is paused (STOP)' : mq.fixingMain ? 'main is being fixed' : null
     const pressure = Number(spawnSync('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' }).stdout) || 1
     const seen = mostSeen(existsSync(LOAD) ? readFileSync(LOAD, 'utf8') : '')
@@ -352,7 +350,7 @@ function plan() {
             ? [{ n: tests.n, why: `the test lock (${tests.slots} run${tests.slots === 1 ? '' : 's'} at once) was in use ${Math.round(tests.busy * 100)}% of the last 30 minutes, ${tests.waiting.toFixed(1)} runs waiting on average, about ${Math.round(tests.share * 100)}% of a run a ticket` }]
             : []),
     ]
-    const usageLimit = usageRoom(use, building.length + handedOut, inCloud, paceUsage())
+    const usageLimit = usageRoom(use, building.length + handedOut, paceUsage())
     const limits = [
         ...(held ? [{ n: 0, why: held }] : []),
         ...(underStop !== null ? [{ n: underStop, why: `usage stop ${stop}%: ${use!.pct}% used, about ${perTicket.toFixed(1)} points a ticket (${ticketHours.toFixed(1)}h typical) for each unfinished ticket, paused ones included` }] : []),

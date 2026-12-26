@@ -68,11 +68,9 @@ test('memory for several tickets is less than their peaks added up', () => {
     expect(memoryFor(at('T1', 2, 3), 3).map(b => Math.round(b / GB))).toEqual([2, 4, 6])
 })
 
-test('in the cloud the week\'s usage always holds, and one at a time until a pace is measured', () => {
+test('the week\'s usage holds tickets back only where the project paces itself by it', () => {
     const use = { pct: 10, hoursLeft: 40, tickets: 4, perHour: 1, perTicketHour: 0.5, budget: 2, resetsAt: '2026-01-01T00:00:00Z' } as unknown as Parameters<typeof usageRoom>[0]
-    expect(usageRoom(use, 1, false, false)).toBeNull()
-    expect(usageRoom(use, 1, false, true)?.n).toBe(3)
-    expect(usageRoom(use, 1, true, false)?.n).toBe(3)
-    expect(usageRoom(null, 0, true, false)?.n).toBe(1)
-    expect(usageRoom(null, 1, true, false)?.n).toBe(0)
+    expect(usageRoom(use, 1, false)).toBeNull()
+    expect(usageRoom(use, 1, true)?.n).toBe(3)
+    expect(usageRoom(null, 0, true)).toBeNull()
 })

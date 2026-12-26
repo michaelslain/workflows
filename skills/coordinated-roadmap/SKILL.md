@@ -134,7 +134,7 @@ start 2 now
   the user is told when it resets.
 - **Overnight** (1 to 9 am local, or no message from the user for 2 hours), start only tickets with
   nothing to try (the notes' `Nothing to try`): `capacity.ts start --skip T<a>,T<b>` passes over the rest,
-  so tickets waiting for the user's look do not pile up while they sleep.
+  so tickets waiting for the user's look do not pile up while they sleep. Tickets built in the cloud start at any hour.
 - **Usage pace**: `scripts/usage.ts` measures how many points of the weekly limit a building ticket uses
   an hour, from readings the dashboard mod logs whenever the figure moves. With `paceUsage` on,
   `capacity.ts` holds tickets to what lasts until the weekly reset with 5 points kept back; off, it prints
@@ -162,8 +162,8 @@ start 2 now
 
 `project.ts tickets` prints `cloud` for a project set up with `/cloud-init`: a ticket started from now on is built in a
 cloud thread, which goes on with this computer closed. This thread stays the only writer of the Roadmap and the queue,
-so it runs `tk` and `mq` for that ticket. `capacity.ts` then leaves this machine's limits out and holds the number to the
-week's usage. `<cloud>` below is `bun ~/.claude/skills/roadmap/scripts/cloud.ts`.
+so it runs `tk` and `mq` for that ticket. `capacity.ts` then leaves this machine's limits out: every
+ticket in Ready starts at once, and only Waiting, Question and Back burner stay. `<cloud>` below is `bun ~/.claude/skills/roadmap/scripts/cloud.ts`.
 
 1. **Hand out**, for each ticket `capacity.ts start` prints: `<cloud> brief T<n> --roadmap-thread <this thread's id>`, then
    `SendUserFile` the brief it wrote and any file a `send:` line names, which puts them in the project's files. A `note:` that GitHub's main is behind → push

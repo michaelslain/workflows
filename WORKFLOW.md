@@ -121,7 +121,7 @@ them at any time. One roadmap session runs per project at once.
 |---|---|---|---|
 | started with | `/roadmap` in the main checkout | `/roadmap` in a session on the repo | `/coordinated-roadmap` in the project |
 | a ticket starts when | the user pastes a `/ticket T<n>` line into a new terminal session | the user pastes it into a new session | the coordinator starts a thread for it |
-| how many run at once | the user's choice | the user's choice | computed from the machine's free memory and cores, the week's usage, the tickets ready and the project's cap |
+| how many run at once | the user's choice | the user's choice | computed from the machine's free memory and cores, the week's usage, the tickets ready and the project's cap; in the cloud, every ready ticket |
 | the user tries a change | at the address the ticket's End report gives | the same | at the link the coordinator posts; a ticket with nothing to try lands after a clean review |
 | what is running | `dash.ts` and `tree.ts` in a terminal | the Roadmap panel | the project's page and the panel |
 
