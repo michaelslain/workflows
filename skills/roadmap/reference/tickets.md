@@ -140,12 +140,16 @@ session builds on one branch through /ticket. Current Roadmap (JSON): <tk list -
    side, about 1,600 changed lines or more. Below that size deep costs over twice as much for the
    same lines (measured 2026-12-14 on 103 landed tickets); "deep inf" when it is deep work made of many small tasks of one
    shape (a mechanical sweep), which one script of uniform steps builds. Re-pick every queued ticket's mode on every sort.
+   A ticket that can only be built on this machine carries "local":"<why, a few words>": it reads private
+   data that is not in the repo (chat logs, a cache, the user's own files), or needs a program, device or
+   sign-in only this machine has. One that merely names a file to send along does not.
 4. Write the answer as JSON to <answer path>:
    {"queued":[{"ticket":"T3" or null for a new ticket,"title":"<lowercase, a few words>",
      "items":["<item text with its (from: …) source>", …],
      "about":"<what it changes for the user, plain words, under 60 characters, no file or command names>",
      "why":"<the ranking evidence, one line>",
-     "mode":"default" | "deep" | "deep inf","after":"T<n>" (only when step 1 says so)}, …],
+     "mode":"default" | "deep" | "deep inf","after":"T<n>" (only when step 1 says so),
+     "local":"<why>" (only when step 3 says so)}, …],
     "already":[{"item":"<item text>","ticket":"T5"}, …],
     "conflicts":[{"ticket":"T5","ruling":"<memory name>: <why, one line>"}, …]}
    It lists EVERY queued ticket, in priority order. A queued ticket you leave out is deleted, so

@@ -23,6 +23,7 @@
 //
 // With the project's tickets built in the cloud (project.ts tickets cloud) none of this machine's limits hold a
 // ticket back: every ready ticket starts, unless the project's own `maxTickets`, `usageStop` or `paceUsage` says less.
+// A ticket marked `tk local` is still built here, and this machine's limits hold for it alone.
 import { overlayFile } from '../../roadmap/scripts/project.ts'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -249,6 +250,18 @@ export function needsThread(prev: Seen | null, r: Seen, now: number, since: numb
     ]
 }
 
+/** The tickets that start: in order, each while there is room at all, and one built here while this machine has room. */
+export function choose(ready: string[], here: (t: string) => boolean, room: number, roomHere: number): string[] {
+    const picks: string[] = []
+    let used = 0
+    for (const t of ready) {
+        if (picks.length >= room) break
+        if (here(t) && used++ >= roomHere) continue
+        picks.push(t)
+    }
+    return picks
+}
+
 /** What the week's usage leaves room for, null when the project does not pace itself by it. */
 export function usageRoom(use: Pace | null, going: number, paced: boolean): { n: number; why: string } | null {
     return use?.tickets != null && paced ? { n: use.tickets - going, why: `usage: ${usageWhy(use)}` } : null
@@ -295,7 +308,10 @@ function plan() {
 
     // a ticket that has only begun will still grow to a usual ticket's size, so that much is spoken for
     const handedOut = Object.keys(handed).length
-    const starting = inCloud ? 0 : handedOut
+    const local = new Map(queued.filter(t => t.local).map(t => [t.ticket, t.local!]))
+    const isHere = (t: string) => !inCloud || local.has(t)
+    const readyHere = ready.filter(isHere)
+    const starting = Object.keys(handed).filter(isHere).length
     const growth = (of: 'bytes' | 'cores') =>
         starting * cost[of] + here.reduce((s, t) => s + Math.max(0, cost[of] - (now.find(x => x.ticket === t.ticket)?.[of] ?? 0)), 0)
     const free = freeMemory()
@@ -334,7 +350,7 @@ function plan() {
     const underStop = stop !== null && use !== null ? Math.floor((stop - use.pct) / perTicket) - running.filter(t => !t.branch || !runFinished(t.branch)).length - handedOut : null
     // 1-9 am local the user is asleep: what needs their look would pile up unseen (SKILL.md "Overnight"), in the cloud at no cost
     const hour = new Date(at).getHours()
-    const night = !inCloud && hour >= 1 && hour < 9
+    const night = readyHere.length > 0 && hour >= 1 && hour < 9
     const held = mq.paused ? 'the queue is paused (STOP)' : mq.fixingMain ? 'main is being fixed' : null
     const pressure = Number(spawnSync('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' }).stdout) || 1
     const seen = mostSeen(existsSync(LOAD) ? readFileSync(LOAD, 'utf8') : '')
@@ -351,20 +367,28 @@ function plan() {
             : []),
     ]
     const usageLimit = usageRoom(use, building.length + handedOut, paceUsage())
-    const limits = [
+    const floor = <T extends { n: number }>(l: T) => ({ ...l, n: Math.max(0, l.n) })
+    const machine = (!inCloud || readyHere.length ? thisMachine() : []).map(floor)
+    const shared = [
         ...(held ? [{ n: 0, why: held }] : []),
         ...(underStop !== null ? [{ n: underStop, why: `usage stop ${stop}%: ${use!.pct}% used, about ${perTicket.toFixed(1)} points a ticket (${ticketHours.toFixed(1)}h typical) for each unfinished ticket, paused ones included` }] : []),
-        ...(inCloud ? [] : thisMachine()),
         ...(usageLimit ? [usageLimit] : []),
         { n: ready.length, why: `${ready.length} tickets ready to start` },
         ...(max === null ? [] : [{ n: max - building.length - handedOut, why: `the project's maxTickets, ${max}` }]),
-    ].map(l => ({ ...l, n: Math.max(0, l.n) }))
-    const start = Math.min(...limits.map(l => l.n))
+    ].map(floor)
+    const room = Math.min(...shared.map(l => l.n))
+    const roomHere = Math.min(Infinity, ...machine.map(l => l.n))
+    const start = choose(ready, isHere, room, roomHere).length
+    const limits = [...machine.map(l => (inCloud ? { ...l, why: `on this machine, for ${readyHere.join(', ')}: ${l.why}` } : l)), ...shared]
     return {
         start,
         held,
         night,
         inCloud,
+        room,
+        // null: no limit, which json has no number for
+        roomHere: Number.isFinite(roomHere) ? roomHere : null,
+        local: Object.fromEntries(local),
         usage: use && !usageLimit ? usageWhy(use) : null,
         slow: held ? [] : slowTickets(running, mq, agents, typicalTimes(cols[2].tickets), Date.now()),
         idleQueue: held || mq.merging || mq.push ? [] : mq.queued.map(q => q.branch),
@@ -481,7 +505,10 @@ export async function main(args: string[]) {
         } else if (!cmd || cmd === 'start' || cmd === 'watch') {
             if (arg && !/^[1-9]\d*$/.test(arg)) throw new Error(`"${arg}" is not a number of tickets`)
             const skipped = new Set(skipList.split(',').filter(t => /^[A-Z]{1,3}\d+$/.test(t)))
-            const pick = (r: ReturnType<typeof plan>) => (r.held ? [] : r.ready.filter(t => !skipped.has(t)).slice(0, arg ? Number(arg) : r.start))
+            const pick = (r: ReturnType<typeof plan>) => {
+                const ready = r.held ? [] : r.ready.filter(t => !skipped.has(t))
+                return arg ? ready.slice(0, Number(arg)) : choose(ready, t => !r.inCloud || t in r.local, r.room, r.roomHere ?? Infinity)
+            }
             let r: ReturnType<typeof plan>
             let notes: string[] = []
             if (cmd === 'watch') r = await watch(found => (notes = found))
@@ -497,11 +524,11 @@ export async function main(args: string[]) {
                 console.log(arg ? `starting ${picks.length} more (asked for ${arg})` : `start ${picks.length} now`)
                 for (const n of notes) console.log(n)
                 if (r.usage) console.log(`  (not limiting: usage, ${r.usage})`)
-                if (r.night && picks.length) console.log('night: 1-9 am, start only tickets with nothing to try (the notes\' Nothing to try); skip the rest with --skip T<n>,...')
+                if (r.night && picks.length) console.log(`night: 1-9 am, start only tickets with nothing to try (the notes' Nothing to try)${r.inCloud ? ', of those built on this machine' : ''}; skip the rest with --skip T<n>,...`)
                 for (const l of r.limits) console.log(`  ${l.n === r.start && !arg ? '>' : ' '} room for ${l.n}: ${l.why}`)
                 for (const [t, at] of Object.entries(r.handed)) console.log(`  handed out ${Math.round((Date.now() - at) / 60000)}m ago, not claimed yet: ${t}`)
-                if (cmd === 'start' && r.inCloud && picks.length) console.log('cloud: these are built in cloud threads: cloud.ts brief T<n> for each, then its prompt to the coordinator ("Tickets in the cloud")')
-                for (const t of picks) console.log(cmd === 'start' ? `/ticket ${t}  ${r.titles[t]}` : `  next: ${t} ${r.titles[t]}`)
+                if (cmd === 'start' && r.inCloud && picks.some(t => !(t in r.local))) console.log('cloud: these are built in cloud threads: cloud.ts brief T<n> for each, then its prompt to the coordinator ("Tickets in the cloud")')
+                for (const t of picks) console.log((cmd === 'start' ? `/ticket ${t}  ${r.titles[t]}` : `  next: ${t} ${r.titles[t]}`) + (r.inCloud && t in r.local ? ` // on this machine, never in the cloud: ${r.local[t]}` : ''))
                 // A restart of the roadmap thread kills its background tasks (2026-12-15: no watch for 56 h).
                 if (cmd !== 'watch' && !r.held && spawnSync('pgrep', ['-f', 'scripts/(watch.ts --coordinated|capacity.ts watch)']).status !== 0)
                     console.log('watch: no watch.ts --coordinated is running; start it again in the background')

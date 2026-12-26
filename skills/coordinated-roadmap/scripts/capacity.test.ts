@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { busyCores, costOf, memoryFor, needsThread, parseLines, testRoom, usageRoom } from './capacity.ts'
+import { choose, busyCores, costOf, memoryFor, needsThread, parseLines, testRoom, usageRoom } from './capacity.ts'
 
 test('one ticket costs its middle peak memory once enough are sampled', () => {
     const s = (ticket: string, bytes: number) => ({ ticket, at: 0, bytes, cores: 1 })
@@ -73,4 +73,14 @@ test('the week\'s usage holds tickets back only where the project paces itself b
     expect(usageRoom(use, 1, false)).toBeNull()
     expect(usageRoom(use, 1, true)?.n).toBe(3)
     expect(usageRoom(null, 0, true)).toBeNull()
+})
+
+test('a ticket built here waits for this machine, and the cloud ones behind it still start', () => {
+    const here = (t: string) => t === 'T1' || t === 'T3'
+    expect(choose(['T1', 'T2', 'T3', 'T4'], here, 9, 1)).toEqual(['T1', 'T2', 'T4'])
+    expect(choose(['T1', 'T2'], here, 9, 0)).toEqual(['T2'])
+    expect(choose(['T1', 'T2', 'T4'], here, 2, 1)).toEqual(['T1', 'T2'])
+    // a project built here: every ticket is, so the smaller room holds
+    expect(choose(['T1', 'T2', 'T4'], () => true, 9, 2)).toEqual(['T1', 'T2'])
+    expect(choose(['T1'], () => true, 0, 2)).toEqual([])
 })

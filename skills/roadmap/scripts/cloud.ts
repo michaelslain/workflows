@@ -25,7 +25,7 @@ import { dirname, join } from 'node:path'
 import { isTicketId, overlayFile, project, type Project } from './project.ts'
 
 type Ran = { ok: boolean; out: string; err: string }
-type Card = { ticket: string; title: string; status: string; items?: string; why?: string; mode?: string; branch?: string; session?: string }
+type Card = { ticket: string; title: string; status: string; items?: string; why?: string; mode?: string; branch?: string; session?: string; local?: string }
 
 const sh = (cmd: string, args: string[], cwd: string): Ran => {
     const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -180,6 +180,7 @@ function onMachine(cmd: string, ticket: string): void {
     const card = JSON.parse(must('tk.ts', 'show', ticket, '--json')) as Card
     const cloud = /^cloud \[cmsg_\w+\]$/.test(card.session ?? '')
 
+    if (card.local && (cmd === 'brief' || cmd === 'claim')) fail(`${ticket} is built on this machine (${card.local}): start it with the usual prompt, or tk local ${ticket} --off when that is wrong`)
     if (cmd === 'brief') {
         const thread = need('roadmap-thread')
         claimOf(thread)

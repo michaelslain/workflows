@@ -165,7 +165,12 @@ cloud thread, which goes on with this computer closed. This thread stays the onl
 so it runs `tk` and `mq` for that ticket. `capacity.ts` then leaves this machine's limits out: every
 ticket in Ready starts at once, and only Waiting, Question and Back burner stay. `<cloud>` below is `bun ~/.claude/skills/roadmap/scripts/cloud.ts`.
 
-1. **Hand out**, for each ticket `capacity.ts start` prints: `<cloud> brief T<n> --roadmap-thread <this thread's id>`, then
+**A ticket that has to stay on this machine** (private data, a program or device only here) is marked on its card, by the
+sorter or with `tk local T<n> --why "<why>"`. `start` prints it with `on this machine, never in the cloud`, holds it to
+this machine's limits, and `<cloud> brief` refuses it: send the coordinator its usual prompt, as "Fill the free places"
+does. Before handing out a ticket without the mark, read its items for such data; one found is marked, then `capacity.ts forget T<n>`.
+
+1. **Hand out**, for each other ticket `capacity.ts start` prints: `<cloud> brief T<n> --roadmap-thread <this thread's id>`, then
    `SendUserFile` the brief it wrote and any file a `send:` line names, which puts them in the project's files. A `note:` that GitHub's main is behind → push
    first (the queue is empty, or its push follows); in a project whose `push` is false, never push for it: a ticket that
    needs those commits stays in Ready, and the coordinator is told it waits for the user's push. Send the coordinator: `cloud T<n> <title>`, then the printed prompt

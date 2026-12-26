@@ -54,6 +54,8 @@
 //   tk hold T<n> --reason "<why>"            → back burner: the user set it aside; a ticket in progress
 //                                            gives up its claim and keeps its branch and ticket file
 //   tk unhold T<n>                           → ready, from any of the three; tk next may hand it out again
+//   tk local T<n> --why "<why>"              it is built on this machine even when the project's tickets are built
+//                                            in the cloud (private data, a program only here); --off undoes it
 //   tk eta T<n> --minutes <N> --left "<what>" the ticket's estimate of when it is built, in minutes of work
 //                                            from now; the dashboards add the time the computer sleeps
 //   tk ask T<n> --question "<q>" [--link "<url> [<words>]"]...   a queued ticket's question, links shown under it
@@ -106,7 +108,8 @@
 //                                            the sorter's answer: the whole queued column, in order. The
 //                                            file has one new item per line (empty or omitted: a re-sort).
 //                                            Answer: {"queued":[{"ticket":"T3"|null,"title","items":[..],
-//                                            "about","why","mode":"default"|"deep"|"deep inf","after":"T<n>"?}],
+//                                            "about","why","mode":"default"|"deep"|"deep inf","after":"T<n>"?,
+//                                            "local":"<why it needs this machine>"? (left out: the mark stays)}],
 //                                            "conflicts":[{"ticket":"T<n>","ruling":"<memory>: <why>"}]?: those
 //                                            tickets go to question (tk ask)"already":[{"item","ticket":"T<n>"}]}.
 //                                            Refused whole (nothing written) when a new item is not in the
@@ -170,6 +173,7 @@ type Ticket = {
     mode?: string
     reason?: string
     about?: string
+    local?: string
     [k: string]: unknown
 }
 
@@ -733,7 +737,7 @@ async function main(): Promise<void> {
                             ? ` // ${t.branch ?? '?'} // ${t.session ?? '?'}`
                             : s === 'landed'
                               ? ` // ${t.landed ?? '?'}`
-                              : ` // ${modeOf(t)}${t.after ? ` // after ${t.after}` : ''}${t.reason ? ` // ${t.reason}` : ''}`
+                              : ` // ${modeOf(t)}${t.after ? ` // after ${t.after}` : ''}${t.reason ? ` // ${t.reason}` : ''}${t.local ? ` // on this machine: ${t.local}` : ''}`
                     console.log(
                         `  ${isQueued ? `${t.order}. ` : ''}${t.ticket} ${t.title} (${itemTexts(t.items).length} items)${extra}`,
                     )
@@ -757,7 +761,7 @@ async function main(): Promise<void> {
         if (process.argv.includes('--json')) return void console.log(JSON.stringify(t, null, 2))
         console.log(`${t.ticket} ${t.title} // ${t.state ? `queued, ${stateText(t)}` : t.status} // ${modeOf(t)}`)
         if (t.about) console.log(`about: ${t.about}`)
-        for (const k of ['branch', 'session', 'after', 'landed', 'why'] as const) if (t[k]) console.log(`${k}: ${t[k]}`)
+        for (const k of ['branch', 'session', 'after', 'landed', 'local', 'why'] as const) if (t[k]) console.log(`${k}: ${t[k]}`)
         console.log('items (the numbers --keep-open, --dropped and drop --items take):')
         for (const l of numbered(t.items)) console.log(`  ${l}`)
     } else if (cmd === 'next') {
@@ -785,6 +789,17 @@ async function main(): Promise<void> {
         const bad = await linkProblem()
         if (bad) die(bad)
         console.log('ok')
+    } else if (cmd === 'local') {
+        const id = ticketId(process.argv[3])
+        const off = process.argv.includes('--off')
+        const why = cleanReason(flagOf('why'))
+        if (!off && !why) die('local needs --why "<why it has to be built on this machine>", or --off')
+        withLock(() => {
+            const t = find(read(), id)
+            if (t.status !== 'queued') die(`${id} is ${t.status}: where it is built is settled when it starts`)
+            set(id, { local: off ? null : why })
+        })
+        console.log(off ? `${id} is built where the project's tickets are` : `${id} is built on this machine: ${why}`)
     } else if (cmd === 'hold' || cmd === 'ask' || cmd === 'block' || cmd === 'unhold') {
         const id = ticketId(process.argv[3])
         const [state, flag, what] = {
@@ -1269,6 +1284,7 @@ async function main(): Promise<void> {
             about?: string
             mode?: string
             after?: string
+            local?: string
         }
         type Already = { item: string; ticket: string }
         const entries = answer.queued as Entry[]
@@ -1284,6 +1300,7 @@ async function main(): Promise<void> {
                 e.items.every(i => typeof i === 'string' && bare(i)) &&
                 (e.mode === undefined || (MODES as readonly string[]).includes(e.mode)) &&
                 (e.about === undefined || typeof e.about === 'string') &&
+                (e.local === undefined || e.local === null || typeof e.local === 'string') &&
                 (e.after === undefined || e.after === null || (typeof e.after === 'string' && isTicketId(e.after)))
             if (!ok) die(`malformed entry: ${JSON.stringify(e)}`)
         }
@@ -1388,6 +1405,8 @@ async function main(): Promise<void> {
                     mode: e.mode ?? 'default',
                     about: (e.about ?? '').trim(),
                     order: i + 1,
+                    // only ever set here: an answer that leaves it out never sends private data to the cloud
+                    ...(cleanReason(e.local) ? { local: cleanReason(e.local) } : {}),
                 }
                 // `after` is replaced by the answer: set, cleared when the card had one, or left absent
                 if (old) return set(old.ticket, e.after ? { ...fields, after: e.after } : old.after ? { ...fields, after: null } : fields)

@@ -40,6 +40,8 @@ export type Ticket = {
     landed?: string
     landedAt?: string
     about?: string
+    // why it has to be built on this machine, in a project whose tickets are built in the cloud (tk local)
+    local?: string
 }
 // held: a STOP keeps it from merging, so endsAt is no promise
 export type Slot = { branch: string; from: string; ticket: string | null; priority: boolean; startedAt: number | null; endsAt: number; held?: boolean }
