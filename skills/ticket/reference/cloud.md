@@ -46,9 +46,10 @@ from these, so each is sent when it becomes true, and nothing else is:
 - **Tests:** the change's own tests and those of the files it touches, and a typecheck. The project's full gate
   runs at the landing, on the machine or CI it is written for. A test that fails here is run on `origin/main` in
   this same container too: failing there as well, it is this container's, named in the report and left alone.
-- **There is no test lock and no other ticket here.** `heavy.ts` is not needed; run one heavy step at a time.
-- **Look at every visual change here**, as the Review stage says, with the container's Chromium
-  (`/opt/pw-browsers/chromium`; tools that read `CHROME` get that path).
+- **There is no test lock and no other ticket here.** A heavy step still runs through
+  `heavy.ts`, because the guard refuses it otherwise; one at a time.
+- **Look at every visual change here**, as the Review stage says, with the container's Chromium.
+  Once, before the first look: `export CHROME=$(bun /tmp/workflows/skills/roadmap/scripts/cloud.ts chrome)`.
 - **What only the user's computer has** (the desktop app, a signed-in account, their files) is not faked: the report
   names what was not checked, and a ticket that is mostly that is released with this reason.
 

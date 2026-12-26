@@ -16,10 +16,12 @@
 // In the cloud thread, from its clone (needs no project config):
 //   cloud.ts report T<n> [--not-done "2 3"] [--dropped "5: <their words>"]
 //                                               the message that says the ticket is built, for the roadmap thread
+//   cloud.ts chrome                             put a launcher for the container's Chromium where tools look for
+//                                               Chrome, and print its path for CHROME
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, platform } from 'node:os'
+import { dirname, join } from 'node:path'
 import { isTicketId, overlayFile, project, type Project } from './project.ts'
 
 type Ran = { ok: boolean; out: string; err: string }
@@ -151,6 +153,20 @@ function report(ticket: string): string {
     ].join('\n')
 }
 
+/** A container runs as root, where Chromium starts only without its sandbox, which most tools never ask for. Some
+ *  look only in the Mac's app folder, so the launcher is there too. */
+function chrome(): string {
+    const real = '/opt/pw-browsers/chromium'
+    if (platform() !== 'linux' || process.env.CLAUDE_CODE_REMOTE !== 'true') fail('chrome is for a cloud thread\'s container')
+    if (!existsSync(real)) fail(`no Chromium at ${real}`)
+    const at = ['/usr/local/bin/cloud-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+    for (const f of at) {
+        mkdirSync(dirname(f), { recursive: true })
+        writeFileSync(f, `#!/bin/sh\nexec ${real} --no-sandbox "$@"\n`, { mode: 0o755 })
+    }
+    return at[0]
+}
+
 /** Everything below runs on this machine, in the main checkout of the project. */
 function onMachine(cmd: string, ticket: string): void {
     const p = project()
@@ -254,9 +270,10 @@ function onMachine(cmd: string, ticket: string): void {
 if (import.meta.main) {
     const [cmd, ticket] = args
     try {
-        if (!['brief', 'claim', 'take', 'try', 'clean', 'report'].includes(cmd ?? '')) fail('commands: brief, claim, take, try, clean (on this machine), report (in the cloud thread)')
-        if (!isTicketId(ticket ?? '')) fail(`"${ticket ?? ''}" is not a ticket id`)
-        if (cmd === 'report') console.log(report(ticket!))
+        if (!['brief', 'claim', 'take', 'try', 'clean', 'report', 'chrome'].includes(cmd ?? '')) fail('commands: brief, claim, take, try, clean (on this machine), report, chrome (in the cloud thread)')
+        if (cmd === 'chrome') console.log(chrome())
+        else if (!isTicketId(ticket ?? '')) fail(`"${ticket ?? ''}" is not a ticket id`)
+        else if (cmd === 'report') console.log(report(ticket!))
         else onMachine(cmd!, ticket!)
     } catch (e) {
         console.error(`cloud: ${(e as Error).message}`)
