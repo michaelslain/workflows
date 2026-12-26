@@ -24,6 +24,8 @@
 //                                         vault and notes exist, remote matches `push`, .claude/ ignored
 //   bun project.ts next [<dir>]           what the repo of <dir> (default: the cwd) needs before it can run
 //                                         a Roadmap: a set up, an update, or nothing. Changes nothing
+//   bun project.ts tickets [cloud|local]  where a ticket started from now on is built: a thread on this
+//                                         machine, or a cloud thread (/cloud-init sets that up); no word: prints it
 //   bun project.ts sync [--all]           bring the overlay up to the template: add each missing notes
 //                                         section (as `none`) and config key (as its default), print what
 //                                         was added, and print `Only here` lines two projects share
@@ -84,6 +86,12 @@ export type Project = {
     // the CI check that is the gate in cloud mode (the job name of the repo's workflow for pushes to
     // gate/**); null: the project has no CI gate and stays local
     cloud: { check: string } | null
+    // where a ticket started from now on is built: 'local' in a thread on this machine, 'cloud' in a cloud thread
+    // of the Claude project. `project.ts tickets` switches it; a ticket already running stays where it is
+    tickets: 'local' | 'cloud'
+    // the cloud environment those threads run in, once one was checked to load the workflow (/cloud-init); null:
+    // none was, and tickets stay local
+    cloudEnvironment: string | null
     // true: the roadmap session pushes main to origin when the merge queue empties
     push: boolean
     // the test-lock label of the pre-push test run (mq push-decision); null when the repo has none
@@ -143,6 +151,8 @@ function load(file: string): Project {
         prefix: prefixOf(file, raw.prefix),
         mode: raw.mode === 'cloud' && raw.cloud?.check ? 'cloud' : 'local',
         cloud: raw.cloud?.check ? { check: raw.cloud.check } : null,
+        tickets: raw.tickets === 'cloud' && raw.cloudEnvironment ? 'cloud' : 'local',
+        cloudEnvironment: raw.cloudEnvironment ?? null,
         push: raw.push ?? true,
         pushTestLabel: raw.pushTestLabel ?? null,
         design: designOf(file, expand(raw.repo!), raw.design),
@@ -215,6 +225,16 @@ export function project(): Project {
     )
 }
 
+/** Why this project's tickets cannot run in the cloud, one line each; none: they can. */
+export function cloudBlockers(p: Project): string[] {
+    const url = spawnSync('git', ['-C', p.repo, 'remote', 'get-url', 'origin'], { encoding: 'utf8' })
+    const out: string[] = []
+    if (url.status !== 0) out.push('the repo has no remote `origin`, and a cloud thread clones from there')
+    else if (!/github\.com[:/]/.test(url.stdout)) out.push(`its remote is not on GitHub (${url.stdout.trim()})`)
+    if (!p.cloudEnvironment) out.push('no cloud environment was checked yet (/cloud-init)')
+    return out
+}
+
 function check(p: Project): string[] {
     const bad: string[] = []
     const git = (...a: string[]) => spawnSync('git', ['-C', p.repo, ...a], { encoding: 'utf8' })
@@ -232,6 +252,7 @@ function check(p: Project): string[] {
     const clash = allProjects().filter(o => o.slug !== p.slug && (o.repo === p.repo || (o.vault === p.vault && o.base === p.base)))
     for (const o of clash) bad.push(`shares its repo or Roadmap with project ${o.slug}`)
     if (p.mode === 'cloud' && !origin) bad.push('"mode": "cloud" but the repo has no remote `origin` for CI to run on')
+    if (p.tickets === 'cloud') for (const why of cloudBlockers(p)) bad.push(`"tickets": "cloud" but ${why}`)
     for (const o of allProjects().filter(o => o.slug !== p.slug && o.prefix === p.prefix))
         console.error(`note: ${p.slug} and ${o.slug} both number tickets ${p.prefix}<n>; give one a "prefix" of its own in project.json before both run at once`)
     return bad
@@ -241,7 +262,7 @@ function check(p: Project): string[] {
 
 // what a config key means when a project.json leaves it out; sync writes these, load() applies the same
 const CONFIG_DEFAULTS: Record<string, unknown> = {
-    prefix: 'T', mode: 'local', cloud: null, push: true, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [], heavy: [],
+    prefix: 'T', mode: 'local', cloud: null, tickets: 'local', cloudEnvironment: null, push: true, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [], heavy: [],
 }
 const sections = (md: string): string[] => [...md.matchAll(/^## (.+)$/gm)].map(m => m[1].trim())
 
@@ -431,6 +452,19 @@ if (import.meta.main) {
                 writeFileSync(file, `${JSON.stringify(raw, null, 4)}\n`)
                 console.log(`${p.slug}: the gate of a landing now runs ${arg === 'cloud' ? `in CI (check "${p.cloud!.check}")` : 'on this machine'}; a landing already running finishes where it started`)
             }
+        } else if (cmd === 'tickets') {
+            const p = project()
+            if (!arg) console.log(p.tickets)
+            else {
+                if (arg !== 'cloud' && arg !== 'local') throw new Error('tickets cloud | tickets local')
+                const why = arg === 'cloud' ? cloudBlockers(p) : []
+                if (why.length) throw new Error(`${p.slug} cannot build tickets in the cloud: ${why.join('; ')}`)
+                const file = overlayFile(p.slug, 'project.json')
+                const raw = JSON.parse(readFileSync(file, 'utf8'))
+                raw.tickets = arg
+                writeFileSync(file, `${JSON.stringify(raw, null, 4)}\n`)
+                console.log(`${p.slug}: tickets started from now on are built ${arg === 'cloud' ? `in the cloud (environment "${p.cloudEnvironment}")` : 'on this machine'}; a ticket already running stays where it is`)
+            }
         } else if (cmd === 'list') {
             for (const p of allProjects()) console.log(`${p.slug}\t${p.repo}\t${join(p.vault, p.base)}`)
         } else if (cmd === 'check') {
@@ -460,7 +494,7 @@ if (import.meta.main) {
                 'engine edits are allowed in this session for 12 hours. A line that names one project still goes in its overlay; ' +
                     'run `project.ts leaks` before committing',
             )
-        } else throw new Error(`unknown command ${cmd}: use list, check [<slug>], next [<dir>], sync [--all], leaks [--staged], edit-engine, or no command`)
+        } else throw new Error(`unknown command ${cmd}: use list, check [<slug>], next [<dir>], mode, tickets, sync [--all], leaks [--staged], edit-engine, or no command`)
     } catch (e) {
         console.error(`project: ${(e as Error).message}`)
         process.exit(1)

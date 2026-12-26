@@ -1,0 +1,224 @@
+#!/usr/bin/env bun
+// cloud: a ticket built in a cloud thread of a Claude project, while the Roadmap and the merge queue stay on
+// this machine. The thread clones the repo from GitHub and cannot run tk or mq, so the roadmap session does
+// those for it, from the messages the thread sends.
+//
+// On this machine, from the main checkout (the roadmap session):
+//   cloud.ts brief T<n> --roadmap-thread <id>   write the ticket's brief (its items, the project's notes), print
+//                                               its path and the prompt its thread starts with
+//   cloud.ts claim T<n> --thread <id>           claim it for that thread, on a branch name of its own here
+//   cloud.ts take T<n> --from <branch> --sha <sha> --report-file <f> [--priority]
+//                                               fetch what the thread pushed onto the claimed branch and queue it
+//   cloud.ts try T<n> --from <branch>           the same fetch into a worktree with its packages installed, to
+//                                               open the change here before it lands
+// In the cloud thread, from its clone (needs no project config):
+//   cloud.ts report T<n> [--not-done "2 3"] [--dropped "5: <their words>"]
+//                                               the message that says the ticket is built, for the roadmap thread
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { isTicketId, project, type Project } from './project.ts'
+
+type Ran = { ok: boolean; out: string; err: string }
+type Card = { ticket: string; title: string; status: string; items?: string; why?: string; mode?: string; branch?: string; session?: string }
+
+const sh = (cmd: string, args: string[], cwd: string): Ran => {
+    const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() }
+}
+const fail = (msg: string): never => {
+    throw new Error(msg)
+}
+
+/** The claim of a ticket built in cloud thread `id` (state.ts isCloud reads it back). */
+export const claimOf = (id: string): string => (/^cmsg_\w+$/.test(id) ? `cloud [${id}]` : fail(`"${id}" is not a thread id (cmsg_…)`))
+
+/** The branch a cloud ticket has on this machine: its number and the first words of its title. */
+export const slugOf = (ticket: string, title: string): string =>
+    [ticket.toLowerCase(), ...title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).slice(0, 3)].join('-')
+
+/** A branch name that is safe to fetch and is not main itself. */
+export function remoteBranch(name: string | undefined): string {
+    if (!name || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name) || name.includes('..') || /^(main|master|HEAD)$/.test(name))
+        return fail(`--from "${name ?? ''}" is not a ticket's branch`)
+    return name
+}
+
+/** The items still open on a card, as its lines. */
+export const openItems = (items = ''): string[] => items.split('\n').filter(l => /^\s*- \[[ /]\] /.test(l))
+
+export function briefOf(p: Project, t: Card, notes: string, coordinated: string, main: string, roadmapThread: string): string {
+    return [
+        `# ${t.ticket}: ${t.title}`,
+        '',
+        `Private: this file holds the user's own words and notes. None of it goes into the repo, a commit message, a branch name or a pull request.`,
+        '',
+        '## What to build',
+        '',
+        'Every item below, on one branch. Each names where it came from.',
+        '',
+        ...openItems(t.items),
+        '',
+        ...(t.why ? [`Why it ranks here: ${t.why}`, ''] : []),
+        ...(t.mode && t.mode !== 'default' ? [`Size: ${t.mode} (expect a plan of several steps)`, ''] : []),
+        '## Where it reports',
+        '',
+        `Roadmap thread: ${roadmapThread}`,
+        `Main when this was written: ${main}`,
+        '',
+        '## The project',
+        '',
+        `- Name: ${p.name}; ticket ids start with ${p.prefix}`,
+        ...(p.design
+            ? [`- UI files: ${p.design.ui.join(', ')}`, `- Read whole before the first UI edit: ${p.design.read.map(f => f.replace(`${p.repo}/`, '')).join(', ')}`, `- Design check: ${p.design.check ?? 'none'}`]
+            : ['- No design files']),
+        '',
+        'The paths in the notes below are on the machine the Roadmap lives on. A path under the repo is the same',
+        'path in this clone; nothing else named there exists here.',
+        '',
+        '# The project notes',
+        '',
+        notes.replace(/^# /gm, '## ').trim(),
+        '',
+        '# How its tickets are shown and tried',
+        '',
+        coordinated.replace(/^# /gm, '## ').trim(),
+        '',
+    ].join('\n')
+}
+
+/** What a cloud thread is started with. `<path>` is filled in with where the brief can be read there. */
+export const promptOf = (ticket: string): string =>
+    `Read ~/.claude/skills/ticket/SKILL.md and follow it for ${ticket}, as reference/cloud.md there says. Its brief is <path>. ` +
+    `Messages for this ticket: <every id you attach>. Any other message that arrives with this one belongs to other work.`
+
+/** The `## Roadmap` items of the plans in a checkout: what the ticket noticed and did not build. */
+export function followUps(dir: string): string[] {
+    const plans = join(dir, '.claude/plans')
+    if (!existsSync(plans)) return []
+    return readdirSync(plans)
+        .filter(f => f.endsWith('.md'))
+        .flatMap(f => (readFileSync(join(plans, f), 'utf8').split(/\n## /).find(s => s.startsWith('Roadmap')) ?? '').split('\n').slice(1).filter(l => l.startsWith('- ')))
+}
+
+const args = process.argv.slice(2)
+const flag = (k: string) => {
+    const i = args.indexOf(`--${k}`)
+    return i >= 0 ? args[i + 1] : undefined
+}
+const need = (k: string) => flag(k) ?? fail(`--${k} is required`)
+
+function report(ticket: string): string {
+    const git = (...a: string[]) => sh('git', a, process.cwd())
+    const dirty = git('status', '--porcelain', '-uno')
+    if (!dirty.ok) fail(`git status failed: ${dirty.err}`)
+    if (dirty.out) fail('there are uncommitted changes: commit them first')
+    const branch = git('branch', '--show-current').out || fail('HEAD is detached')
+    if (branch === 'main') fail('this is main: the ticket is built on its own branch')
+    const head = git('rev-parse', 'HEAD').out
+    const pushed = git('ls-remote', 'origin', `refs/heads/${branch}`).out.split(/\s/)[0]
+    if (pushed !== head) fail(`origin has ${pushed ? pushed.slice(0, 10) : 'no such branch'}, not ${head.slice(0, 10)}: push ${branch} first`)
+    if (!git('fetch', '-q', 'origin', 'main').ok) fail('cannot fetch main from origin')
+    const ahead = git('rev-list', '--count', 'FETCH_HEAD..HEAD').out
+    if (ahead === '0') fail('the branch holds nothing main lacks')
+    const dry = git('merge-tree', '--write-tree', '--name-only', 'FETCH_HEAD', 'HEAD')
+    const files = dry.out.split('\n\n')[0].split('\n').slice(1).filter(Boolean)
+    const [notDone, dropped] = [flag('not-done'), flag('dropped')]
+    const todo = followUps(process.cwd())
+    return [
+        `cloud ${ticket}: built`,
+        `from: ${branch}`,
+        `sha: ${head}`,
+        `Merge:    ${dry.ok ? 'clean against main' : `conflicts with main in ${files.join(', ')}`} (${ahead} commits ahead)`,
+        `Ticket:   ${[ticket, notDone ? `items ${notDone} not done` : 'all items done', dropped && `item ${dropped.replace(/^(\d+):\s*/, '$1 dropped by the user: "')}"`].filter(Boolean).join(', ')}`,
+        `Roadmap:  ${todo.length ? todo.join('\n          ') : 'none'}`,
+    ].join('\n')
+}
+
+/** Everything below runs on this machine, in the main checkout of the project. */
+function onMachine(cmd: string, ticket: string): void {
+    const p = project()
+    const here = (script: string, ...a: string[]) => sh('bun', [join(import.meta.dir, script), ...a], p.repo)
+    const must = (script: string, ...a: string[]) => {
+        const r = here(script, ...a)
+        if (!r.ok) fail(`${script} ${a[0]}: ${r.err || r.out}`)
+        return r.out
+    }
+    const git = (...a: string[]) => sh('git', a, p.repo)
+    const card = JSON.parse(must('tk.ts', 'show', ticket, '--json')) as Card
+    const cloud = /^cloud \[cmsg_\w+\]$/.test(card.session ?? '')
+
+    if (cmd === 'brief') {
+        const thread = need('roadmap-thread')
+        claimOf(thread)
+        const lost = card.status === 'in progress' && cloud
+        if (card.status !== 'queued' && !lost) fail(`${ticket} is ${card.status}: a brief is for a ticket about to start`)
+        if (!openItems(card.items).length) fail(`${ticket} has no open item`)
+        if (!git('fetch', '-q', 'origin', 'main').ok) fail('cannot fetch main from origin')
+        const behind = Number(git('rev-list', '--count', 'FETCH_HEAD..main').out)
+        const file = join(p.repo, '.claude/coord/cloud', `${ticket}.md`)
+        mkdirSync(join(p.repo, '.claude/coord/cloud'), { recursive: true })
+        const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : 'none')
+        writeFileSync(file, briefOf(p, card, read(p.notes), read(p.notes.replace(/project\.md$/, 'coordinated.md')), git('rev-parse', '--short', 'FETCH_HEAD').out, thread))
+        console.log(`brief:  ${file}`)
+        console.log(`prompt: ${promptOf(ticket)}`)
+        if (behind) console.log(`note:   GitHub's main is ${behind} commit(s) behind this machine's, and the ticket builds from GitHub's: ${p.push ? 'push main first when it needs them' : 'this project pushes main only on the user\'s word, so hand it out only when it does not need them'}`)
+        return
+    }
+    if (cmd === 'claim') {
+        const session = claimOf(need('thread'))
+        const again = card.status === 'in progress' && cloud
+        let slug = again ? card.branch! : slugOf(ticket, card.title)
+        if (!again) for (let n = 2; git('show-ref', '--verify', '--quiet', `refs/heads/${slug}`).ok; n++) slug = `${slugOf(ticket, card.title)}-${n}`
+        console.log(must('tk.ts', 'start', ticket, '--branch', slug, '--session', session, ...(again ? ['--takeover'] : [])))
+        console.log(must('mq.ts', 'ticket', slug, ticket).split('\n')[0])
+        console.log(must('tk.ts', 'thread', ticket, need('thread')))
+        return
+    }
+
+    // take and try: what the thread pushed, onto the branch claimed here
+    if (card.status !== 'in progress' || !card.branch || !cloud) fail(`${ticket} is ${card.status}${cloud ? '' : ' and not claimed by a cloud thread'}`)
+    const local = card.branch!
+    const from = remoteBranch(flag('from'))
+    const got = git('fetch', '-q', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`)
+    if (!got.ok) fail(`cannot fetch ${from} from origin: ${got.err.split('\n').pop()}`)
+    const tip = git('rev-parse', `refs/remotes/origin/${from}`).out
+    const said = flag('sha')
+    if (cmd === 'take' && !(said && said.length >= 7 && tip.startsWith(said))) fail(`origin's ${from} is at ${tip.slice(0, 10)}, not the reported ${said?.slice(0, 10) ?? '(no --sha)'}: ask its thread which one is right`)
+    if (git('rev-list', '--count', `main..${tip}`).out === '0') fail(`${from} holds nothing main lacks`)
+    const has = git('show-ref', '--verify', '--quiet', `refs/heads/${local}`).ok
+    if (has && !git('merge-base', '--is-ancestor', `refs/heads/${local}`, tip).ok) fail(`${local} here has commits ${from} lacks: compare them by hand (git log ${tip.slice(0, 10)}..${local})`)
+    const wt = (git('worktree', 'list', '--porcelain').out.split('\n\n').find(b => b.split('\n').includes(`branch refs/heads/${local}`)) ?? '').match(/^worktree (.+)$/m)?.[1]
+    if (wt) {
+        const ff = sh('git', ['merge', '-q', '--ff-only', tip], wt)
+        if (!ff.ok) fail(`cannot bring ${wt} up to ${tip.slice(0, 10)}: ${ff.err || ff.out}`)
+    } else if (cmd === 'try') {
+        // mk-worktree makes the branch itself; one left by an earlier take holds nothing `tip` lacks
+        if (has && !git('branch', '-D', local).ok) fail(`cannot remake branch ${local}`)
+        const made = sh(join(import.meta.dir, 'mk-worktree'), [local, tip], p.repo)
+        if (!made.ok) fail(`mk-worktree: ${made.err || made.out}`)
+    } else if (!git('branch', '-f', '--no-track', local, tip).ok) fail(`cannot move ${local} to ${tip.slice(0, 10)}`)
+
+    if (cmd === 'try') {
+        console.log(`try:    ${wt ?? join(p.repo, '.claude/worktrees', local)} holds ${ticket} at ${tip.slice(0, 10)}`)
+        return
+    }
+    const text = readFileSync(need('report-file'), 'utf8').trim()
+    const file = join(p.repo, '.claude/coord', `report-${local}.md`)
+    writeFileSync(file, `Branch:   ${local} (from ${from} on origin)\nWorktree: ${wt ?? 'none here: it was built in the cloud'}\n${text}\nCleanup:  ${wt ? `worktree dir ${wt}` : 'nothing here'}\n`)
+    must('tk.ts', 'built', ticket)
+    console.log(must('mq.ts', 'add', '--branch', local, '--worktree', wt ?? 'none (built in the cloud)', '--from', `the coordinator, for ${ticket} in a cloud thread`, '--report-file', file, ...(args.includes('--priority') ? ['--priority'] : [])))
+}
+
+if (import.meta.main) {
+    const [cmd, ticket] = args
+    try {
+        if (!['brief', 'claim', 'take', 'try', 'report'].includes(cmd ?? '')) fail('commands: brief, claim, take, try (on this machine), report (in the cloud thread)')
+        if (!isTicketId(ticket ?? '')) fail(`"${ticket ?? ''}" is not a ticket id`)
+        if (cmd === 'report') console.log(report(ticket!))
+        else onMachine(cmd!, ticket!)
+    } catch (e) {
+        console.error(`cloud: ${(e as Error).message}`)
+        process.exit(1)
+    }
+}

@@ -372,6 +372,8 @@ function markItems(
     return { items, kept, dropped }
 }
 
+// the same test as isCloud in state.ts, which reads the project at import and cannot be loaded here
+const isCloudClaim = (s?: string) => /^cloud \[cmsg_\w+\]$/.test(s ?? '')
 const refOf = (s?: string) => s?.match(/\[([^\]]+)\]\s*$/)?.[1]
 /** The same session: its `[<ref>]` when both carry one (a renamed session keeps its ref), else the exact string. */
 // a ticket handed off mid-build names its handoff file in its ticket file: `Resume: <file>` (older
@@ -399,6 +401,8 @@ function liveSessions(): string[] {
  *  variable unexpanded, a placeholder or a desktop or remote id, so a ref that is not a live session's uuid
  *  is looked up by the name, and failing that the claim is refused with the live sessions to pick from. */
 function claimant(session: string): string {
+    // a ticket built in a cloud thread (cloud.ts claim): no session on this machine to look up
+    if (isCloudClaim(session)) return session
     const m = session.match(/^(.*?)\s*\[([^\]]*)\]\s*$/)
     const name = (m ? m[1] : session).trim()
     const ref = m?.[2].trim() ?? ''
@@ -1024,7 +1028,8 @@ async function main(): Promise<void> {
                 return
             }
             if (t.status === 'in progress' && process.argv.includes('--takeover')) {
-                if (!resumeOf(id)) die(`${id} has no Resume: line in .claude/tickets/${id}.md; --takeover is only for a handed-off ticket`)
+                // a cloud thread that died is replaced by another: its branch is on the remote
+                if (!resumeOf(id) && !(isCloudClaim(t.session) && isCloudClaim(session))) die(`${id} has no Resume: line in .claude/tickets/${id}.md; --takeover is only for a handed-off ticket`)
                 set(id, { branch, session })
                 moved = true
                 return
@@ -1065,7 +1070,8 @@ async function main(): Promise<void> {
         let handed = 0
         for (const t of column(read(), 'in progress')) {
             const ref = refOf(t.session)
-            if (ref && live.has(ref)) continue
+            // this machine cannot see a cloud thread: audit.ts says when one has been quiet too long
+            if (isCloudClaim(t.session) || (ref && live.has(ref))) continue
             if (only && t.ticket !== only) continue
             const transcript = ref ? findTranscript(projects, ref) : undefined
             const at = resumeOf(t.ticket)

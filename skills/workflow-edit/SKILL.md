@@ -43,8 +43,10 @@ and the requests file. A line that is not is left, and its request is closed wit
 | what every stage of a ticket obeys | `skills/ticket/SKILL.md` |
 | one stage of a ticket (start, brainstorm, plan, build, review, finish) | that stage's file in `skills/ticket/reference/` |
 | a ticket running as a thread of a Claude project | `skills/ticket/reference/claude-project.md` |
+| a ticket built in a cloud thread: what it sends, and what the roadmap thread runs for it | `skills/ticket/reference/cloud.md`, `skills/coordinated-roadmap/SKILL.md` ("Tickets in the cloud"), `skills/roadmap/scripts/cloud.ts` |
+| setting a project up for the cloud, and what a cloud session has installed at its start | `skills/cloud-init/` |
 | what a builder or reviewer starts with | `agents/{builder,reviewer}.md`; what one is told for a task is the brief the stage file writes |
-| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `heavy`, `machine`, `edits`, `cigate`) |
+| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `heavy`, `machine`, `edits`, `cigate`, `cloud`) |
 | the roadmap thread of a Claude project: when it fills places, what it posts | `skills/coordinated-roadmap/SKILL.md` |
 | what the coordinator starts, relays or posts | `skills/coordinated-roadmap/reference/coordinator.md` |
 | how many tickets run at once | `skills/coordinated-roadmap/scripts/capacity.ts`; a number there comes from measured data, and one that does not says so beside it |
@@ -57,6 +59,7 @@ and the requests file. A line that is not is left, and its request is closed wit
 | what a session is refused (engine edits, an agent with no model, a second review, the agent budget) | `hooks/guardrails.py`, `hooks/agent-budget.py` |
 | how every session behaves, in any repo | a file in `rules/`: what to do, the exceptions, one line of why; its stories go in `rule-notes/` |
 | what a repo or machine that is new or behind is told to do | `project.ts next`, `skills/roadmap-init/SKILL.md`, `rules/know-the-workflow.md` |
+| what a cloud session or a project's coordinator reads of the workflow | `workflow/cloud-skill/`: one skill that reads the public workflows repo, a pointer skill per command, and copies of `agents/{builder,reviewer}.md`. After a new command or a change to those two, update it, raise its version and save it to the claude.ai account with the SavePlugin tool. A change to any other skill or rule reaches the cloud with the push of the workflows repo |
 | which paths are the engine | `workflow/engine.json` |
 | how a machine installs, updates and keeps its own edits | `workflow/install.sh`, `skills/roadmap/scripts/edits.ts` |
 | where a landing's gate runs, and reading it from CI | `mode` and `cloud` in the overlay's `project.json`, `skills/roadmap/scripts/cigate.ts`, `roadmap/reference/landing.md` |
@@ -99,7 +102,7 @@ for its project. Each line prints what its comment says.
 
 ```bash
 # every way the system runs: the scripts, typed and tested, a project made from the blank template included
-cd <a folder with typescript and bun's types installed> && bunx tsc --ignoreConfig --noEmit --skipLibCheck --allowImportingTsExtensions --target esnext --module esnext --moduleResolution bundler --types bun $(ls ~/.claude/skills/{roadmap,coordinated-roadmap}/scripts/*.ts | grep -v '\.test\.ts$')   # no lines
+cd <a folder with typescript and bun's types installed> && bunx tsc --ignoreConfig --noEmit --skipLibCheck --allowImportingTsExtensions --target esnext --module esnext --moduleResolution bundler --types bun $(ls ~/.claude/skills/{roadmap,coordinated-roadmap,cloud-init}/scripts/*.ts | grep -v '\.test\.ts$')   # no lines
 cd <repo> && env -u TK_PROJECT bun test ~/.claude/skills/roadmap/scripts ~/.claude/skills/coordinated-roadmap/scripts   # 0 fail
 bun ~/.claude/skills/roadmap/scripts/project.ts leaks                    # leaks: none
 bun ~/.claude/skills/roadmap/scripts/project.ts sync --all               # each project matches the template, or what was added

@@ -104,6 +104,8 @@ value from this repo. A change to the shared system itself goes through `/workfl
    `mode` is where a landing's gate runs, `local` or `cloud`; `cloud` is `{ "check": "<job name>" }` for a
    repo whose CI runs the gate on pushes to `gate/**`, else `null`, and cloud mode needs it
    (`roadmap/reference/landing.md`, "Where the gate runs").
+   `tickets` (`local` or `cloud`) and `cloudEnvironment` say where tickets are built; `/cloud-init` sets both, so
+   a new project keeps `local` and `null`.
    `pushTestLabel` is the test-lock label of the pre-push run, for a repo with a test lock only.
    `cli` is the command that runs the Bismuth CLI (`["bun", "<checkout>/cli/src/index.ts"]` runs it
    from a source checkout). `testLock` is `{ "script": "<the lock script>", "slotsEnv": "<the variable

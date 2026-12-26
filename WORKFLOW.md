@@ -88,6 +88,7 @@ want is not a machine edit: it is asked for upstream as an option of the shared 
 | `/coordinated-roadmap` | the same Roadmap run from a Claude project with no lines to paste: a roadmap thread works out how many tickets fit, and the project's coordinator starts one thread per ticket and relays between the user and the threads |
 | `/roadmap-init` | the way in for any repo: finds whether it needs a set up, an update or nothing, and does it |
 | `/roadmap-ticket-init` | the set up itself: its overlay from `skills/roadmap/template/`, its Roadmap, and the files a Claude project needs |
+| `/cloud-init` | sets a project up to build its tickets in cloud threads, which go on with the computer closed, and switches it on and off |
 | `/workflow-edit` | the way to change any of this: decides engine or overlay, names the file, lists the checks |
 | `/design-system` | how a UI change is designed and checked; a ticket loads it when its change is one a person sees |
 | `/clean` | a whole-repo sweep (duplication, dead code, conventions, bugs, docs against code) that ends in a findings brief `/ticket` builds |
@@ -108,6 +109,10 @@ In each of them a project's gate runs in one of two places, switched with `proje
 `project.ts mode local`: on the machine that lands, or in the repo's CI, which a landing asks by
 pushing the merge to `gate/<branch>` and reading the check. The second needs a CI workflow for that
 prefix in the repo and its job name as `cloud.check` in `project.json`.
+
+Where tickets are built is a second, separate switch, for a Claude project: `project.ts tickets cloud` and
+`project.ts tickets local`, set up with `/cloud-init`. In the cloud each ticket is a cloud thread with a clone of its
+own; it pushes its branch, and the roadmap thread on the machine claims, queues and lands it with `cloud.ts`.
 
 The Roadmap, the merge queue and every script are the same in all three, so a project moves between
 them at any time. One roadmap session runs per project at once.

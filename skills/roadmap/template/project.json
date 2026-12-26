@@ -6,6 +6,8 @@
     "prefix": "T",
     "mode": "local",
     "cloud": null,
+    "tickets": "local",
+    "cloudEnvironment": null,
     "push": false,
     "pushTestLabel": null,
     "design": null,

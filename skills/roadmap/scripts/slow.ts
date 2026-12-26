@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { withFileLock } from './lock.ts'
 import {
-    type Agent, type Mq, type Ticket, type Typical, PROJECT, REPO, bucket, ownEta, progressOf, queueSlots, readAgents, readMq, readTickets, sid, startOf,
+    type Agent, type Mq, type Ticket, type Typical, PROJECT, REPO, bucket, ownEta, progressOf, queueSlots, isCloud, readAgents, readMq, readTickets, sid, startOf,
     typicalTimes,
 } from './state.ts'
 
@@ -47,7 +47,7 @@ export function slowTickets(running: Ticket[], mq: Mq, agents: Agent[], typical:
         // waiting for the user or for its merge says nothing about the work
         if ((p.kind !== 'own' && p.kind !== 'usual') || started === null) return []
         const a = agents.find(x => x.sessionId === sid(t.session))
-        const session = a ? `${a.name} ${a.status}` : 'session not running'
+        const session = a ? `${a.name} ${a.status}` : isCloud(t.session) ? 'a cloud thread: ask through the coordinator' : 'session not running'
         const own = t.branch ? ownEta(t.branch) : null
         return slowOf(now - started, own?.at ?? null, typical[bucket(t.mode)]?.all ?? [], now).map(s => ({ ...s, ticket: t.ticket, session }))
     })

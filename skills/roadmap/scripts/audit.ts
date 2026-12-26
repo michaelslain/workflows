@@ -9,6 +9,7 @@
 //   stalled       a ticket in progress whose session is idle, not paused, not waiting for the user, not
 //                 queued, and whose transcript has not changed for STALL_MS
 //   gone          a ticket in progress whose session is not running (tk lost has the details)
+//   cloud-quiet   a ticket built in a cloud thread that has sent no word for CLOUD_QUIET_MS
 //   stray         a test, gate or server process whose worktree is gone or whose ticket is not running
 //   two-marks     a ticket both paused and waiting for the user: the dashboard shows one, so one is stale
 //   dashboard     the dashboard page has had no data for DASH_STALE_MS while the roadmap session runs
@@ -35,10 +36,12 @@ import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
 import { awakeMs } from './away.ts'
 import { ticketIdsIn } from './project.ts'
-import { cpuTimes, pausedAt, pausedUntil, PREFIX, roadmapSessionId, readAgents, readMq, readTickets, REPO, runFinished, sid, waitsFor } from './state.ts'
+import { cpuTimes, pausedAt, pausedUntil, PREFIX, roadmapSessionId, readAgents, readMq, readTickets, REPO, runFinished, isCloud, sid, waitsFor } from './state.ts'
 
 const STALL_MS = 25 * 60_000
 const PAUSE_SETTLE_MS = 5 * 60_000
+// chosen, not measured: longer than a usual ticket's build between two of its messages
+const CLOUD_QUIET_MS = 3 * 60 * 60_000
 const REPEAT_MS = 30 * 60_000
 const GIVE_UP = 3
 const LOAD_SHARE = 0.9
@@ -63,6 +66,12 @@ function landedSha(branch: string): string | null {
     const ps = spawnSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).stdout ?? ''
     if (ps.split('\n').some(l => l.includes('land.ts') && l.includes(branch))) return null
     return git('log', 'main', '-1', '--format=%H', '--fixed-strings', `--grep=squashed from ${branch} (`).stdout.trim() || null
+}
+
+/** When a cloud ticket last sent word: each message is written to its run file (tk stage, eta, waits, working). */
+function heardFrom(branch: string, started: number): number {
+    const f = join(REPO, '.claude/bust', `${branch}.md`)
+    return existsSync(f) ? Math.max(started, statSync(f).mtimeMs) : started
 }
 
 function transcriptAge(session: string, now: number): number | null {
@@ -107,6 +116,12 @@ export function audit(now = Date.now()): string[] {
     const out: string[] = []
     for (const t of running) {
         if (!t.branch) continue
+        if (isCloud(t.session)) {
+            const quiet = now - heardFrom(t.branch, Date.parse(t.started ?? '') || now)
+            if (!inQueue.has(t.branch) && !runFinished(t.branch) && !waitsFor(t.branch) && !pausedUntil(t.branch) && quiet > CLOUD_QUIET_MS)
+                out.push(`audit: cloud-quiet ${t.ticket}: its cloud thread has sent nothing for ${Math.round(quiet / 60_000)}m // do: ask the coordinator what its thread is doing; dead, have it start a new one with the same brief and run cloud.ts claim again`)
+            continue
+        }
         const id = sid(t.session)
         const agent = id ? agents.get(id) : undefined
         const until = pausedUntil(t.branch)

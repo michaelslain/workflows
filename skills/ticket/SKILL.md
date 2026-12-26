@@ -56,6 +56,8 @@ Check once, at Start, before the first message:
   `reference/claude-project.md` now and follow it on top of this file. The user does not sit at
   this session: messages go through the thread, a ticket ready to try is posted with its links, and
   a ticket with nothing to try is reviewed and lands without them.
+- **Such a thread in the cloud** (`CLAUDE_CODE_REMOTE` is `true`), away from the machine that holds the Roadmap →
+  read `reference/cloud.md` after that file. It wins over both, Start included: read it before the first command.
 
 Nobody passes a mode. The same `/ticket T<n>` works in both, and a ticket started in one can be
 handed off and resumed in the other.

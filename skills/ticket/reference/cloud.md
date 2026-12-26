@@ -1,0 +1,74 @@
+# /ticket in a cloud thread
+
+`/ticket` follows this file when its session is a cloud thread of a Claude project: `CLAUDE_CODE_REMOTE` is
+`true` and `mcp__hearthbot__post_message` exists. It works with the user's computer closed. It replaces the
+steps of the other files that need that computer. The goal, the stages, the follow-ups and
+`reference/claude-project.md`'s way of talking to the user stay the same.
+
+The Roadmap, the merge queue and the landing are on the user's computer, and the roadmap thread there runs
+them. This session builds, tests what it can, pushes its branch and reports.
+
+## Start
+
+1. Read the brief the starting prompt names. It is the goal file, the project's notes and the place to
+   report. No brief, or it cannot be read → tell the coordinator and stop: never build from a title alone.
+2. Everything in the brief is private to the user. None of it goes into the repo, a commit, a branch name or
+   a pull request; the repo may be public, and a pushed branch is visible at once.
+3. The clone this thread starts in is the worktree, and the branch the thread was given is the ticket's branch:
+   keep its name. Install the packages with the lockfile's own manager.
+4. The roadmap thread claims the ticket. `tk`, `mq`, `mk-worktree`, `finish.ts`, `land.ts` and `project.ts` need
+   the Roadmap and are never run here; a step that calls one is left out or is a message below.
+
+## What tells the roadmap thread
+
+A message to the thread the brief names under `Roadmap thread`, with `message_thread`; refused, the same text to the
+coordinator with `message_coordinator`, asking it to pass it on word for word. The dashboard shows a cloud ticket only
+from these, so each is sent when it becomes true, and nothing else is:
+
+| when | first line, exactly | then |
+|---|---|---|
+| the plan exists, and when an estimate turns out far off | `cloud T<n>: eta <minutes of work left>` | what is left, one line |
+| a post needs the user | `cloud T<n>: waits` | what they do, one line; `looked:` what the frames showed; each link as `<url> <two or three words>` |
+| they answered and there is work again | `cloud T<n>: working <minutes>` | what is left, one line |
+| everything is built, reviewed and pushed | the output of `cloud.ts report` (Finish) | nothing |
+| the ticket stops without a branch to land | `cloud T<n>: release` | the reason, one line |
+
+## Build and review
+
+- **Agent types:** `builder` and `reviewer` as offered, `workflow:builder` and `workflow:reviewer` where only
+  those are. Neither offered → `general-purpose` with the model the stage file names, its brief starting
+  `Read ~/.claude/agents/builder.md (or reviewer.md) and follow it.`
+- **Tests:** the change's own tests and those of the files it touches, and a typecheck. The project's full gate
+  runs at the landing, on the machine or CI it is written for. A test that fails here is run on `origin/main` in
+  this same container too: failing there as well, it is this container's, named in the report and left alone.
+- **There is no test lock and no other ticket here.** `heavy.ts` is not needed; run one heavy step at a time.
+- **Look at every visual change here**, as the Review stage says, with the container's Chromium
+  (`/opt/pw-browsers/chromium`; tools that read `CHROME` get that path).
+- **What only the user's computer has** (the desktop app, a signed-in account, their files) is not faked: the report
+  names what was not checked, and a ticket that is mostly that is released with this reason.
+
+## They try it
+
+A server here is not reachable from the user's computer. The ready-to-try post carries pictures: the
+frames of each story the change affects, before and after, at a size readable on a phone, attached to the post.
+Its last line asks whether it looks right and says they can ask to open it on their computer. They ask → send the
+roadmap thread `cloud T<n>: try`, then `from: <branch>`, with the branch pushed; it answers with a link to post.
+
+Something that only using it can show (a gesture, a drag, timing) is asked for with `cloud T<n>: try` straight away.
+
+## Finish
+
+1. Commit as `reference/build.md` says. The clone has no commit gate installed, so the checks above are run
+   before the commit, by hand.
+2. `git push -u origin <branch>`: this branch only, never `main`, never a pull request.
+3. `bun ~/.claude/skills/roadmap/scripts/cloud.ts report T<n>`, with `--not-done` and `--dropped` as
+   `reference/finish.md` says. It refuses uncommitted or unpushed work. Conflicts with main are resolved here first:
+   merge `origin/main` in, run the tests again, push, report again.
+4. Send what it prints, word for word.
+5. **Did not land** arrives as a message with the failing tests → fix here, push, report again. **Landed** →
+   post the landed line and resolve the thread, as `reference/claude-project.md` says.
+
+Nobody answering for a while is usual: the user's computer is closed, and the branch lands when it opens. Say so
+once in the thread and wait; never land it another way.
+
+Source: `~/.claude/skills/roadmap/scripts/cloud.ts`

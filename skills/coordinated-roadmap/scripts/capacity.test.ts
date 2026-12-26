@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { busyCores, costOf, memoryFor, needsThread, parseLines, testRoom } from './capacity.ts'
+import { busyCores, costOf, memoryFor, needsThread, parseLines, testRoom, usageRoom } from './capacity.ts'
 
 test('one ticket costs its middle peak memory once enough are sampled', () => {
     const s = (ticket: string, bytes: number) => ({ ticket, at: 0, bytes, cores: 1 })
@@ -66,4 +66,13 @@ test('memory for several tickets is less than their peaks added up', () => {
     // a ticket sampled more often weighs no more than the others
     expect(memoryFor([...samples, ...at('T2', 1, 9), ...at('T2', 5, 1)], 4).map(b => Math.round(b / GB))).toEqual(need)
     expect(memoryFor(at('T1', 2, 3), 3).map(b => Math.round(b / GB))).toEqual([2, 4, 6])
+})
+
+test('in the cloud the week\'s usage always holds, and one at a time until a pace is measured', () => {
+    const use = { pct: 10, hoursLeft: 40, tickets: 4, perHour: 1, perTicketHour: 0.5, budget: 2, resetsAt: '2026-01-01T00:00:00Z' } as unknown as Parameters<typeof usageRoom>[0]
+    expect(usageRoom(use, 1, false, false)).toBeNull()
+    expect(usageRoom(use, 1, false, true)?.n).toBe(3)
+    expect(usageRoom(use, 1, true, false)?.n).toBe(3)
+    expect(usageRoom(null, 0, true, false)?.n).toBe(1)
+    expect(usageRoom(null, 1, true, false)?.n).toBe(0)
 })

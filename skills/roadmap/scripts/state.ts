@@ -333,6 +333,8 @@ export function ownEta(branch: string): { at: number; what: string } | null {
 }
 
 export const sid = (session?: string) => session?.match(/\[([0-9a-f-]{8,})\]\s*$/)?.[1]
+/** A ticket built in a cloud thread: its claim is `cloud [<thread id>]`, and no session on this machine holds it. */
+export const isCloud = (session?: string) => /^cloud \[cmsg_\w+\]$/.test(session ?? '')
 export function roadmapSessionId(): string | null {
     const r = spawnSync('cat', [join(REPO, '.claude/coord/roadmap-session.json')], { encoding: 'utf8' })
     try {

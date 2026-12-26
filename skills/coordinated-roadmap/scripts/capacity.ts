@@ -20,6 +20,9 @@
 // moment; cores left are what is free now, less what the tickets already running or handed out will still take. A ticket waiting for the user's look or in the merge queue is not
 // building. Where the repo's test runs take turns on one lock, its free time is a limit too. Nothing starts while the queue is paused or main is being fixed. One ticket's memory and CPU are measured: every run samples the processes working in each
 // building ticket's worktrees into .claude/coord/ticket-load.jsonl.
+//
+// With the project's tickets built in the cloud (project.ts tickets cloud) none of this machine's limits hold a
+// ticket back: the week's usage does, whatever `paceUsage` says, since nothing else would.
 import { overlayFile } from '../../roadmap/scripts/project.ts'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,8 +32,8 @@ import { withFileLock } from '../../roadmap/scripts/lock.ts'
 import { newlySlow, slowTickets } from '../../roadmap/scripts/slow.ts'
 import { look, sleepWatch } from '../../roadmap/scripts/watch.ts'
 import { stampOf, template } from './block.ts'
-import { describe as usageWhy, pace, readReadings, usageStop } from './usage.ts'
-import { onAnswer, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, pausedUntil, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
+import { describe as usageWhy, type Pace, pace, readReadings, usageStop } from './usage.ts'
+import { isCloud, onAnswer, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, pausedUntil, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
 
 const GB = 1024 ** 3
 // Until MIN_SAMPLED finished tickets are sampled: the middle of six tickets sampled 2026-12-14 (peaks
@@ -246,6 +249,13 @@ export function needsThread(prev: Seen | null, r: Seen, now: number, since: numb
     ]
 }
 
+/** What the week's usage leaves room for, null when it is not a limit here. In the cloud it always is: with no
+ *  pace measured yet, one ticket at a time. */
+export function usageRoom(use: Pace | null, going: number, inCloud: boolean, paced: boolean): { n: number; why: string } | null {
+    if (use?.tickets != null && (paced || inCloud)) return { n: use.tickets - going, why: `usage: ${usageWhy(use)}` }
+    return inCloud ? { n: 1 - going, why: 'tickets run in the cloud and no usage pace is measured yet: one at a time' } : null
+}
+
 function plan() {
     const cols = readTickets()
     const mq = readMq()
@@ -261,12 +271,16 @@ function plan() {
         t => !t.branch || (!inQueue.has(t.branch) && !((runFinished(t.branch) || pausedUntil(t.branch) || (waitsFor(t.branch) && !onAnswer(t, agents))) && status.get(sid(t.session) ?? '') !== 'busy')),
     )
 
+    // a ticket in a cloud thread uses nothing here
+    const inCloud = PROJECT.tickets === 'cloud'
+    const here = building.filter(t => !isCloud(t.session))
+
     const isQueued = new Set(queued.map(t => t.ticket))
     const before = readHanded()
     const handed = Object.fromEntries(Object.entries(before).filter(([t]) => isQueued.has(t)))
     if (Object.keys(handed).length !== Object.keys(before).length) writeHanded(handed)
 
-    const now = sample(building, new Map(agents.flatMap(a => (a.pid ? [[a.sessionId, a.pid] as const] : []))))
+    const now = sample(here, new Map(agents.flatMap(a => (a.pid ? [[a.sessionId, a.pid] as const] : []))))
     if (now.length) appendFileSync(LOAD, now.map(s => JSON.stringify(s) + '\n').join(''))
     // only tickets that are done building show a whole ticket's peak and average
     const unfinished = new Set(building.map(t => t.ticket))
@@ -282,15 +296,16 @@ function plan() {
     const ready = [...next.stdout.matchAll(/^\/ticket ([A-Z]{1,3}\d+)/gm)].map(m => m[1]).filter(t => !(t in handed))
 
     // a ticket that has only begun will still grow to a usual ticket's size, so that much is spoken for
-    const starting = Object.keys(handed).length
+    const handedOut = Object.keys(handed).length
+    const starting = inCloud ? 0 : handedOut
     const growth = (of: 'bytes' | 'cores') =>
-        starting * cost[of] + building.reduce((s, t) => s + Math.max(0, cost[of] - (now.find(x => x.ticket === t.ticket)?.[of] ?? 0)), 0)
+        starting * cost[of] + here.reduce((s, t) => s + Math.max(0, cost[of] - (now.find(x => x.ticket === t.ticket)?.[of] ?? 0)), 0)
     const free = freeMemory()
     const busy = readBusyCores()
     const spare = { bytes: free - growth('bytes'), cores: cpus().length - busy - growth('cores') }
     const max = maxTickets()
     const using = now.reduce((s, x) => s + x.bytes, 0)
-    const going = building.length + starting
+    const going = here.length + starting
     const gb = (n: number) => (n / GB).toFixed(1)
     const memory = () => {
         if (cost.tickets < MIN_SAMPLED)
@@ -299,15 +314,15 @@ function plan() {
         const fit = need.filter(b => b <= free + using).length
         return { n: fit - going, why: `${gb(free)} GB of memory free and ${gb(using)} in use by the ${inFlight}, enough for ${fit} at once (${fit + 1} can need ${gb(need[fit] ?? need.at(-1)!)})` }
     }
-    const inFlight = `${building.length} building and ${starting} starting`
+    const inFlight = `${here.length} building and ${starting} starting`
     const at = Date.now()
     const tests = testRoom(
         readLines<TestRun>(TEST_RUNS),
         [
-            ...building.map(t => [Date.parse(t.started ?? ''), at] as [number, number]),
+            ...here.map(t => [Date.parse(t.started ?? ''), at] as [number, number]),
             ...cols[2].tickets.map(t => [Date.parse(t.started ?? ''), Date.parse(t.landedAt ?? '')] as [number, number]),
         ].filter(([a, b]) => a < b),
-        building.length + starting,
+        here.length + starting,
         at,
         testSlots(),
     )
@@ -318,36 +333,41 @@ function plan() {
     // 3 points until a burn is measured: the user's estimate of a ticket's share, 2026-12-15
     const perTicket = use?.perTicketHour != null ? use.perTicketHour * ticketHours : 3
     // every ticket building plus each new one burns until it finishes; all of it must land under the stop
-    const underStop = stop !== null && use !== null ? Math.floor((stop - use.pct) / perTicket) - running.filter(t => !t.branch || !runFinished(t.branch)).length - starting : null
+    const underStop = stop !== null && use !== null ? Math.floor((stop - use.pct) / perTicket) - running.filter(t => !t.branch || !runFinished(t.branch)).length - handedOut : null
     // 1-9 am local the user is asleep: what needs their look would pile up unseen (SKILL.md "Overnight")
     const hour = new Date(at).getHours()
     const night = hour >= 1 && hour < 9
     const held = mq.paused ? 'the queue is paused (STOP)' : mq.fixingMain ? 'main is being fixed' : null
     const pressure = Number(spawnSync('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' }).stdout) || 1
     const seen = mostSeen(existsSync(LOAD) ? readFileSync(LOAD, 'utf8') : '')
-    const limits = [
-        ...(held ? [{ n: 0, why: held }] : []),
-        ...(underStop !== null ? [{ n: underStop, why: `usage stop ${stop}%: ${use!.pct}% used, about ${perTicket.toFixed(1)} points a ticket (${ticketHours.toFixed(1)}h typical) for each unfinished ticket, paused ones included` }] : []),
+    const thisMachine = () => [
         memory(),
         // the system's own warning, not a figure chosen here: under it nothing new starts
         ...(pressure >= 2 ? [{ n: 0, why: `macOS reports memory pressure (${pressure >= 4 ? 'critical' : 'high'}): nothing new starts until it clears` }] : []),
         // the share of cores at which the audit tells the user the Mac is near full
         ...(busy > cpus().length * NEAR_FULL ? [{ n: 0, why: `${busy.toFixed(1)} of ${cpus().length} cores busy: the Mac is near full` }] : []),
-        ...(seen === null ? [] : [{ n: seen + 1 - building.length - starting, why: `one more than the ${seen} this Mac has been measured building at once` }]),
+        ...(seen === null ? [] : [{ n: seen + 1 - here.length - starting, why: `one more than the ${seen} this Mac has been measured building at once` }]),
         { n: Math.floor(spare.cores / cost.cores), why: `${Math.max(0, cpus().length - busy).toFixed(1)} of ${cpus().length} cores free, ${growth('cores').toFixed(1)} of them for the ${inFlight}, about ${cost.cores.toFixed(1)} a ticket` },
         ...(tests
             ? [{ n: tests.n, why: `the test lock (${tests.slots} run${tests.slots === 1 ? '' : 's'} at once) was in use ${Math.round(tests.busy * 100)}% of the last 30 minutes, ${tests.waiting.toFixed(1)} runs waiting on average, about ${Math.round(tests.share * 100)}% of a run a ticket` }]
             : []),
-        ...(use?.tickets != null && paceUsage() ? [{ n: use.tickets - building.length - starting, why: `usage: ${usageWhy(use)}` }] : []),
+    ]
+    const usageLimit = usageRoom(use, building.length + handedOut, inCloud, paceUsage())
+    const limits = [
+        ...(held ? [{ n: 0, why: held }] : []),
+        ...(underStop !== null ? [{ n: underStop, why: `usage stop ${stop}%: ${use!.pct}% used, about ${perTicket.toFixed(1)} points a ticket (${ticketHours.toFixed(1)}h typical) for each unfinished ticket, paused ones included` }] : []),
+        ...(inCloud ? [] : thisMachine()),
+        ...(usageLimit ? [usageLimit] : []),
         { n: ready.length, why: `${ready.length} tickets ready to start` },
-        ...(max === null ? [] : [{ n: max - building.length - starting, why: `the project's maxTickets, ${max}` }]),
+        ...(max === null ? [] : [{ n: max - building.length - handedOut, why: `the project's maxTickets, ${max}` }]),
     ].map(l => ({ ...l, n: Math.max(0, l.n) }))
     const start = Math.min(...limits.map(l => l.n))
     return {
         start,
         held,
         night,
-        usage: use && !paceUsage() ? usageWhy(use) : null,
+        inCloud,
+        usage: use && !usageLimit ? usageWhy(use) : null,
         slow: held ? [] : slowTickets(running, mq, agents, typicalTimes(cols[2].tickets), Date.now()),
         idleQueue: held || mq.merging || mq.push ? [] : mq.queued.map(q => q.branch),
         limits,
@@ -482,6 +502,7 @@ export async function main(args: string[]) {
                 if (r.night && picks.length) console.log('night: 1-9 am, start only tickets with nothing to try (the notes\' Nothing to try); skip the rest with --skip T<n>,...')
                 for (const l of r.limits) console.log(`  ${l.n === r.start && !arg ? '>' : ' '} room for ${l.n}: ${l.why}`)
                 for (const [t, at] of Object.entries(r.handed)) console.log(`  handed out ${Math.round((Date.now() - at) / 60000)}m ago, not claimed yet: ${t}`)
+                if (cmd === 'start' && r.inCloud && picks.length) console.log('cloud: these are built in cloud threads: cloud.ts brief T<n> for each, then its prompt to the coordinator ("Tickets in the cloud")')
                 for (const t of picks) console.log(cmd === 'start' ? `/ticket ${t}  ${r.titles[t]}` : `  next: ${t} ${r.titles[t]}`)
                 // A restart of the roadmap thread kills its background tasks (2026-12-15: no watch for 56 h).
                 if (cmd !== 'watch' && !r.held && spawnSync('pgrep', ['-f', 'scripts/(watch.ts --coordinated|capacity.ts watch)']).status !== 0)
