@@ -18,7 +18,7 @@ h2 span{color:var(--soft);font-weight:400}
 ul{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:3.1em minmax(0,1fr) auto;gap:2px 8px;padding:9px 0;border-bottom:1px solid var(--line)}
 li:last-child{border:0}
-.id,.more,.when{color:var(--soft)}
+.id,.more,.when{color:var(--soft)}.where{color:var(--ink)}
 .more{grid-column:2/-1;font-size:13.5px}
 .when{text-align:right;white-space:nowrap}
 #body a{color:var(--you);text-underline-offset:3px;overflow-wrap:anywhere}
@@ -78,7 +78,8 @@ const plural=(n,w)=>n+' '+w+(n===1?'':'s')
 let doc=null
 function row(t,when,cls,more,pct){
   const li=el('li');li.append(el('span','id',t.ticket??''),el('span','',t.title),el('span','when '+(cls??''),when??''))
-  if(more)li.append(el('span','more',more))
+  // where it is built comes first, so it stands in the same place on every row
+  if(more||t.where){const m=el('span','more');if(t.where)m.append(el('span','where',t.where),more?' // ':'');m.append(more??'');li.append(m)}
   const links=(t.links??[]).filter(l=>/^https?:\/\//.test(l.url))
   if(links.length){
     const box=el('span','links')

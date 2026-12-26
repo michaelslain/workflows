@@ -12,7 +12,7 @@ import { busy, tree } from '../../roadmap/scripts/tree.ts'
 import { readFont, readPanels } from './panels.ts'
 import { pace, readReadings, usageStop } from './usage.ts'
 import { join } from 'node:path'
-import {
+import { isCloud,
     PROJECT, allDone, askLinks, landedPerHour, linksFor, pausedUntil, progressOf, queueSlots, readAgents, readMachine, readMq, readTickets, short, splitQueued, startOf, turnTimes, typicalTimes, waitsOn,
 } from '../../roadmap/scripts/state.ts'
 
@@ -42,6 +42,8 @@ const nodes = tree(now, running, agents)
 // rounded, so the page is not rewritten for every flicker
 const pc = readMachine()
 const gib = (b: number) => Math.round(b / 1024 ** 3)
+// where each ticket is built, said only in a project that builds in both places
+const both = PROJECT.tickets === 'cloud' || running.some(t => isCloud(t.session))
 const data = {
     name: PROJECT.name,
     computer: pc && {
@@ -57,7 +59,7 @@ const data = {
         const p = progressOf(t, slots, agents, typical, now)
         const started = startOf(t, now)
         const at = 'at' in p && p.at !== null ? round(p.at) : null
-        return { ...brief(t), about: t.about ?? '', kind: p.kind, needs: p.kind === 'built' ? p.needs : null, until: p.kind === 'paused' ? p.until : p.kind === 'built' && t.branch ? pausedUntil(t.branch) : null, links: p.kind === 'built' && t.branch ? linksFor(t.branch) : [], at, startedAt: started === null ? null : round(started) }
+        return { ...brief(t), where: both ? (isCloud(t.session) ? 'cloud' : 'local') : null, about: t.about ?? '', kind: p.kind, needs: p.kind === 'built' ? p.needs : null, until: p.kind === 'paused' ? p.until : p.kind === 'built' && t.branch ? pausedUntil(t.branch) : null, links: p.kind === 'built' && t.branch ? linksFor(t.branch) : [], at, startedAt: started === null ? null : round(started) }
     }),
     // the agents each session has running, to the minute rounded to five so the page is not rewritten each tick
     agents: busy(nodes).flatMap(n => n.agents.map(a => ({ ticket: n.ticket ?? '', title: `${a.type}${a.what ? `: ${a.what}` : ''}`, model: a.model, minutes: Math.round(a.minutes / 5) * 5 }))),
