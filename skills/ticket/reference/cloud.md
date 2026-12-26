@@ -60,7 +60,7 @@ from these, so each is sent when it becomes true, and nothing else is:
 ## They try it
 
 Before any post that shows them UI, mockups included: `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts ui --brief <the
-brief>`, with `--uses` for a build. What it refuses is fixed first; `report` runs the same check.
+brief> --read "<the design files, as the brief lists them>"`, with `--uses` for a build. `--read` names only what was read whole in this session. What it refuses is fixed first; `report` runs the same check.
 
 A server here is not reachable from the user's computer. The ready-to-try post carries pictures: the
 frames of each story the change affects, before and after, at a size readable on a phone, attached to the post.
@@ -74,7 +74,7 @@ Something that only using it can show (a gesture, a drag, timing) is asked for w
 1. Commit as `reference/build.md` says. The clone has no commit gate installed, so the checks above are run
    before the commit, by hand.
 2. `git push -u origin <branch>`: this branch only, never `main`, never a pull request.
-3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--uses` when it changes UI, and `--not-done` and `--dropped` as
+3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--read` and `--uses` when it changes UI, and `--not-done` and `--dropped` as
    `reference/finish.md` says. It refuses uncommitted or unpushed work. Conflicts with main are resolved here first:
    merge `origin/main` in, run the tests again, push, report again.
 4. Send what it prints, word for word.

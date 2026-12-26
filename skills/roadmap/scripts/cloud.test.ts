@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, remoteBranch, slugOf } from './cloud.ts'
+import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, remoteBranch, slugOf, unnamed } from './cloud.ts'
 import { cloudBlockers, type Project } from './project.ts'
 import { unread } from './uiChange.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -70,4 +70,11 @@ test('a design file counts as read only when its text came back from a tool', ()
     writeFileSync(f, '# The look\n\nrules\n')
     expect(unread([f], JSON.stringify({ type: 'user', message: `read ${f} first` }))).toEqual([f])
     expect(unread([f], JSON.stringify({ type: 'user', message: '# The look\n\nrules' }))).toEqual([])
+})
+
+test('with no transcript, every design file has to be named', () => {
+    const read = ['DESIGN.md', 'design/catalogue.md', '/tmp/workflows/skills/design-system/SKILL.md']
+    expect(unnamed(read, '')).toEqual(read)
+    expect(unnamed(read, 'DESIGN.md, design/catalogue.md')).toEqual([read[2]])
+    expect(unnamed(read, read.join(', '))).toEqual([])
 })

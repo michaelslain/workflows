@@ -14,10 +14,11 @@
 //   cloud.ts clean T<n>                         once it landed: delete the branch its thread pushed from origin, only
 //                                               while that is still the commit `take` read
 // In the cloud thread, from its clone (needs no project config):
-//   cloud.ts ui --brief <the brief> [--uses "<the app's components it is built from>"] [--drawn "<why>"]
+//   cloud.ts ui --brief <the brief> --read "<the design files it read whole>" [--uses "<the app's components it is
+//               built from>"] [--drawn "<why>"]
 //                                               why its UI is not ready to be shown: a design file its session never
 //                                               read, a box it draws itself, or a failing design check
-//   cloud.ts report T<n> --brief <the brief> [--not-done "2 3"] [--dropped "5: <their words>"]
+//   cloud.ts report T<n> --brief <the brief> [the flags of ui] [--not-done "2 3"] [--dropped "5: <their words>"]
 //                                               the message that says the ticket is built, for the roadmap thread;
 //                                               refuses UI that `ui` refuses
 //   cloud.ts chrome                             put a launcher for the container's Chromium where tools look for
@@ -142,6 +143,12 @@ const flag = (k: string) => {
 }
 const need = (k: string) => flag(k) ?? fail(`--${k} is required`)
 
+/** The design files a session did not name among those it says it read. */
+export const unnamed = (read: string[], said: string): string[] => {
+    const names = said.split(/[,\s]+/)
+    return read.filter(f => !names.includes(f))
+}
+
 /** Why the UI in this clone is not ready to be shown or reported, or null. */
 function uiProblem(): string | null {
     const file = need('brief')
@@ -161,8 +168,12 @@ function uiProblem(): string | null {
     if (!all.length) return null
     const projects = join(homedir(), '.claude/projects')
     const transcripts = existsSync(projects) ? [...new Bun.Glob('*/*.jsonl').scanSync({ cwd: projects })].map(f => readFileSync(join(projects, f), 'utf8')).join('\n') : ''
-    if (!transcripts) fail(`no transcript under ${projects}, so what this session read cannot be checked`)
-    const missed = unread(design.read.map(f => (f.startsWith('/') ? f : join(cwd, f))), transcripts)
+    const paths = design.read.map(f => (f.startsWith('/') ? f : join(cwd, f)))
+    const gone = paths.filter(f => !existsSync(f))
+    if (gone.length) fail(`${gone.join(' and ')} cannot be opened here: correct the path in the brief`)
+    const missed = transcripts ? unread(paths, transcripts) : unnamed(design.read, flag('read') ?? '')
+    // a cloud container keeps no transcript, so there the session says what it read
+    if (missed.length && !transcripts) return `this branch changes UI (${all[0]}${all.length > 1 ? ` and ${all.length - 1} more` : ''}). Read each of these whole, bring the UI in line with them, then name every one: --read "${design.read.join(', ')}"`
     if (missed.length) return `this branch changes UI (${all[0]}${all.length > 1 ? ` and ${all.length - 1} more` : ''}) and this session has not read ${missed.join(' or ')}. Read each whole, bring the UI in line with it, then run this again`
     const drawn = drawnBoxes(git, base, ui)
     if (drawn.length && !flag('drawn')) return `it draws its own boxes or fills (${drawn.length}) instead of using the design system's components:\n  ${drawn.slice(0, 8).join('\n  ')}\nCompose the component that draws it, or add --drawn "<the rule and why no component draws it>"`
