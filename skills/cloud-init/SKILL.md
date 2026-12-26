@@ -49,7 +49,7 @@ A cloud thread starts blank. The project's cloud environment runs a setup script
    (`~/.claude/skills/ticket/reference/cloud.md`). Then `init.ts --checked workflow`.
 4. It fails → the log's words go to the user, and nothing is turned on. A cloud ticket never runs without the guards.
 
-The environment keeps its installed copy for a few days, so a change to the workflow reaches cloud threads after it is
-pushed and that copy has expired; saving the script again in the environment refreshes it.
+The environment keeps its installed copy for about two days, so its rules and guards can be that old. A ticket reads its
+skills and scripts from a new clone instead, so a pushed change to those reaches the next ticket.
 
 Source: `~/.claude/skills/cloud-init/scripts/init.ts`, `~/.claude/skills/roadmap/scripts/cloud.ts`

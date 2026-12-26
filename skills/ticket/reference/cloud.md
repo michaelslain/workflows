@@ -2,7 +2,8 @@
 
 `/ticket` follows this file when its session is a cloud thread of a Claude project: `CLAUDE_CODE_REMOTE` is
 `true` and `mcp__hearthbot__post_message` exists. It works with the user's computer closed. It replaces the
-steps of the other files that need that computer. The goal, the stages, the follow-ups and
+steps of the other files that need that computer. A path these files write under `~/.claude/skills/` is read and run
+under `/tmp/workflows/skills/`, the newest copy, cloned by the starting prompt. The goal, the stages, the follow-ups and
 `reference/claude-project.md`'s way of talking to the user stay the same.
 
 The Roadmap, the merge queue and the landing are on the user's computer, and the roadmap thread there runs

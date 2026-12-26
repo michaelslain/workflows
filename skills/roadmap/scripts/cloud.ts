@@ -11,6 +11,8 @@
 //                                               fetch what the thread pushed onto the claimed branch and queue it
 //   cloud.ts try T<n> --from <branch>           the same fetch into a worktree with its packages installed, to
 //                                               open the change here before it lands
+//   cloud.ts clean T<n>                         once it landed: delete the branch its thread pushed from origin, only
+//                                               while that is still the commit `take` read
 // In the cloud thread, from its clone (needs no project config):
 //   cloud.ts report T<n> [--not-done "2 3"] [--dropped "5: <their words>"]
 //                                               the message that says the ticket is built, for the roadmap thread
@@ -87,9 +89,12 @@ export function briefOf(p: Project, t: Card, notes: string, coordinated: string,
     ].join('\n')
 }
 
-/** What a cloud thread is started with. `<path>` is filled in with where the brief can be read there. */
+/** What a cloud thread is started with. It reads the newest skills from their public repo, since the copy its
+ *  environment installed can be days old. `<path>` is filled in with where the brief can be read there. */
 export const promptOf = (ticket: string): string =>
-    `Read ~/.claude/skills/ticket/SKILL.md and follow it for ${ticket}, as reference/cloud.md there says. Its brief is <path>. ` +
+    `First: git clone -q --depth 1 https://github.com/michaelslain/workflows /tmp/workflows. ` +
+    `Read /tmp/workflows/skills/ticket/SKILL.md and follow it for ${ticket}, as reference/cloud.md there says; a path under ~/.claude/skills/ is read and run under /tmp/workflows/skills/. ` +
+    `Its brief is <path>. ` +
     `Messages for this ticket: <every id you attach>. Any other message that arrives with this one belongs to other work.`
 
 /** The `## Roadmap` items of the plans in a checkout: what the ticket noticed and did not build. */
@@ -176,6 +181,23 @@ function onMachine(cmd: string, ticket: string): void {
         return
     }
 
+    const taken = join(p.repo, '.claude/coord/cloud', `${ticket}.json`)
+    if (cmd === 'clean') {
+        if (card.status !== 'landed') fail(`${ticket} is ${card.status}: its branch on origin goes once it landed`)
+        if (!existsSync(taken)) fail(`no branch was taken for ${ticket}`)
+        const { from, tip } = JSON.parse(readFileSync(taken, 'utf8')) as { from: string; tip: string }
+        const ref = `refs/heads/${remoteBranch(from)}`
+        const now = git('ls-remote', 'origin', ref)
+        if (!now.ok) fail(`cannot read origin: ${now.err}`)
+        const at = now.out.split(/\s/)[0]
+        if (!at) return console.log(`clean:  ${from} is already gone from origin`)
+        if (at !== tip) fail(`${from} on origin moved to ${at.slice(0, 10)} after ${tip.slice(0, 10)} was taken: look at what it holds first`)
+        // the lease refuses when it moved since that read
+        const gone = git('push', '-q', `--force-with-lease=${ref}:${tip}`, 'origin', `:${ref}`)
+        if (!gone.ok) fail(`cannot delete ${from} from origin: ${gone.err.split('\n').pop()}`)
+        return console.log(`clean:  deleted ${from} from origin (${tip.slice(0, 10)}, landed)`)
+    }
+
     // take and try: what the thread pushed, onto the branch claimed here
     if (card.status !== 'in progress' || !card.branch || !cloud) fail(`${ticket} is ${card.status}${cloud ? '' : ' and not claimed by a cloud thread'}`)
     const local = card.branch!
@@ -206,6 +228,8 @@ function onMachine(cmd: string, ticket: string): void {
     const text = readFileSync(need('report-file'), 'utf8').trim()
     const file = join(p.repo, '.claude/coord', `report-${local}.md`)
     writeFileSync(file, `Branch:   ${local} (from ${from} on origin)\nWorktree: ${wt ?? 'none here: it was built in the cloud'}\n${text}\nCleanup:  ${wt ? `worktree dir ${wt}` : 'nothing here'}\n`)
+    mkdirSync(join(p.repo, '.claude/coord/cloud'), { recursive: true })
+    writeFileSync(taken, `${JSON.stringify({ from, tip })}\n`)
     must('tk.ts', 'built', ticket)
     console.log(must('mq.ts', 'add', '--branch', local, '--worktree', wt ?? 'none (built in the cloud)', '--from', `the coordinator, for ${ticket} in a cloud thread`, '--report-file', file, ...(args.includes('--priority') ? ['--priority'] : [])))
 }
@@ -213,7 +237,7 @@ function onMachine(cmd: string, ticket: string): void {
 if (import.meta.main) {
     const [cmd, ticket] = args
     try {
-        if (!['brief', 'claim', 'take', 'try', 'report'].includes(cmd ?? '')) fail('commands: brief, claim, take, try (on this machine), report (in the cloud thread)')
+        if (!['brief', 'claim', 'take', 'try', 'clean', 'report'].includes(cmd ?? '')) fail('commands: brief, claim, take, try, clean (on this machine), report (in the cloud thread)')
         if (!isTicketId(ticket ?? '')) fail(`"${ticket ?? ''}" is not a ticket id`)
         if (cmd === 'report') console.log(report(ticket!))
         else onMachine(cmd!, ticket!)

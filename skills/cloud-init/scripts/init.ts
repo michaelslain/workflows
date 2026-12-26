@@ -46,7 +46,8 @@ export function lines(p: Project, f: Facts): string[] {
     out.push(`ok: cloud environment "${p.cloudEnvironment}" was checked`)
     return p.tickets === 'cloud'
         ? [...out, 'ok: tickets started from now on are built in the cloud', 'next: nothing; --off goes back to this machine']
-        : [...out, 'change: project.json "tickets": "local" becomes "cloud", for tickets started from now on', 'next: init.ts --on, on the user\'s yes']
+        : [...out, 'change: project.json "tickets": "local" becomes "cloud", for tickets started from now on',
+              'change: on GitHub, each cloud ticket pushes a branch claude/…, deleted there once the ticket landed', 'next: init.ts --on, on the user\'s yes']
 }
 
 function set(p: Project, key: string, value: unknown) {
