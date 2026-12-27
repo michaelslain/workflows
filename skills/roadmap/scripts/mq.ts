@@ -23,7 +23,7 @@
 //                                  work is pending counts), exit 1 when there is none
 //   show B                         print B's finish report and sender
 //   sender B                       the SendMessage `to` for B's sender now, looked up by its session id
-//   start B                        B is merging now
+//   start B [--with C,D]           B is merging now, C and D in the same landing: one gate, then done for each
 //   done B --sha SHA               B landed on main. A final landing keeps B as `landed` (report, sha,
 //                                  ticket) until `roadmapped`, and prints the `tk land` line for B's
 //                                  Roadmap ticket plus the `roadmapped` line to run after it
@@ -87,6 +87,8 @@ type Entry = {
     gateLog?: string
     // The sender committed again while this branch was merging: land it again after this merge.
     moved?: boolean
+    // The branches tested and landed together with this one (land.ts, a group). They stay queued here until each is done.
+    with?: string[]
 }
 type Push = { sha: string; startedAt: number }
 // allow: branches the user picked to run during the STOP; they merge and main pushes, the rest wait
@@ -463,6 +465,9 @@ function pushDecision(q: Queue, now: number): Decision | null {
     return { verdict: 'cancel', leftMs, why: `only ${pct}% of its test run's estimate elapsed` }
 }
 
+/** Whether a queued branch is part of the landing that runs now. */
+const inGroup = (q: Queue, branch: string) => !!q.entries.find(e => e.state === 'merging')?.with?.includes(branch)
+
 type Slot = { e: Entry; endsAt: number }
 type Plan = {
     merging: Slot | null
@@ -502,6 +507,7 @@ function plan(q: Queue, now: number): Plan {
     const queued = q.entries
         .filter(e => e.state === 'queued')
         .map(e => {
+            if (merging && inGroup(q, e.branch)) return { e, endsAt: merging.endsAt }
             t += m
             return { e, endsAt: t }
         })
@@ -595,7 +601,7 @@ function printStatus(q: Queue, branch?: string) {
         if (pl.merging) {
             const over = now - (pl.merging.e.startedAt! + estimate('merge').ms)
             const done = timed && over > 0 ? `overdue by ~${fmtDur(over)}` : `done ${when(pl.merging.endsAt)}`
-            lines.push(`merging: ${pl.merging.e.branch} (since ${fmtClock(pl.merging.e.startedAt!)}), ${done}`)
+            lines.push(`merging: ${[pl.merging.e.branch, ...(pl.merging.e.with ?? [])].join(' + ')} (since ${fmtClock(pl.merging.e.startedAt!)}), ${done}`)
         }
         pl.queued.forEach((x, i) =>
             lines.push(
@@ -659,7 +665,7 @@ try {
             withLock(() => {
                 const q = load()
                 const old = q.entries.find(e => e.branch === branch)
-                if (old?.state === 'merging') {
+                if (old && (old.state === 'merging' || (old.state === 'queued' && inGroup(q, branch)))) {
                     // The running merge took the old tip; the new commits land in a second pass.
                     old.moved = true
                     old.report = report
@@ -742,9 +748,16 @@ try {
                 if (q.push) die('a push is running; push-end it first')
                 const e = live(q, pos)
                 if (e.state === 'failed') die(`${pos} failed and waits for its sender's fix`)
+                const group = (arg('with') ?? '').split(',').filter(Boolean)
+                for (const b of group) {
+                    const no = blocked(q, b) ?? (live(q, b).state === 'failed' ? `${b} failed and waits for its sender's fix` : null)
+                    if (no) die(no)
+                    delete live(q, b).moved
+                }
                 e.state = 'merging'
                 e.startedAt = now
-                for (const k of ['moved', 'm', 'gateLog'] as const) delete e[k]
+                for (const k of ['moved', 'm', 'gateLog', 'with'] as const) delete e[k]
+                if (group.length) e.with = group
                 save(q)
                 printStatus(q)
             })
@@ -769,7 +782,7 @@ try {
                     // New commits arrived mid-merge: back to the front for a second pass.
                     e.state = 'queued'
                     e.priority = true
-                    for (const k of ['moved', 'startedAt', 'm', 'gateLog'] as const) delete e[k]
+                    for (const k of ['moved', 'startedAt', 'm', 'gateLog', 'with'] as const) delete e[k]
                 } else {
                     // A final landing keeps the entry (report, sha, ticket) until `mq roadmapped`, so a
                     // compacted or new session still finds the Roadmap work that is owed.
@@ -779,7 +792,7 @@ try {
                     e.sha = sha
                     e.landedAt = now
                     if (ticket) e.ticket = ticket
-                    for (const k of ['moved', 'startedAt', 'm', 'gateLog', 'priority', 'reason', 'log'] as const) delete e[k]
+                    for (const k of ['moved', 'startedAt', 'm', 'gateLog', 'with', 'priority', 'reason', 'log'] as const) delete e[k]
                 }
                 save(q)
                 console.log(`landed:  ${e.branch} as ${sha}${final ? '' : '; its newer commits are queued next'}`)
@@ -823,6 +836,7 @@ try {
                 e.fails = (e.fails ?? 0) + 1
                 delete e.startedAt
                 delete e.priority
+                delete e.with
                 save(q)
                 console.log(`tell:    ${e.from}`)
                 printStatus(q)
@@ -834,7 +848,7 @@ try {
                 const e = live(q, pos)
                 e.state = 'queued'
                 if (process.argv.includes('--front')) e.priority = true
-                for (const k of ['reason', 'startedAt', 'moved', 'm', 'gateLog'] as const) delete e[k]
+                for (const k of ['reason', 'startedAt', 'moved', 'm', 'gateLog', 'with'] as const) delete e[k]
                 save(q)
                 printStatus(q)
             })

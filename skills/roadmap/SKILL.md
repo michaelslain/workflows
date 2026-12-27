@@ -142,19 +142,21 @@ exits, or a subagent reports. Never while paused.
    - `finish` → leave the push alone; the loop resumes when it exits.
    - `cancel` → cancel the push (see "Cancel a push"), then step 3. The next push carries
      everything.
-2. **A merge is running**: wait for it. Never start a second one.
+2. **A merge is running**: wait for it. Never start a second one. What queues meanwhile is the next group.
 3. **Pick the next branch.** `mq status` lists queued branches in order, priority first. A priority
    entry is a returning fix for a branch that failed, a branch queued as priority, or the
    newer commits of a branch that moved mid-merge; priority entries go next, in the listed order.
    Among the rest, order by
    `reference/landing.md`'s order rules (pairwise `git merge-tree` dry runs,
-   refactors first, renames last, smallest first); with no overlap, the listed order. Say the pick
-   in one line and keep going.
-4. **Land it with one command:** `bun ~/.claude/skills/roadmap/scripts/land.ts <branch> [--subject
-   "<one line for the whole branch>"]`, run in the background. It does this step and step 5's Landed
+   refactors first, renames last, smallest first); with no overlap, the listed order. **Two or more
+   queued → land them as a group**, up to four, in that order: one gate tests them together
+   (`reference/landing.md`, "A group"). Say the pick in one line and keep going.
+4. **Land it with one command:** `bun ~/.claude/skills/roadmap/scripts/land.ts <branch> [<branch> …]
+   [--subject "<one line for the whole branch>"]`, one `--subject` per branch in the same order, run
+   in the background. It does this step and step 5's Landed
    path up to the message: mq start, the merge and its gate in the landing folder
    (`.claude/worktrees/landing`, `reference/landing.md`), the verdict from the log's last line, the collapse into one commit, the cleanup, `mq done`. Then send the `tell:`
-   message, run `mq notified`, and run the `ticket:` line. Otherwise it ends on one `stop:` line, and
+   message, run `mq notified`, and run the `ticket:` line, for each branch of a group. Otherwise it ends on one `stop:` line, and
    `~/.claude/skills/roadmap/reference/landing.md` says what to do for each: `conflict` (resolve,
    then `land.ts <branch> --resume`), `red` (step 5's Gate red; a failing file that passes alone →
    `land.ts <branch> --resume --gate-ok "<file> passed alone"`), `refused` (nothing changed: read

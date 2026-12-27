@@ -31,8 +31,26 @@ merge-tree --write-tree --name-only main <b>`; per pair: `git merge-tree --write
 4. A refactor, or a dependency or build-file change others build on, goes first.
 5. Ties: smallest first.
 
-Say the order in one line and start. Each branch is landed whole (merged, verified, collapsed,
-cleaned up) before the next, so each is verified against a main that holds the ones before it.
+Say the order in one line and start. A branch landed alone is landed whole (merged, verified,
+collapsed, cleaned up) before the next, so it is verified against a main that holds the ones before it.
+
+## A group
+
+`land.ts <first> <second> …` merges the branches one on top of the other, runs the gate once on the
+result, and puts one commit per branch on main. Use it whenever two or more branches are queued.
+
+- **Up to four at a time.** A red gate costs a run for each branch in the group, and about one gate
+  in eleven is red, which makes four the size with the least testing per branch.
+- **What is tested is the last commit**, the one main ends at. The commits before it are not tested
+  one by one.
+- **A branch that conflicts with the ones before it is left in the queue**, with a `group:` line, and
+  lands on its own next. So does a branch whose merge would need a decision.
+- **The gate is red** → rerun the failing file alone, as for one branch. Green → `land.ts <first>
+  --resume --gate-ok "<file> passed alone"` lands the whole group. Still red → the failing test and
+  each branch's diff usually name the branch: `mq requeue <first> --front`, `mq fail` that branch, and
+  land the others as a group. Not clear which one → land them one at a time.
+- **After it lands**, every branch has its own `landed:`, `ticket:` and `tell:` lines, and each is owed
+  its own message, `mq notified`, `tk land` and `mq roadmapped`.
 
 ## Where the gate runs
 

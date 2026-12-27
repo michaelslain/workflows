@@ -1,7 +1,7 @@
 // Landings in a scratch repo: the main checkout stays on main and clean while a merge is tested, and moves once.
 import { expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -45,10 +45,11 @@ function scratch(verdict = 'exit 0') {
     writeFileSync(join(repo, 'a.txt'), 'one\n')
     git('add', '-A')
     git('commit', '-qm', ':sunrise:')
-    const branch = (name: string, text: string) => {
+    const branch = (name: string, text: string, file = 'a.txt') => {
         git('switch', '-qc', name)
-        writeFileSync(join(repo, 'a.txt'), text)
-        git('commit', '-qam', `write ${name}`)
+        writeFileSync(join(repo, file), text)
+        git('add', file)
+        git('commit', '-qm', `write ${name}`)
         git('switch', '-q', 'main')
         const report = join(root, `${name}.md`)
         writeFileSync(report, 'done')
@@ -127,4 +128,55 @@ test('a landing is refused while the main checkout has edits, and when the folde
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('is not a worktree')
     expect(existsSync(join(s.repo, 'untracked.txt'))).toBe(true)
+}, 60_000)
+
+const gates = (s: ReturnType<typeof scratch>) => readdirSync(join(s.repo, '.claude/coord')).filter(f => f.startsWith('gate-')).length
+const states = (s: ReturnType<typeof scratch>) =>
+    Object.fromEntries((JSON.parse(readFileSync(join(s.repo, '.claude/coord/merge-queue.json'), 'utf8')).entries as { branch: string; state: string }[]).map(e => [e.branch, e.state]))
+
+test('a group is tested once and lands as one commit a branch, without the one that conflicts', () => {
+    const s = scratch()
+    const before = s.git('rev-parse', 'main')
+    s.branch('one', 'two\n')
+    s.branch('clash', 'other\n')
+    s.branch('two', 'b\n', 'b.txt')
+    const r = s.land('one', 'clash', 'two', '--subject', 'the first', '--subject', 'the clash', '--subject', 'the second')
+    expect(`${r.status} ${r.stdout}${r.stderr}`).toStartWith('0 ')
+    expect(r.stdout).toContain('clash left in the queue')
+    clean(s)
+    expect(s.git('log', '--reverse', '--format=%s', `${before}..main`)).toBe('the first\nthe second')
+    expect(s.git('show', '--name-only', '--format=', 'main')).toBe('b.txt')
+    expect(gates(s)).toBe(1)
+    expect(states(s)).toEqual({ one: 'landed', two: 'landed', clash: 'queued' })
+    expect(s.git('branch', '--format=%(refname:short)').split('\n')).toEqual(['clash', 'main'])
+}, 60_000)
+
+test('a red group leaves main as it was, and is landed once cleared or split up again', () => {
+    const s = scratch('exit 1')
+    const before = s.git('rev-parse', 'main')
+    s.branch('one', 'two\n')
+    s.branch('two', 'b\n', 'b.txt')
+    const r = s.land('one', 'two')
+    expect(r.status).toBe(2)
+    expect(r.stdout).toContain('mq requeue one --front, then land one, two one at a time')
+    expect(s.git('rev-parse', 'main')).toBe(before)
+    expect(s.land('two', '--resume').stdout).toContain('--resume names one')
+    expect(s.land('one', '--resume', '--gate-ok', 'a.test.ts passed alone').status).toBe(0)
+    clean(s)
+    expect(s.git('log', '--reverse', '--format=%s', `${before}..main`)).toBe('write one\nwrite two')
+    expect(states(s)).toEqual({ one: 'landed', two: 'landed' })
+}, 60_000)
+
+test('a group is stopped when one of its branches got new commits', () => {
+    const s = scratch('exit 1')
+    s.branch('one', 'two\n')
+    s.branch('two', 'b\n', 'b.txt')
+    s.land('one', 'two')
+    s.git('switch', '-q', 'two')
+    writeFileSync(join(s.repo, 'b.txt'), 'c\n')
+    s.git('commit', '-qam', 'more')
+    s.git('switch', '-q', 'main')
+    const r = s.land('one', '--resume', '--gate-ok', 'cleared')
+    expect(r.stdout).toContain('two has commits M lacks')
+    clean(s)
 }, 60_000)
