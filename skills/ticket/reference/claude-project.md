@@ -153,9 +153,11 @@ Check it yourself in the real app first, doing what a person would, and keep the
    and leave it uncommitted; have one `reviewer` agent (sonnet, effort high) read only that diff
    (`git diff`), with the findings and the branch's rules in its prompt. Fix what it finds, run the
    tests those lines reach, then commit both rounds together: one gate run, not one per round. That
-   last fix gets no review of its own. Changes made after the full review, the user's included, and a
-   merge of main are checked the same way, as a diff. A finding
-   that is wrong is answered with the evidence, not skipped.
+   last fix gets no review of its own, except a part that changes what is saved, moved or deleted, or who
+   may read it: before the commit, send that part's diff back to the same reviewer (`SendMessage`; a new
+   one when it is gone). Still wrong after that → step 5. Changes made after the full review, the user's
+   included, and a merge of main are checked the same way, as a diff. A finding that is wrong is answered
+   with the evidence, not skipped.
 4. A speed change also shows its number, before and after, measured the same way. No gain → it does
    not land; post the numbers and release the ticket.
 5. Finish. A problem the check found that has no small fix: in code this ticket added, take that part
@@ -166,7 +168,7 @@ Check it yourself in the real app first, doing what a person would, and keep the
 
 From the worktree, once everything is committed: `bun ~/.claude/skills/roadmap/scripts/finish.ts --name
 "<this session's name> [<session uuid>]"`, adding `--preview "<url>"` for a running story, `--not-done "<item
-numbers>"` and `--dropped "<n>: <their words>"` as `reference/finish.md` says, `--cleanup "<line>"`
+numbers>"`, `--dropped "<n>: <their words>"` and `--review "<who read the last fixes>"` as `reference/finish.md` says, `--cleanup "<line>"`
 for anything outside the worktree this session left (a scratch folder, a watcher). It builds the report,
 queues the branch and prints the message: send it with `SendMessage` to its `send to:` name, word for word.
 A `stop:` line means nothing was queued: do what it says. Anything it cannot carry goes after the message, in the same send (`reference/finish.md`). The roadmap thread lands it and replies

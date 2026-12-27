@@ -92,8 +92,10 @@ first). No Roadmap in this repo → stop here: the branch stays, committed, and 
    ```
    bun ~/.claude/skills/roadmap/scripts/finish.ts --name "<this session's name>" \
        [--preview "<url>"] [--not-done "2 3"] [--dropped "5: <their words>"] \
-       [--cleanup "<line>"]... [--kept "<line>"] [--priority]
+       --review "<who read the last fixes>" [--cleanup "<line>"]... [--kept "<line>"] [--priority]
    ```
+   `--review` is one line the landing goes by without asking: `every fix read by a reviewer`, or `last
+   fixes not read: <files, and what they change>`.
    It builds the report (branch, worktree, lock, merge dry run, ticket, Roadmap items, what still
    runs from the worktree, untracked files), queues it, and prints the message to send and the ✅
    block. One `--cleanup` line per thing this ticket left running or on disk that the script cannot

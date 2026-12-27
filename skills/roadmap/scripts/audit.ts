@@ -151,7 +151,8 @@ export function audit(now = Date.now()): string[] {
         if (age !== null && Math.min(age, awake) > STALL_MS && !(procs ??= processes()).some(p => p.cwd.includes(`/${t.branch}`) || p.cmd.includes(`/${t.branch}/`)))
             out.push(`audit: stalled ${t.ticket}: idle ${Math.round(age / 60_000)}m, not paused or waiting for the user // do: ask its session what it waits for, and nudge it on`)
     }
-    const live = new Set(running.map(t => t.branch).filter(Boolean) as string[])
+    // `landing` is the folder land.ts merges and tests in; its runs belong to the roadmap session
+    const live = new Set(['landing', ...(running.map(t => t.branch).filter(Boolean) as string[])])
     for (const p of processes()) {
         const wt = p.cwd.match(/\.claude\/worktrees\/([^/]+)/)?.[1]
         // another project's processes are its own roadmap session's to report

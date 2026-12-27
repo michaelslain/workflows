@@ -13,10 +13,11 @@ git worktree prune
 
 **At the start of repo work:** `git worktree list`. Leftovers → say so and offer to remove them, with facts. Deleting any other worktree is always confirmed by the user.
 
-**Abandoned means all four, shown with real output:**
+**Abandoned means all of these, shown with real output:**
 - `git -C <path> status --porcelain` is empty;
 - `git -C <path> rev-list --count <default>..HEAD` is 0 (non-zero: the directory can go, the branch stays; say which);
 - the branch is checked out nowhere else;
+- it is not `.claude/worktrees/landing`, the folder landings are merged and tested in, which is kept;
 - it is not locked. A locked worktree is live, however clean. Unlocked is not proof of abandonment either. A lock older than a day whose run is plainly over is listed as "stale lock?"; the user decides, you never unlock it yourself.
 
 `node_modules` is never a reason to keep a directory.

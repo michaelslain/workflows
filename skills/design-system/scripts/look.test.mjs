@@ -1,7 +1,12 @@
 // Run by `node --test` with the other script tests (node reads the .ts directly).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { crop, decodePng, diff, encodePng, storiesOf, unsteady } from './look.ts'
+import { crop, decodePng, diff, encodePng, storiesOf, unsteady, within } from './look.ts'
+
+test('a wait on something that never answers ends', async () => {
+    assert.equal(await within(new Promise(() => {}), 20), null)
+    assert.equal(await within(Promise.resolve('tab'), 1000), 'tab')
+})
 
 const blank = (w, h) => ({ w, h, px: new Uint8Array(w * h * 4).fill(255) })
 const dot = (img, x, y) => img.px.set([0, 0, 0, 255], (y * img.w + x) * 4)

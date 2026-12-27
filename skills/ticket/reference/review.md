@@ -33,9 +33,8 @@ run there. A probe never puts a window on the user's screen and never raises a s
 
 `git add -A`, then one `reviewer` agent, `model: opus`, `effort: high`, once per ticket. A hook refuses
 a second full review: fix what the first found, leave the fixes unstaged, and have a reviewer check
-only those (`git diff`; `reference/claude-project.md`, "No", step 3). Refused for lack of room though
-your reviewer has returned → send the fixes' diff to that same reviewer with `SendMessage`; never check
-your own fixes instead.
+only those (`git diff`; `reference/claude-project.md`, "No", step 3). `<base>` is what `git merge-base
+HEAD main` prints in the worktree now, never a sha copied from the plan or the main checkout's HEAD.
 
 ```
 Worktree: <absolute path>, branch <slug>, base <sha>. The change is not committed.

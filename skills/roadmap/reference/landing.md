@@ -10,8 +10,12 @@ Rules that hold throughout:
   only push.
 - **Each branch lands as exactly one ordinary commit on main.** It is merged first and collapsed
   after: never `git merge --squash` straight onto main, never a rebase.
-- **`main` never points at the unverified merge.** The merge is made on a detached HEAD; main moves
-  once, to the collapsed commit, after the gate passed.
+- **The merge is made and tested in the landing folder**, `<main checkout>/.claude/worktrees/landing`: a
+  locked worktree with HEAD detached, which `land.ts` makes on a project's first landing and keeps.
+  It is not a leftover: never remove it, and never work in it except to resolve a landing's conflict.
+- **The main checkout stays on `main` and clean, always.** Other programs read it, such as an installed
+  app that updates from the repo. It moves once per landing, by fast-forward to the collapsed commit,
+  after the gate passed. No session edits files there.
 - **Nothing is removed until the merge is verified.**
 
 ## The order of several branches
@@ -48,7 +52,9 @@ cleanup, `mq done`.
 ## By hand, when the project has no `mergeGate`
 
 1. `mq start <branch>`. The main checkout is clean (`git status`); stash anything in it and say so.
-2. `git switch --detach main`. No `git pull`.
+2. The landing folder: missing → `mk-worktree landing main`, then in it `git switch --detach main` and
+   `git branch -D landing`. There → in it `git reset -q --hard`, `git clean -fdq`, `git switch --detach
+   main`. No `git pull`. Steps 3 to 5 run in it.
 3. `git merge --no-ff <branch>`. Conflicts → the next section.
 4. `M=$(git rev-parse HEAD)`, then `mq note <branch> --m <M> --log <gate log>`.
 5. **Verify `M`**, all of:
@@ -65,19 +71,17 @@ cleanup, `mq done`.
 6. **Collapse**, only after step 5 passed:
    ```
    NEW=$(git commit-tree "$M^{tree}" -p "$M^1" -F <message file>)
-   git update-ref -m "land: collapse $M" refs/heads/main "$NEW" "$M^1"
-   git switch main
+   git -C <main checkout> merge --ff-only "$NEW"
    ```
    The message: a one-line subject for the branch as a whole in the user's commit style, then
    `squashed from <branch> (N commits)`, a blank line, and `git log --reverse --no-merges
-   --format='- %s' $M^1..$M^2`. No trailer. Then check: `HEAD^{tree}` equals `$M^{tree}`; HEAD has
-   one parent, `$M^1`; `git status --porcelain` is empty. Any of them false → `git update-ref
-   refs/heads/main "$M^1"`, report `$M`, stop.
+   --format='- %s' $M^1..$M^2`. No trailer. Before the last line, check: `$NEW^{tree}` equals
+   `$M^{tree}`, and `$NEW` has one parent, `$M^1`. Either false → report `$M`, stop; main has not moved.
 7. **Clean up** (below), then `mq done <branch> --sha <new main sha>`.
 
 ## Conflicts (`stop: conflict`)
 
-The merge is open on a detached HEAD.
+The merge is open in the landing folder; every command here runs in it.
 
 - For each conflicted file, read both sides and reconcile their intent. Never a blind `--ours` or
   `--theirs`. Remove every marker, `git add`, then `git diff --check` and `git status`.
@@ -91,14 +95,14 @@ The merge is open on a detached HEAD.
   was.
 - Then `land.ts <branch> --resume`.
 - **A conflict that cannot be resolved with confidence** goes back to the sender: `git merge
-  --abort`, `git switch main`, `mq fail <branch> --reason "conflicts: <files>"`, and the message
+  --abort`, `mq fail <branch> --reason "conflicts: <files>"`, and the message
   `merge queue: <branch> conflicts: <files>`.
 
 ## Red gate (`stop: red`)
 
-Rerun only the failing file, alone, once. Green → `land.ts <branch> --resume --gate-ok "<file>
+Rerun only the failing file, alone, once, in the landing folder. Green → `land.ts <branch> --resume --gate-ok "<file>
 passed alone"`. Still red → the sender fixes it (the loop's "Gate red"): its worktree and branch
-stay, this checkout goes back to `main`, `mq fail`, the message with the log path.
+stay, `mq fail`, the message with the log path. The landing folder is left as it is.
 
 ## Clean up
 

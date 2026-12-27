@@ -19,7 +19,8 @@
 //                                               why its UI is not ready to be shown: a design file its session never
 //                                               read, a box it draws itself, or a failing design check
 //   cloud.ts report T<n> --brief <the brief> [the flags of ui] [--not-done "2 3"] [--dropped "5: <their words>"]
-//                                               the message that says the ticket is built, for the roadmap thread;
+//               [--review "<who read the last fixes>"]
+//                                           the message that says the ticket is built, for the roadmap thread;
 //                                               refuses UI that `ui` refuses
 //   cloud.ts chrome                             put a launcher for the container's Chromium where tools look for
 //                                               Chrome, and print its path for CHROME
@@ -209,7 +210,8 @@ function report(ticket: string): string {
         `sha: ${head}`,
         `Merge:    ${dry.ok ? 'clean against main' : `conflicts with main in ${files.join(', ')}`} (${ahead} commits ahead)`,
         `Ticket:   ${[ticket, notDone ? `items ${notDone} not done` : 'all items done', dropped && `item ${dropped.replace(/^(\d+):\s*/, '$1 dropped by the user: "')}"`].filter(Boolean).join(', ')}`,
-        `Roadmap:  ${todo.length ? todo.join('\n          ') : 'none'}`,
+        `Review:   ${flag('review') ?? 'not said'}`,
+        `Roadmap:${todo.length ? todo.join('\n          ') : 'none'}`,
     ].join('\n')
 }
 

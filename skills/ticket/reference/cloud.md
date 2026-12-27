@@ -74,7 +74,7 @@ Something that only using it can show (a gesture, a drag, timing) is asked for w
 1. Commit as `reference/build.md` says. The clone has no commit gate installed, so the checks above are run
    before the commit, by hand.
 2. `git push -u origin <branch>`: this branch only, never `main`, never a pull request.
-3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--read` and `--uses` when it changes UI, and `--not-done` and `--dropped` as
+3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--read` and `--uses` when it changes UI, and `--review`, `--not-done` and `--dropped` as
    `reference/finish.md` says. It refuses uncommitted or unpushed work. Conflicts with main are resolved here first:
    merge `origin/main` in, run the tests again, push, report again.
 4. Send what it prints, word for word.

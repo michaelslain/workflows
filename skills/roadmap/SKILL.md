@@ -152,8 +152,8 @@ exits, or a subagent reports. Never while paused.
    in one line and keep going.
 4. **Land it with one command:** `bun ~/.claude/skills/roadmap/scripts/land.ts <branch> [--subject
    "<one line for the whole branch>"]`, run in the background. It does this step and step 5's Landed
-   path up to the message: mq start, the merge on a detached main, the gate with its verdict from the
-   log's last line, the collapse into one commit, the cleanup, `mq done`. Then send the `tell:`
+   path up to the message: mq start, the merge and its gate in the landing folder
+   (`.claude/worktrees/landing`, `reference/landing.md`), the verdict from the log's last line, the collapse into one commit, the cleanup, `mq done`. Then send the `tell:`
    message, run `mq notified`, and run the `ticket:` line. Otherwise it ends on one `stop:` line, and
    `~/.claude/skills/roadmap/reference/landing.md` says what to do for each: `conflict` (resolve,
    then `land.ts <branch> --resume`), `red` (step 5's Gate red; a failing file that passes alone →
@@ -172,9 +172,8 @@ exits, or a subagent reports. Never while paused.
      notes' Gates name; anything else is red. Test the last line only (`tail -n 1 <log> | grep -qF
      '<pass line>'`), never a grep over the whole log: a gate prints `passed` in earlier lines too.
    - **Gate red**, still red after one rerun of only the failing file → the sender fixes it, not a
-     subagent of this session. Leave its worktree and branch in place (no cleanup), put this
-     checkout back on `main` (`git merge --abort` if a merge is open, then `git switch main`),
-     then `mq fail <branch> --reason "<failing test files and names>" --log <gate log>`, and
+     subagent of this session. Leave its worktree and branch in place (no cleanup) and the
+     landing folder as it is (the next landing clears it), then `mq fail <branch> --reason "<failing test files and names>" --log <gate log>`, and
      message the sender:
      ```
      merge queue: <branch> did not land: <failing test files and test names>
@@ -184,8 +183,8 @@ exits, or a subagent reports. Never while paused.
      Then continue the loop with the other branches. When that sender queues it again,
      `mq add` has already made it a priority entry, and it goes right after the current merge.
    - **The branch moved mid-merge** (the ancestor check fails, or `rm-worktree` refuses because the
-     branch tip is not in `M`): the sender committed again. Before the collapse: `git switch main`
-     and `mq requeue <branch> --front`. After it: `mq done` (main has the older commits; `done`
+     branch tip is not in `M`): the sender committed again. Before the collapse:
+     `mq requeue <branch> --front`. After it: `mq done` (main has the older commits; `done`
      re-queues the branch when `mq add` marked it moved, otherwise run `mq requeue <branch> --front`).
      The next pick merges the newer tip.
    - **A conflict that cannot be resolved with confidence** → the same as a red gate, with
@@ -277,6 +276,12 @@ message, and this session claims, releases, drops, links and lands.
   in your session (/ticket, Follow-ups), then queue the branch again`, and `mq remove` it
   (after copying its `Roadmap:` lines, as below). A report that quotes the user stopping or parking
   them lands as usual, with `--keep-open`.
+- **A report's `Review:` line says who read the last fixes.** Go by it: never read the sender's transcript
+  or start a reviewer to find out. `not said`, or no such line → ask the sender once and land the others
+  meanwhile. Not read, on a part that changes what is saved, moved or deleted, or who may read it → not
+  landed yet: reply before `mq start`, `merge queue: <branch> changed <part> after its last review: have a
+  reviewer read that diff, then queue the branch again`, and `mq remove` it (after copying its `Roadmap:`
+  lines, as below). Not read, on anything else → land it.
 - **A report whose `Roadmap:` lines include a small fix** (a few lines the sender can make and
   verify in minutes: a wrong docs sentence, a typo, a one-line bug) is not landed yet either: reply
   before `mq start`, `merge queue: <branch> Roadmap line "<item>" is a small fix, so own work: make
@@ -373,19 +378,22 @@ green means a flake, so name it and push again. Still red:
 
 1. `mq push-end fail`. The queue holds: `mq start` refuses until the fix lands, and new branches
    still queue.
-2. Fix main directly, in the main checkout, on `main` (no worktree, no branch):
+2. Fix it in a worktree of its own, never in the main checkout: `mk-worktree main-fix main`. The main
+   checkout stays on `main` and clean, since other programs read it (an installed app that updates
+   from the repo refuses while it holds edits).
    - **This session is Opus 5.5 at high effort or above** (the model line in the system prompt,
      and a `/effort high`, `xhigh` or `max` in this conversation) → fix it yourself.
    - **Otherwise** → one `Agent` with `model: "opus"`, `effort: "high"`. Its prompt carries the
-     push log path and these rules: work in `<main checkout>` on `main`; keep working until the
+     push log path and these rules: work in `<main checkout>/.claude/worktrees/main-fix` on its
+     branch `main-fix`, never in the main checkout; keep working until the
      failing tests pass, and verify before reporting; commit once through the normal pre-commit
      gate, message about 50 chars, lowercase, at most three `+` parts, no Co-Authored-By trailer; never push,
      never `--no-verify` or a bypass the notes' Gates name (inline them); searches rooted at the repo; no browser tabs; do
      not launch reviewer subagents.
-3. When the fix is committed and `git status --porcelain` in the main checkout is empty: `mq fixed`,
-   then the loop. Never `mq fixed` with a dirty checkout: the next merge's `git stash` would take
-   the fixer's uncommitted edits. It lands anything that queued meanwhile,
-   then pushes.
+3. When the fix is committed and `git status --porcelain` in that worktree is empty, land it from the
+   main checkout: `git merge --ff-only main-fix`, `rm-worktree main-fix main`, `mq fixed`, then the
+   loop. The queue held, so main has not moved; if it did, `git rebase main` in the worktree first.
+   The loop lands anything that queued meanwhile, then pushes, and that push runs the full suite on the fix.
 
 ## STOP
 
@@ -393,7 +401,7 @@ When the user writes `STOP` in this session, pause everything and save it:
 
 1. **Stop this session's own work at a safe point.**
    - A merge before its collapse (main has not moved for it): `TaskStop` its gate,
-     `git merge --abort` if a merge is open, `git switch main`, `mq requeue <branch> --front`.
+     `mq requeue <branch> --front`.
    - A merge after its collapse (main moved; cleanup running): finish the cleanup, `mq done`.
    - A push: let it finish. A STOP never holds the push of what already landed.
    - A fixer subagent: `SendMessage` it to stop where it is and leave its edits uncommitted.
@@ -429,7 +437,7 @@ When the user writes `RESUME` (in this session, as the answer to Start step 2 in
    takes the ticket over ("Tickets" above).
 3. **Reconcile what is half done** ("Lost context" below), then the loop. Main recorded as being
    fixed: a fixer this session stopped gets `SendMessage` "continue"; with no live fixer, check
-   `git status` and `git log -1` on main, then start "When the push's tests fail" at step 2.
+   `git status` and `git log -1` in the `main-fix` worktree, then start "When the push's tests fail" at step 2.
 4. Reply `▶️ resumed`, with the `/ticket` prompts from step 2.
 
 ## After the computer slept
@@ -456,8 +464,8 @@ runs this section too, and restarts every other watcher this session kept.
 ## Lost context
 
 After a compaction, a restart or a RESUME, when you cannot say which step a `merging` entry is at,
-read the state instead of guessing: `mq show <branch>` (its `M` and gate log), `git rev-parse HEAD
-main`, `git status`.
+read the state instead of guessing: `mq show <branch>` (its `M` and gate log), then `git rev-parse HEAD
+main` and `git status` in the landing folder (`.claude/worktrees/landing`), which HEAD means below.
 
 | state | do |
 |---|---|
@@ -467,7 +475,7 @@ main`, `git status`.
 | `mq status` shows `roadmap pending: <b> (<sha>), sender not told it landed` | message the sender `merge queue: <b> landed on main as <sha>`, then `mq notified <b>`; then the row below |
 | `mq status` shows `roadmap pending: <b> (<sha>)` | the landing's Roadmap work is not done: `tk land T<n> --branch <b> --sha <sha>` if `tk show T<n>` still has it `in progress`, then `TICKET add` with the report's `Roadmap:` lines (`mq show <b>`) and the kept-open items, then `mq roadmapped <b>` |
 | a push is recorded as running and no task of this session runs it | it died: `mq push-end cancel` |
-| anything else, or no `M` | `git merge --abort` if a merge is open, `git switch main`, `mq requeue <branch> --front` |
+| anything else, or no `M` | `mq requeue <branch> --front` |
 
 ## OVERRIDE
 

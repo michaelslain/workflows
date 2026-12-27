@@ -199,7 +199,7 @@ function chromePath(): string {
     return found
 }
 
-type Browser = { port: number; stop: () => void; newTab: () => Promise<string> }
+type Browser = { port: number; stop: () => void; newTab: () => Promise<string>; gone?: boolean }
 /** One headless Chrome for the whole sweep; every frame is a tab of it. */
 async function openBrowser(chrome: string, dir: string): Promise<Browser> {
     const profile = join(dir, '.look-profile')
@@ -240,16 +240,29 @@ async function openBrowser(chrome: string, dir: string): Promise<Browser> {
     throw new Error('look: Chrome did not start')
 }
 
-/** One frame of a page, in a tab of its own, taken once two pictures in a row are the same. */
-async function shoot(b: Browser, url: string, file: string, size: [number, number], timeoutMs: number): Promise<string | null> {
-    let tab: string | undefined
-    let ws: WebSocket | undefined
+/** What `p` gives, or null when it has given nothing after `ms`. */
+export function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
     let timer: ReturnType<typeof setTimeout> | undefined
+    return Promise.race([p, new Promise<null>(r => (timer = setTimeout(() => r(null), ms)))]).finally(() => clearTimeout(timer))
+}
+
+/** One frame of a page, in a tab of its own, taken once two pictures in a row are the same. Every wait on
+ *  Chrome has a limit: one that stopped answering (the computer slept) would hold the sweep, and the
+ *  machine room it runs in, for good. */
+async function shoot(b: Browser, url: string, file: string, size: [number, number], timeoutMs: number): Promise<string | null> {
+    if (b.gone) return 'chrome stopped answering; shoot this one again'
+    let tab: string | null = null
+    let ws: WebSocket | undefined
     try {
-        tab = await b.newTab()
+        tab = await within(b.newTab(), timeoutMs)
+        if (tab === null) {
+            b.gone = true
+            return `chrome stopped answering: no tab after ${timeoutMs / 1000}s; shoot this one again`
+        }
         if (!tab) return 'chrome opened no tab'
         const sock = (ws = new WebSocket(`ws://127.0.0.1:${b.port}/devtools/page/${tab}`))
-        await new Promise((ok, no) => ((sock.onopen = ok), (sock.onerror = no)))
+        const open = new Promise<true>((ok, no) => ((sock.onopen = () => ok(true)), (sock.onerror = () => no(new Error('its tab refused a connection')))))
+        if (!(await within(open, timeoutMs))) return `no connection to its tab after ${timeoutMs / 1000}s`
         let n = 0
         const wait = new Map<number, (v: { data?: string }) => void>()
         let loaded = () => {}
@@ -288,16 +301,15 @@ async function shoot(b: Browser, url: string, file: string, size: [number, numbe
             }
             return last
         })()
-        const data = await Promise.race([frame, new Promise<null>(r => (timer = setTimeout(() => r(null), timeoutMs)))])
+        const data = await within(frame, timeoutMs)
         if (!data) return `no frame after ${timeoutMs / 1000}s`
         writeFileSync(file, Buffer.from(data, 'base64'))
         return null
     } catch (e) {
         return `chrome gave no frame: ${(e as Error).message}`
     } finally {
-        clearTimeout(timer)
         ws?.close()
-        if (tab) await fetch(`http://127.0.0.1:${b.port}/json/close/${tab}`).catch(() => {})
+        if (tab) await fetch(`http://127.0.0.1:${b.port}/json/close/${tab}`, { signal: AbortSignal.timeout(5000) }).catch(() => {})
     }
 }
 

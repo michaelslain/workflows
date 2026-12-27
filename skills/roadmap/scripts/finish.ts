@@ -5,7 +5,8 @@
 //
 // usage, from the ticket's worktree, after its last commit:
 //   bun finish.ts --name "<this session's name>" [--preview "<url>"] [--not-done "2 3"]
-//                 [--dropped "5: <their words>"] [--cleanup "<line>"]... [--kept "<line>"] [--priority]
+//                 [--dropped "5: <their words>"] [--review "<who read the last fixes>"]
+//                 [--cleanup "<line>"]... [--kept "<line>"] [--priority]
 //
 // It prints the message to send (`send to:` then the text, between `---` lines) and the ✅ block to
 // reply with. Stops with one `stop:` line, having queued nothing, when the worktree has uncommitted
@@ -132,6 +133,7 @@ const report = [
     `Merge:    ${merge} (${ahead} commits ahead)`,
     `Preview:  ${preview}`,
     `Ticket:   ${ticketLine}`,
+    `Review:   ${flag('review') ?? 'not said'}`,
     `Roadmap:  ${roadmap.length ? roadmap.join('\n          ') : 'none'}`,
     `Cleanup:  ${cleanup.join('\n          ')}`,
     ...(flag('kept') ? [`Kept:     ${flag('kept')}`] : []),

@@ -1,0 +1,130 @@
+// Landings in a scratch repo: the main checkout stays on main and clean while a merge is tested, and moves once.
+import { expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const DIR = import.meta.dir
+
+/** A repo with one commit on main, and a gate that records what the main checkout looks like while it runs. */
+function scratch(verdict = 'exit 0') {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'land-test-')))
+    const repo = join(root, 'repo')
+    mkdirSync(repo)
+    mkdirSync(join(root, 'projects/blank'), { recursive: true })
+    const env: Record<string, string | undefined> = {
+        ...process.env,
+        TK_PROJECTS: join(root, 'projects'),
+        TK_PROJECT: 'blank',
+        TK_REPO: '',
+        TK_VAULT: '',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_AUTHOR_NAME: 't',
+        GIT_AUTHOR_EMAIL: 't@example.com',
+        GIT_COMMITTER_NAME: 't',
+        GIT_COMMITTER_EMAIL: 't@example.com',
+    }
+    const git = (...a: string[]) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8', env }).stdout.trim()
+    const seen = join(root, 'seen')
+    writeFileSync(
+        join(root, 'projects/blank/project.json'),
+        JSON.stringify({
+            name: 'Blank',
+            repo,
+            vault: root,
+            base: 'Roadmap.base.jsonl',
+            mergeGate: {
+                cmd: `(git -C '${repo}' symbolic-ref --short HEAD; git -C '${repo}' status --porcelain; git -C '${repo}' rev-parse HEAD; pwd; cat a.txt) > '${seen}'; echo "${verdict}"`,
+                pass: ['exit 0'],
+            },
+        }),
+    )
+    git('init', '-q', '-b', 'main')
+    writeFileSync(join(repo, '.gitignore'), '.claude/\n')
+    writeFileSync(join(repo, 'a.txt'), 'one\n')
+    git('add', '-A')
+    git('commit', '-qm', ':sunrise:')
+    const branch = (name: string, text: string) => {
+        git('switch', '-qc', name)
+        writeFileSync(join(repo, 'a.txt'), text)
+        git('commit', '-qam', `write ${name}`)
+        git('switch', '-q', 'main')
+        const report = join(root, `${name}.md`)
+        writeFileSync(report, 'done')
+        const r = spawnSync('bun', [join(DIR, 'mq.ts'), 'add', '--branch', name, '--worktree', repo, '--from', 'x', '--session-id', 'x', '--report-file', report], { cwd: repo, encoding: 'utf8', env })
+        expect(`${r.status} ${r.stderr}`).toBe('0 ')
+    }
+    const land = (...a: string[]) => spawnSync('bun', [join(DIR, 'land.ts'), ...a], { cwd: repo, encoding: 'utf8', env })
+    return { repo, landing: join(repo, '.claude/worktrees/landing'), git, seen, branch, land, env }
+}
+const clean = (s: ReturnType<typeof scratch>) => {
+    expect(s.git('symbolic-ref', '--short', 'HEAD')).toBe('main')
+    expect(s.git('status', '--porcelain')).toBe('')
+}
+
+test('a landing tests the merge in its own folder and moves main once, to one commit', () => {
+    const s = scratch()
+    const before = s.git('rev-parse', 'main')
+    s.branch('first', 'two\n')
+    const r = s.land('first')
+    expect(`${r.status} ${r.stdout}${r.stderr}`).toStartWith('0 ')
+    expect(readFileSync(s.seen, 'utf8')).toBe(`main\n${before}\n${s.landing}\ntwo\n`)
+    clean(s)
+    expect(s.git('rev-list', '--count', `${before}..main`)).toBe('1')
+    expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('two\n')
+    expect(s.git('branch', '--format=%(refname:short)').split('\n')).toEqual(['main'])
+    // the next one reuses the folder, whatever a test left in it
+    writeFileSync(join(s.landing, 'left.txt'), 'x')
+    writeFileSync(join(s.landing, 'a.txt'), 'edited by a test\n')
+    s.branch('second', 'three\n')
+    expect(s.land('second').status).toBe(0)
+    expect(existsSync(join(s.landing, 'left.txt'))).toBe(false)
+    expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('three\n')
+}, 60_000)
+
+test('a red gate leaves the main checkout as it was, and --resume lands it once cleared', () => {
+    const s = scratch('exit 1')
+    const before = s.git('rev-parse', 'main')
+    s.branch('red', 'two\n')
+    const r = s.land('red')
+    expect(r.status).toBe(2)
+    expect(r.stdout).toContain('stop:    red')
+    clean(s)
+    expect(s.git('rev-parse', 'main')).toBe(before)
+    expect(s.land('red', '--resume', '--gate-ok', 'a.test.ts passed alone').status).toBe(0)
+    clean(s)
+    expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('two\n')
+}, 60_000)
+
+test('a conflict is open in the landing folder only, and lands after it is resolved there', () => {
+    const s = scratch()
+    s.branch('ours', 'ours\n')
+    s.branch('theirs', 'theirs\n')
+    expect(s.land('ours').status).toBe(0)
+    const r = s.land('theirs')
+    expect(r.status).toBe(2)
+    expect(r.stdout).toContain('stop:    conflict: a.txt')
+    clean(s)
+    writeFileSync(join(s.landing, 'a.txt'), 'both\n')
+    const sh = spawnSync('sh', ['-c', 'git add a.txt && M=$(git commit-tree "$(git write-tree)" -p HEAD -p theirs -m "merge theirs") && git reset -q --hard "$M"'], { cwd: s.landing, encoding: 'utf8', env: s.env })
+    expect(`${sh.status} ${sh.stderr}`).toBe('0 ')
+    expect(s.land('theirs', '--resume').status).toBe(0)
+    clean(s)
+    expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('both\n')
+}, 60_000)
+
+test('a landing is refused while the main checkout has edits, and when the folder is not a worktree', () => {
+    const s = scratch()
+    s.branch('late', 'two\n')
+    writeFileSync(join(s.repo, 'a.txt'), 'mine\n')
+    expect(s.land('late').stdout).toContain('uncommitted changes')
+    expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('mine\n')
+    s.git('checkout', '-q', 'a.txt')
+    mkdirSync(s.landing, { recursive: true })
+    writeFileSync(join(s.repo, 'untracked.txt'), 'keep\n')
+    const r = s.land('late')
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('is not a worktree')
+    expect(existsSync(join(s.repo, 'untracked.txt'))).toBe(true)
+}, 60_000)

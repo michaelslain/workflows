@@ -353,8 +353,8 @@ function testSlots(): number {
     return n >= 1 ? n : 2
 }
 
-/** A run from this checkout is the roadmap session's own merge or push, already inside its estimate. */
-const ours = (r: LockRun) => r.cwd === mainDir
+/** A run from the main checkout or the landing folder is the roadmap session's own push or merge, already inside its estimate. */
+const ours = (r: LockRun) => r.cwd === mainDir || r.cwd === join(mainDir, '.claude/worktrees/landing')
 
 /** Expected time before the roadmap session's next test run gets the lock: what other checkouts' holder has
  *  left, plus every other checkout's waiter. */
