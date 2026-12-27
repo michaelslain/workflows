@@ -38,8 +38,6 @@ li:last-child{border:0}
 #pc .bar{display:block;position:relative}#pc .bar i{background:var(--soft)}#pc .go .bar i{background:var(--go)}#pc .you .bar i{background:var(--you)}#pc .bad .bar i{background:var(--bad)}#pc .you b{color:var(--you)}#pc .bad b{color:var(--bad)}#pc .bar i.stop{position:absolute;top:0;width:2px;background:var(--bad)}
 #stale{margin:14px 0 0;color:var(--you)}
 #use{margin:8px 0 0;color:var(--soft);font-size:13px}
-#app{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:var(--radius,8px);padding:7px 12px;margin:14px 0 0;cursor:pointer}
-#app:hover{border-color:var(--soft)}#app:focus-visible{outline:2px solid var(--go);outline-offset:2px}
 body{container-type:inline-size}
 /* in a dashboard tile: the tile's own margins, and two columns of sections once it is wide */
 :host main{max-width:none;margin:0;padding:12px 18px 14px}
@@ -55,7 +53,6 @@ body{container-type:inline-size}
 :host([data-paper]) li{padding:0;border:0;row-gap:0}
 :host([data-paper]) .links a{padding:0}
 :host([data-paper]) .where{margin:0;line-height:calc(var(--u) - 2px)}
-:host([data-paper]) #app{margin:var(--u) 0 0;padding:0 12px;line-height:calc(var(--u) - 2px)}
 @container(min-width:900px){:host([data-paper]) #body{column-gap:calc(2*var(--u))}:host([data-paper]) #body h2{margin:0;padding-top:var(--u)}}
 /* alone in the dashboard: one straight list, at a width that reads */
 :host([data-solo]) main{max-width:calc(44*var(--u,24px))}
@@ -72,7 +69,6 @@ body{container-type:inline-size}
 <p id="stale" hidden></p>
 <div id="pc" hidden></div>
 <p id="use" hidden></p>
-<button id="app" hidden></button>
 <div id="body"></div>
 </main><script>{
 const $=id=>document.getElementById(id), MIN=60000, STALE=12*MIN
@@ -161,35 +157,6 @@ setInterval(draw,20000)
   if(!db)return fail('This view cannot read the data. Open the page signed in.')
   db.doc('dashboard/now').onSnapshot(s=>{clearTimeout(timer);if(!s.exists)return fail('It fills in once the roadmap thread runs on the Mac.');doc=s.data();draw()},()=>fail('The data could not be read. Reopen the page to try again.'))
 }).catch(()=>fail('The data could not be read. Reopen the page to try again.'))
-
-// The same page as its own small window: installed from here, then kept on top at the right edge.
-const FLOAT={alwaysOnTop:true,width:380,height:760,minWidth:280,minHeight:320}
-const offer=(label,act)=>{const b=$('app');b.hidden=!label;b.textContent=label??'';b.onclick=act??null}
-function icon(){
-  const c=document.createElement('canvas');c.width=c.height=256
-  const x=c.getContext('2d');x.fillStyle='#1b1b1b';x.beginPath();x.roundRect(16,16,224,224,52);x.fill()
-  ;[['#ffac70',120],['#7fd1a0',88],['#ececec',136]].forEach(([color,w],i)=>{x.fillStyle=color;x.beginPath();x.roundRect(60,74+i*44,w,20,10);x.fill()})
-  return c.toDataURL('image/png')
-}
-async function inWindow(desktop){
-  desktop.app.dock.setIcon(icon()).catch(()=>{})
-  const float=async()=>{
-    const r=await desktop.window.setOptions(FLOAT)
-    if(r.applied==='next_open')offer('Quit and reopen this window to keep it on top')
-    else{offer();if(!r.reloading)await desktop.window.place({anchor:'top_right',margin:12}).catch(()=>{})}
-  }
-  const {applied}=await desktop.window.getOptions()
-  if(applied.alwaysOnTop)return
-  const ask=()=>float().catch(()=>offer('Keep on top',ask))
-  if(await desktop.permissions.state('overlay')==='granted')ask();else offer('Keep on top',ask)
-}
-async function inClaude(install){
-  const state=await install.state()
-  if(state==='available')offer('Open as its own window',async()=>{if(await install.request()==='installed')inClaude(install)})
-  else if(state==='installed'&&install.open)offer('Open the Roadmap window',()=>install.open())
-  else offer()
-}
-if(window.claude)claude.use('desktop').then(d=>d?.window?inWindow(d):d?.install&&inClaude(d.install)).catch(()=>{})
 }
 // cmd/ctrl with + and - change the text size, 0 puts it back; this browser remembers it
 {const KEY='roadmap-zoom',set=z=>{z=Math.min(2,Math.max(.6,Math.round(z*10)/10));document.documentElement.style.zoom=z;try{localStorage.setItem(KEY,z)}catch{};return z}

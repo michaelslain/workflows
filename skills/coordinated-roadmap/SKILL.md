@@ -246,8 +246,8 @@ The same facts and estimates show in three places, all read through `roadmap/scr
 - **The dashboard page**, an artifact in the Claude project, which the user keeps open beside the project
   chat. It lists what waits for them, with the links to open (`tk waits --link`), what is being built and for how long, the merge queue, what is
   next, what landed today, the computer's CPU, load, memory and disk, and the week's usage: the share used, when
-  it resets, the points used an hour, and whether that rate lasts until the reset. Its button opens it as its own window, which can stay on top of the app;
-  a mod's panel cannot draw on a Claude project's page.
+  it resets, the points used an hour, and whether that rate lasts until the reset.
+  A mod's panel cannot draw on a Claude project's page.
 - **A panel beside the roadmap thread**, when that thread is open in the Claude app's Code tab.
   `/roadmap-dash` opens it again after it is closed.
 - **`dash.ts` in a terminal**, as with `/roadmap`.
@@ -285,7 +285,7 @@ on: `null` is plain, `"graph-paper"` a ruled grid. `font` is the project's own t
 With `dashboardPage` null, the roadmap thread makes the artifact at its start:
 `bun ~/.claude/skills/coordinated-roadmap/scripts/panels.ts stage` copies the shell and every panel's page into the repo's
 `.claude/coord/dashboard/` and prints the file list; publish those files as a private artifact titled `Roadmap`, declare on
-it `db` with one rule (path `""`, read `view`, write `owner`) and `desktop` with `{}`, save the slug, commit it, and post the page in
+it `db` with one rule (path `""`, read `view`, write `owner`), save the slug, commit it, and post the page in
 the thread. After a change to `panels` or to a panel's page, stage and publish the files again to the same artifact.
 
 **On a phone** (a window narrower than 700px) a panel is drawn at the phone's width and its host carries `data-phone`. A project's own panel
