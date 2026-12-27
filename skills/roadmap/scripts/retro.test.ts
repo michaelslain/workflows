@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { workedIn } from './away.ts'
 import { changedIn, cut, deepDue, fence, mediansOf, signalsOf, stagesIn, verdict } from './retro.ts'
 
 test('a report changed something when its Changes section names a workflow file', () => {
@@ -14,6 +15,8 @@ test('the cut is the amount of work that best separates runs that changed someth
 test('stage lines give minutes per stage, the last ending at the landing', () => {
     const run = 'eta: 1 x\nstage: 600 plan\nstage: 1200 build\nstage: 3000 review\n'
     expect(stagesIn(run, 3600_000).map(s => [s.stage, s.minutes])).toEqual([['plan', 10], ['build', 30], ['review', 10]])
+    // a wait for the user inside the build is not build time
+    expect(stagesIn(run, 3600_000, (a, b) => workedIn(a, b, [[1500_000, 2700_000]])).map(s => s.minutes)).toEqual([10, 10, 10])
 })
 
 test('signals: an interruption, an outlier, two trips back from review, a repeated fault, an open request', () => {

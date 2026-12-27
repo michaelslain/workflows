@@ -237,7 +237,7 @@ export function lessWork(waits: Span[], work: Span[]): Span[] {
 
 /** When no work on this branch could happen: the computer away, or the ticket waiting for the user while
  *  its session did nothing. */
-const idleSpans = (branch: string | undefined, now = Date.now(), session?: string) => {
+export const idleSpans = (branch: string | undefined, now = Date.now(), session?: string) => {
     const waits = branch ? waitsIn(runFile(branch), now) : []
     const id = sid(session)
     return merge([...awaySpans(), ...(waits.length && id ? lessWork(waits, turnSpans(id)) : waits)])

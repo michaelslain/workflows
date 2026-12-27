@@ -373,8 +373,11 @@ main` to learn what reached the remote, and `mq push-end cancel`.
 
 ## When the push's tests fail
 
-The pre-push hook's full suite failed, so main itself is red. Rerun only the failing file once;
-green means a flake, so name it and push again. Still red:
+The pre-push hook's full suite failed, so main itself is red. Rerun only the failing file once.
+Green means it fails only sometimes: `mq push-end cancel`, push again, and have it fixed now, not the
+next time it costs a push. One agent with step 2's brief works on a small branch of its own off `main`,
+finds out first whether the test or the app is at fault, and its branch is queued like any other; landings and
+pushes go on meanwhile. Still red:
 
 1. `mq push-end fail`. The queue holds: `mq start` refuses until the fix lands, and new branches
    still queue.

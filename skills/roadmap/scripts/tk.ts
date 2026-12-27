@@ -46,7 +46,8 @@
 //                                            `dropped:`, never for TICKET add); --dropped needs --reason, a
 //                                            number in both lists is refused. With a T<n> that was recorded on
 //                                            another branch it lands anyway and prints `note: T<n> was
-//                                            recorded on <old branch>`. No ticket on <b> → says so, exit 0
+//                                            recorded on <old branch>`. No ticket on <b> → says so, exit 0.
+//                                            Refused while the merge queue still holds <b> unlanded
 //   tk release T<n>                          in progress → queued, top of the queue
 //   tk ask T<n> --question "<question>"      → question: it needs the user's answer before it starts
 //   tk block T<n> --on "<what>"              → waiting: it needs something outside first (a release, an
@@ -1154,6 +1155,11 @@ async function main(): Promise<void> {
         const given = process.argv[3]?.startsWith('--') ? undefined : process.argv[3]
         const branch = flagOf('branch') ?? die('--branch required: the branch that landed')
         const sha = flagOf('sha') ?? die('--sha required')
+        const queue = join(COORD, 'merge-queue.json')
+        const held = existsSync(queue)
+            ? (JSON.parse(readFileSync(queue, 'utf8')) as { entries?: { branch: string; state: string }[] }).entries?.find(e => e.branch === branch)
+            : undefined
+        if (held && held.state !== 'landed') die(`${branch} is ${held.state} in the merge queue, so it has not landed: read how its landing ended first (mq done comes before tk land)`)
         const keepRaw = numList(flagOf('keep-open'))
         const dropRaw = numList(flagOf('dropped'))
         const reason = cleanReason(flagOf('reason'))

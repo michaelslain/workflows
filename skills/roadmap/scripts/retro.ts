@@ -92,7 +92,7 @@ const fitted = (): { work: number } => {
 // ---- what landed, per stage
 export type StageTime = { stage: string; minutes: number; tokens: number }
 /** Minutes a ticket spent in each stage, from its run file's `stage: <epoch> <stage>` lines; a stage ends
- *  where the next begins, the last where the ticket landed. `worked` leaves out time away from the machine. */
+ *  where the next begins, the last where the ticket landed. `worked` leaves out time away and waiting for the user. */
 export function stagesIn(runFile: string, landedAt: number, worked = (a: number, b: number) => b - a): { stage: string; from: number; to: number; minutes: number }[] {
     const marks = [...runFile.matchAll(/^stage: (\d+) (\w+)$/gm)].map(m => ({ at: Number(m[1]) * 1000, stage: m[2] }))
     return marks.map((m, i) => {
@@ -113,12 +113,15 @@ async function landedSince(since: number): Promise<{ landed: Landed[]; all: { mo
     const S = await import('./state.ts')
     const cols = S.readTickets()
     const done = (cols?.flatMap(c => c.tickets) ?? []).filter(t => t.landedAt && t.started)
-    const minutes = (t: (typeof done)[number]) => Math.round(workedIn(Date.parse(t.started!), Date.parse(t.landedAt!)) / MIN)
+    // the same count as numbers.ts: a ticket that waited hours for an answer is not a slow one
+    const idle = (t: (typeof done)[number]) => S.idleSpans(t.branch, Date.parse(t.landedAt!), t.session)
+    const minutes = (t: (typeof done)[number]) => Math.round(workedIn(Date.parse(t.started!), Date.parse(t.landedAt!), idle(t)) / MIN)
     const landed = done
         .filter(t => Date.parse(t.landedAt!) > since)
         .map(t => {
             const run = t.branch && existsSync(join(S.REPO, '.claude/bust', `${t.branch}.md`)) ? readFileSync(join(S.REPO, '.claude/bust', `${t.branch}.md`), 'utf8') : ''
-            const spans = stagesIn(run, Date.parse(t.landedAt!), workedIn)
+            const away = idle(t)
+            const spans = stagesIn(run, Date.parse(t.landedAt!), (a, b) => workedIn(a, b, away))
             const id = S.sid(t.session) ?? null
             const tokens = spans.map(() => 0)
             let interrupts = 0
