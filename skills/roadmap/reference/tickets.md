@@ -77,6 +77,9 @@ names, not a transcript of it, and take exactly the items they name.
 
 `TICKET add` with no items is a re-sort: the same steps with an empty items file.
 
+0. **A big idea is written up before it is split.** An item whose parts take more than one ticket, or that adds a surface or
+   subsystem the project does not have, follows `reference/ideas.md` first: two short pages the user approves, then its
+   parts come back here as items.
 1. **Write each item as a goal, one line, ending in its source** (`(from: <where> <date> p<N>)`,
    `(from: <slug>)` for a branch's follow-up, or `(from: chat)`), one per line in an items file.
    The Roadmap keeps goals, never plans. A goal says, in this order and only as far as each is
@@ -115,6 +118,8 @@ session builds on one branch through /ticket. Current Roadmap (JSON): <tk list -
    that waits for something the others do not, and one so urgent it must land before the rest. A
    ticket stays what one session builds; more than that splits.
    You may also regroup existing queued items. Never touch in-progress or landed tickets.
+   Items that name the same idea, `(idea: <name>)`, are the parts of one thing: keep them in the order their text
+   gives, one ticket a part or neighbours together, the later ones "after" the earlier.
    A new item that a queued or in-progress ticket already holds is not placed: list it under
    "already" with that ticket. A queued ticket that touches the same part of the app as an
    in-progress ticket carries "after":"T<n>" for that ticket. Never reword, merge or drop an item.

@@ -129,6 +129,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { dirname, join } from 'node:path'
 import { withFileLock } from './lock.ts'
 import { changesMarkup, drawnBoxes, lookProblem, uiFiles, unread } from './uiChange.ts'
+import { notesFor } from './idea.ts'
 import { COLUMNS, isTicketId, project, QUEUED, ticketIdsIn, ticketNum, type Queued } from './project.ts'
 
 const PROJECT = (() => {
@@ -994,6 +995,7 @@ async function main(): Promise<void> {
         if (t.status !== 'in progress' || t.branch !== branch)
             die(`${t.ticket} is ${t.status}${t.branch ? ` on ${t.branch}` : ''}, not in progress on ${branch}; claim it first`)
         mkdirSync(TICKETS, { recursive: true })
+        const ideas = notesFor(project(), (t.items ?? '').split('\n').filter(l => ITEM_RE.test(l) && openTexts(l).length).join('\n'))
         const file = join(TICKETS, `${t.ticket}.md`)
         // a rewrite keeps what a session recorded on the file: where it resumes, its stage, its plan
         const keep = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(l => /^(Resume|Doing|Plan|Thread): /.test(l)) : []
@@ -1010,6 +1012,8 @@ async function main(): Promise<void> {
                 (t.items ?? '').split('\n').filter(l => ITEM_RE.test(l) && openTexts(l).length).join('\n'),
                 '',
                 ...(t.why ? [`Why it ranks here: ${t.why}`, ''] : []),
+                ...ideas.problems.map(w => `Ask the roadmap session before building: ${w}.\n`),
+                ...ideas.notes.flatMap(i => [`# The idea this ticket is part of: ${i.name}`, '', i.text, '']),
             ].join('\n'),
         )
         const words = modeOf(t) === 'default' ? '' : `${modeOf(t)} `

@@ -67,6 +67,10 @@ and the requests file. A line that is not is left, and its request is closed wit
 | a path, the Roadmap's location, push on or off, what a UI ticket must pass | the overlay's `project.json` |
 | a repo's gates, bypasses, test lock, ranking rule, design files, docs gate | the overlay's `project.md`, in the section that owns it |
 | a repo's links to try, what has nothing to try, its cap | the overlay's `coordinated.{json,md}` |
+| how a kind of thing is checked by using it | `skills/ticket/verify/<name>.md` for every project, the overlay's `verify/` for one; `verify.ts` picks them |
+| a check that repeats every few days | the overlay's `routines/<name>.md`; `routines.ts` says which is due and runs it |
+| what a big idea needs before it becomes tickets | `skills/roadmap/reference/ideas.md`, `idea.ts` |
+| who a project is for, what it protects and from whom | the overlay's `product.md` and `security.md` |
 | a new kind of fact every project must supply | the section or key in `skills/roadmap/template/`, the tables in `skills/roadmap-ticket-init/SKILL.md`, a default in `project.ts`, then the engine text that reads it; `project.ts sync` adds it to each overlay as `none` or the default |
 | what this system is, for a person or another machine | `WORKFLOW.md` |
 

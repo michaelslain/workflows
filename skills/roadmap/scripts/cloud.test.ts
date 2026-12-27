@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, ownTranscript, remoteBranch, slugOf, unnamed } from './cloud.ts'
+import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, ownTranscript, remoteBranch, slugOf, unnamed, withinBrief } from './cloud.ts'
 import { cloudBlockers, type Project } from './project.ts'
 import { unread } from './uiChange.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -37,6 +37,12 @@ test('a brief holds the open items and the notes, not the finished ones', () => 
 test('what the notes and items name on this machine travels along', () => {
     expect(named('see `~/.claude/roadmap-projects/demo/goals.md` and roadmap-projects/demo/project.md, roadmap-projects/other/x.md', 'demo')).toEqual(['goals.md'])
     expect(localFiles('- [ ] a (from: `~/Documents/a b.pdf`), `core/src/x.ts`')).toEqual(['~/Documents/a b.pdf'])
+})
+
+test('a private file is named by where the brief holds it, not by a path the cloud lacks', () => {
+    const at = 'under "# goals.md")'
+    for (const path of ['~/.claude', `${homedir()}/.claude`]) expect(withinBrief(`read \`${path}/roadmap-projects/demo/goals.md\` first`, 'demo', ['goals.md'])).toBe(`read \`goals.md (whole in this brief, ${at}\` first`)
+    expect(withinBrief('~/.claude/roadmap-projects/demo/panel.html', 'demo', ['goals.md'])).toBe('~/.claude/roadmap-projects/demo/panel.html')
 })
 
 test('follow-ups are read from the plans of the clone', () => {

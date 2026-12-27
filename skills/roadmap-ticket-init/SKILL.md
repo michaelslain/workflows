@@ -172,6 +172,20 @@ The memory dir is `~/.claude/projects/<repo path, / as ->/memory`
 `ls ~/.claude/projects | grep <repo folder name>` shows it; take the name without a `.<hash>`
 suffix. List it even when it does not exist yet.
 
+## The files a project may add
+
+None is needed to start; each is made when the project has something to put in it.
+
+| in the overlay | holds | read by |
+|---|---|---|
+| `product.md` | who the project is for, what they come for, what is decided and what is open | every ticket before its plan |
+| `security.md` | what is protected and from whom, what every change keeps, what is accepted on purpose | every ticket before its plan, and the security reviewer |
+| `verify/<name>.md` | how to check one kind of thing in this project by using it; `paths:` and `when:` at the top | a ticket's Review stage, through `verify.ts` |
+| `routines/<name>.md` | a check that repeats every few days; `every:`, `model:`, `effort:` and `minutes:` at the top | the roadmap session, through `routines.ts` |
+
+They are private: they reach a cloud ticket inside its brief and never go in a repo. A page an agent wrote says it is a draft until the user
+has read it.
+
 ## The coordinated notes file
 
 `roadmap-projects/<slug>/coordinated.md` has these sections, under `# <name>: coordinated roadmap notes`:

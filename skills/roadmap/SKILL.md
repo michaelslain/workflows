@@ -208,6 +208,11 @@ exits, or a subagent reports. Never while paused.
    main checkout is missing or older than 24 hours: run each review the notes' `## Daily reviews`
    lists, one at a time, then `touch` that file. A review puts what it finds on the Roadmap through
    `TICKET add`, so the sorter ranks it like any other item. `none` there means skip this step.
+   Then **the routines**, checks that repeat every few days: `bun ~/.claude/skills/roadmap/scripts/routines.ts next`. A `run:`
+   line is run as a background task; `none:` is the end of it. When it exits, read the report it names, check each finding
+   against `tk list --items`, and add what is new with `TICKET add`, ending `(from: routine <name> <date>)`. A line that says
+   ONE item becomes one item naming the report's path in backticks. A security finding is written so that it says nothing
+   usable in a title or a commit message. `failed` is left alone, since it runs again the next day; `3 in a row` is told to the user.
 8. **No audit turn.** The watcher does the looking between passes. Never run `audit.ts`, `mq
    status` or `tk list` on a timer or "to check": a pass starts from a message, a landing or the
    watcher's exit, never from the clock.

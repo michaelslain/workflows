@@ -19,7 +19,7 @@ roadmap:   T10 landed on main.
 ## Engine and overlay
 
 - **The engine is global.** These skills, their scripts, the rules and the hooks under `~/.claude` serve every project on every machine, and hold no project's names, paths, ports or commands.
-- **A project's own facts live in its overlay**, `~/.claude/roadmap-projects/<slug>/`: `project.json`, `project.md` (its last section, `## Only here`, holds rules and steps of this project alone, and wins over the engine's text), `coordinated.json` and `coordinated.md`.
+- **A project's own facts live in its overlay**, `~/.claude/roadmap-projects/<slug>/`: `project.json`, `project.md` (its last section, `## Only here`, holds rules and steps of this project alone, and wins over the engine's text), `coordinated.json` and `coordinated.md`. An overlay may also hold `product.md` and `security.md` (private pages every ticket reads), `verify/` (how to check things by using them, read only by tickets) and `routines/` (checks that repeat every few days).
 - **A change that would not be right in every project goes in the overlay.** `project.ts sync` brings an overlay up to the template, `project.ts leaks` fails when an engine file names something of one project, and a hook denies engine edits from a session that did not start from `/workflow-edit`.
 
 **Three layers, read in this order; the later one wins:**

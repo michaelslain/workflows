@@ -23,7 +23,7 @@
 //                                               the message that says the user is asked now, for the roadmap thread. It
 //                                               refuses what is not ready to be shown, so it comes before the post
 //   cloud.ts report T<n> --brief <the brief> [the flags of ui] [--not-done "2 3"] [--dropped "5: <their words>"]
-//               [--review "<who read the last fixes>"]
+//               [--review "<who read the last fixes>"] [--verified "<what was tried and what it showed>"]
 //                                           the message that says the ticket is built, for the roadmap thread;
 //                                               refuses UI that `ui` refuses
 //   cloud.ts chrome                             put a launcher for the container's Chromium where tools look for
@@ -31,8 +31,10 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { homedir, platform } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { notesFor } from './idea.ts'
 import { isTicketId, overlayFile, project, type Project } from './project.ts'
+import { forBrief } from './verify.ts'
 import { changesMarkup, drawnBoxes, lookProblem, uiFiles, unread } from './uiChange.ts'
 
 type Ran = { ok: boolean; out: string; err: string }
@@ -120,6 +122,10 @@ export function named(text: string, slug: string): string[] {
     const found = [...text.matchAll(new RegExp(`roadmap-projects/${slug}/([\\w.-]+\\.md)`, 'g'))].map(m => m[1])
     return [...new Set(found)].filter(f => f !== 'project.md' && f !== 'coordinated.md')
 }
+
+/** Text of this machine with each file the brief carries named by where it is in the brief: its path does not exist there. */
+export const withinBrief = (text: string, slug: string, files: string[]): string =>
+    files.reduce((t, f) => t.replaceAll(new RegExp(`(?:~|${homedir()})/\\.claude/roadmap-projects/${slug}/${f.replaceAll('.', '\\.')}`, 'g'), () => `${f} (whole in this brief, under "# ${f}")`), text)
 
 /** Files on this machine an item points at, which have to be sent along. */
 export const localFiles = (items: string): string[] => [...new Set([...items.matchAll(/`((?:~|\/Users|\/home)\/[^`]+)`/g)].map(m => m[1]))]
@@ -246,6 +252,7 @@ function report(ticket: string): string {
         `Merge:    ${dry.ok ? 'clean against main' : `conflicts with main in ${files.join(', ')}`} (${ahead} commits ahead)`,
         `Ticket:   ${[ticket, notDone ? `items ${notDone} not done` : 'all items done', dropped && `item ${dropped.replace(/^(\d+):\s*/, '$1 dropped by the user: "')}"`].filter(Boolean).join(', ')}`,
         `Review:   ${flag('review') ?? 'not said'}`,
+        `Verified: ${flag('verified') ?? 'not said'}`,
         `Roadmap:${todo.length ? todo.join('\n          ') : 'none'}`,
     ].join('\n')
 }
@@ -290,11 +297,19 @@ function onMachine(cmd: string, ticket: string): void {
         mkdirSync(join(p.repo, '.claude/coord/cloud'), { recursive: true })
         const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : 'none')
         const [notes, coordinated] = [read(p.notes), read(overlayFile(p.slug, 'coordinated.md'))]
-        const more = named(notes + coordinated, p.slug).map(f => ({ title: `${f}, which the notes above name`, text: read(overlayFile(p.slug, f)) }))
+        const carried = [...new Set([...(p.docs ?? []).map(f => basename(f)), ...named(notes + coordinated, p.slug)])]
+        const here = (text: string) => withinBrief(text, p.slug, carried)
+        const ideas = notesFor(p, openItems(card.items).join('\n'))
+        if (ideas.problems.length) fail(`${ideas.problems.join('; ')}: a ticket of an idea starts once its note is approved`)
+        const more = [
+            ...ideas.notes.map(i => ({ title: `The idea this ticket is part of: ${i.name}`, text: i.text })),
+            ...carried.map(f => ({ title: f, text: here(read(overlayFile(p.slug, f))) })),
+            ...forBrief(p.slug),
+        ]
         // the index of what earlier sessions in this checkout saved: one line each
         const memory = join(homedir(), '.claude/projects', p.repo.replace(/[^A-Za-z0-9]/g, '-'), 'memory/MEMORY.md')
         if (existsSync(memory)) more.push({ title: 'What earlier sessions learned (one line each; the files behind the links are not here)', text: read(memory) })
-        writeFileSync(file, briefOf(p, card, notes, coordinated, git('rev-parse', '--short', 'FETCH_HEAD').out, thread, more))
+        writeFileSync(file, briefOf(p, card, here(notes), here(coordinated), git('rev-parse', '--short', 'FETCH_HEAD').out, thread, more))
         console.log(`brief:  ${file}`)
         console.log(`prompt: ${promptOf(ticket)}`)
         for (const f of localFiles(openItems(card.items).join('\n'))) console.log(`send:   ${f}, which an item names, with the brief`)

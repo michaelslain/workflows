@@ -53,6 +53,10 @@ from these, so each is sent when it becomes true, and nothing else is:
   this same container too: failing there as well, it is this container's, named in the report and left alone.
 - **A test never starts the real app or agent a feature launches, or writes under the real home folder**: use a stub on
   its path and a temporary home. What is not installed here may be on the user's computer, where the landing's tests would start it.
+- **Verify skills:** `bun /tmp/workflows/skills/roadmap/scripts/verify.ts --brief <the brief>`. The project's own are sections
+  of the brief, `# Verify skill: <name>`; the rest are files under `/tmp/workflows/skills/ticket/verify/`.
+- **The product page, the security page and the idea's pages** are sections of the brief too. The security reviewer's brief
+  gets the text of the security page, since a reviewer cannot open what it is not given.
 - **There is no test lock and no other ticket here.** A heavy step still runs through
   `heavy.ts`, because the guard refuses it otherwise; one at a time.
 - **Look at every visual change here**, as the Review stage says, with the container's Chromium.
@@ -90,7 +94,7 @@ Something that only using it can show (a gesture, a drag, timing) is asked for w
 1. Commit as `reference/build.md` says. The clone has no commit gate installed, so the checks above are run
    before the commit, by hand.
 2. `git push -u origin <branch>`: this branch only, never `main`, never a pull request.
-3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--read` and `--uses` when it changes UI, and `--review`, `--not-done` and `--dropped` as
+3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--read` and `--uses` when it changes UI, and `--review`, `--verified`, `--not-done` and `--dropped` as
    `reference/finish.md` says. It refuses uncommitted or unpushed work. Conflicts with main are resolved here first:
    merge `origin/main` in, run the tests again, push, report again.
 4. Send what it prints, word for word.

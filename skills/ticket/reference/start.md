@@ -54,7 +54,11 @@ ticket a session handed off. When it lists this ticket:
 5. **Write the goal file:** `tk goal T<n> --branch <slug>` writes `.claude/tickets/T<n>.md` in the
    main checkout from the card's open items and prints its path, after the ticket's size (`deep`
    means the sorter expects a plan of several steps; it is a hint for Plan, not a mode).
-6. **Make the worktree** (below).
+6. **Read what stands behind it**, before any plan: the idea's pages when the goal file holds them, and the project's product
+   and security pages when `project.ts` prints `docs`. They are private: nothing of them goes in the repo, a commit or a pull
+   request. The build serves the idea's "What we want and why"; where the code shows "How it is built" to be wrong, build
+   what is right and say so in the report.
+7. **Make the worktree** (below).
 
 ## C. `/ticket <an idea>`, in a repo with a Roadmap
 

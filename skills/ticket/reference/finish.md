@@ -92,7 +92,7 @@ first). No Roadmap in this repo → stop here: the branch stays, committed, and 
    ```
    bun ~/.claude/skills/roadmap/scripts/finish.ts --name "<this session's name>" \
        [--preview "<url>"] [--not-done "2 3"] [--dropped "5: <their words>"] \
-       --review "<who read the last fixes>" [--cleanup "<line>"]... [--kept "<line>"] [--priority]
+       --review "<who read the last fixes>" --verified "<the verify skills' Say lines>" [--cleanup "<line>"]... [--kept "<line>"] [--priority]
    ```
    `--review` is one line the landing goes by without asking: `every fix read by a reviewer`, or `last
    fixes not read: <files, and what they change>`.

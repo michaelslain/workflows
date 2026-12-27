@@ -6,6 +6,7 @@
 // usage, from the ticket's worktree, after its last commit:
 //   bun finish.ts --name "<this session's name>" [--preview "<url>"] [--not-done "2 3"]
 //                 [--dropped "5: <their words>"] [--review "<who read the last fixes>"]
+//                 [--verified "<what was tried and what it showed>"]
 //                 [--cleanup "<line>"]... [--kept "<line>"] [--priority]
 //
 // It prints the message to send (`send to:` then the text, between `---` lines) and the ✅ block to
@@ -134,6 +135,7 @@ const report = [
     `Preview:  ${preview}`,
     `Ticket:   ${ticketLine}`,
     `Review:   ${flag('review') ?? 'not said'}`,
+    `Verified: ${flag('verified') ?? 'not said'}`,
     `Roadmap:  ${roadmap.length ? roadmap.join('\n          ') : 'none'}`,
     `Cleanup:  ${cleanup.join('\n          ')}`,
     ...(flag('kept') ? [`Kept:     ${flag('kept')}`] : []),

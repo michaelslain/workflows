@@ -174,7 +174,7 @@ Check it yourself in the real app first, doing what a person would, and keep the
 
 From the worktree, once everything is committed: `bun ~/.claude/skills/roadmap/scripts/finish.ts --name
 "<this session's name> [<session uuid>]"`, adding `--preview "<url>"` for a running story, `--not-done "<item
-numbers>"`, `--dropped "<n>: <their words>"` and `--review "<who read the last fixes>"` as `reference/finish.md` says, `--cleanup "<line>"`
+numbers>"`, `--dropped "<n>: <their words>"` `--review "<who read the last fixes>"` and `--verified "<the verify skills' Say lines>"` as `reference/finish.md` says, `--cleanup "<line>"`
 for anything outside the worktree this session left (a scratch folder, a watcher). It builds the report,
 queues the branch and prints the message: send it with `SendMessage` to its `send to:` name, word for word.
 A `stop:` line means nothing was queued: do what it says. Anything it cannot carry goes after the message, in the same send (`reference/finish.md`). The roadmap thread lands it and replies

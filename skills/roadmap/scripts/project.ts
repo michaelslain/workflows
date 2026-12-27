@@ -110,6 +110,8 @@ export type Project = {
     testLock: { script: string; slotsEnv: string | null } | null
     // the project's notes file, absolute
     notes: string
+    /** product.md and security.md of its overlay, those that exist: private, read by every ticket. */
+    docs: string[]
     // words that belong to this project alone (an env prefix, a script name, a port), which the leak
     // check refuses in the engine on top of the paths and commands above
     own: string[]
@@ -138,6 +140,10 @@ function prefixOf(file: string, raw: unknown): string {
     return raw
 }
 
+// the private pages a project keeps beside its notes: who it is for and what it is, and what it protects from whom
+const DOCS = ['product.md', 'security.md']
+export const docsOf = (slug: string): string[] => DOCS.map(f => overlayFile(slug, f)).filter(f => existsSync(f))
+
 function load(file: string): Project {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<Project>
     const slug = basename(dirname(file))
@@ -161,6 +167,7 @@ function load(file: string): Project {
         cli: (raw.cli?.length ? raw.cli : ['bismuth']).map(a => (a.startsWith('~/') ? expand(a) : a)),
         testLock: raw.testLock?.script ? { script: raw.testLock.script, slotsEnv: raw.testLock.slotsEnv ?? null } : null,
         notes: overlayFile(slug, 'project.md'),
+        docs: docsOf(slug),
         own: raw.own ?? [],
     }
 }
@@ -248,6 +255,15 @@ function check(p: Project): string[] {
     if (git('check-ignore', '-q', '.claude/coord/x').status !== 0) bad.push('.claude/ is not gitignored in the repo')
     if (!existsSync(p.vault)) bad.push(`vault ${p.vault} does not exist`)
     if (!existsSync(p.notes)) bad.push(`notes ${p.notes} do not exist`)
+    // the files whose top lines a script reads (verify.ts, routines.ts)
+    const tops = { verify: ['paths', 'when'], routines: ['every', 'model', 'effort', 'minutes'] }
+    for (const [folder, keys] of Object.entries(tops)) {
+        const dir = overlayFile(p.slug, folder)
+        for (const f of existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.md')) : []) {
+            const top = readFileSync(join(dir, f), 'utf8').match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''
+            for (const k of keys) if (!new RegExp(`^${k}: *\\S`, 'm').test(top)) bad.push(`${folder}/${f} has no "${k}:" line at its top`)
+        }
+    }
     for (const f of p.design?.read ?? []) if (!existsSync(f)) bad.push(`design file ${f} does not exist`)
     if (!p.base.endsWith('.base.jsonl')) bad.push(`base ${p.base} is not a .base.jsonl path`)
     const clash = allProjects().filter(o => o.slug !== p.slug && (o.repo === p.repo || (o.vault === p.vault && o.base === p.base)))
