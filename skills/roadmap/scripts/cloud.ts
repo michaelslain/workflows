@@ -150,6 +150,12 @@ export const unnamed = (read: string[], said: string): string[] => {
     return read.filter(f => !names.includes(f))
 }
 
+/** This session's own transcript, or '' when the machine keeps none. Another session's, such as one a test run left, says nothing about this one. */
+export const ownTranscript = (projects: string, id: string | undefined): string => {
+    const file = id && existsSync(projects) ? [...new Bun.Glob(`*/${id}.jsonl`).scanSync({ cwd: projects })][0] : undefined
+    return file ? readFileSync(join(projects, file), 'utf8') : ''
+}
+
 /** Why the UI in this clone is not ready to be shown or reported, or null. */
 function uiProblem(): string | null {
     const file = need('brief')
@@ -167,14 +173,13 @@ function uiProblem(): string | null {
     const drawnIn = ui.filter(f => !f.endsWith('.tsx') || changesMarkup(git, base, f) || !git('ls-files', '--', f))
     const all = [...drawnIn, ...stories]
     if (!all.length) return null
-    const projects = join(homedir(), '.claude/projects')
-    const transcripts = existsSync(projects) ? [...new Bun.Glob('*/*.jsonl').scanSync({ cwd: projects })].map(f => readFileSync(join(projects, f), 'utf8')).join('\n') : ''
+    const transcript = ownTranscript(join(homedir(), '.claude/projects'), process.env.CLAUDE_CODE_SESSION_ID)
     const paths = design.read.map(f => (f.startsWith('/') ? f : join(cwd, f)))
     const gone = paths.filter(f => !existsSync(f))
     if (gone.length) fail(`${gone.join(' and ')} cannot be opened here: correct the path in the brief`)
-    const missed = transcripts ? unread(paths, transcripts) : unnamed(design.read, flag('read') ?? '')
+    const missed = transcript ? unread(paths, transcript) : unnamed(design.read, flag('read') ?? '')
     // a cloud container keeps no transcript, so there the session says what it read
-    if (missed.length && !transcripts) return `this branch changes UI (${all[0]}${all.length > 1 ? ` and ${all.length - 1} more` : ''}). Read each of these whole, bring the UI in line with them, then name every one: --read "${design.read.join(', ')}"`
+    if (missed.length && !transcript) return `this branch changes UI (${all[0]}${all.length > 1 ? ` and ${all.length - 1} more` : ''}). Read each of these whole, bring the UI in line with them, then name every one: --read "${design.read.join(', ')}"`
     if (missed.length) return `this branch changes UI (${all[0]}${all.length > 1 ? ` and ${all.length - 1} more` : ''}) and this session has not read ${missed.join(' or ')}. Read each whole, bring the UI in line with it, then run this again`
     const drawn = drawnBoxes(git, base, ui)
     if (drawn.length && !flag('drawn')) return `it draws its own boxes or fills (${drawn.length}) instead of using the design system's components:\n  ${drawn.slice(0, 8).join('\n  ')}\nCompose the component that draws it, or add --drawn "<the rule and why no component draws it>"`

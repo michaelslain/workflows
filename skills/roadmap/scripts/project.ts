@@ -28,7 +28,8 @@
 //                                         machine, or a cloud thread (/cloud-init sets that up); no word: prints it
 //   bun project.ts sync [--all]           bring the overlay up to the template: add each missing notes
 //                                         section (as `none`) and config key (as its default), print what
-//                                         was added, and print `Only here` lines two projects share
+//                                         was added, and print `Only here` lines two projects share; ends
+//                                         with `machine rules:`, the path of this machine's rules or none
 //   bun project.ts leaks [--staged]       fail when an engine file names something of one project (its
 //                                         repo, vault, gate, env variables, or a word its config lists
 //                                         under "own"); --staged checks only what the commit holds
@@ -478,6 +479,9 @@ if (import.meta.main) {
             for (const l of next(resolve(arg ?? process.cwd()))) console.log(l)
         } else if (cmd === 'sync') {
             sync(arg === '--all' ? allProjects() : [project()])
+            // said here so that no session opens a file that may not exist
+            const machine = join(CLAUDE, 'machine.md')
+            console.log(existsSync(machine) ? `machine rules: read ${machine}` : 'machine rules: none')
         } else if (cmd === 'leaks') {
             const hits = leaks(arg === '--staged')
             for (const h of hits) console.log(h)

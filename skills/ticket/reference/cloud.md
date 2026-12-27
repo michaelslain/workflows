@@ -47,9 +47,12 @@ from these, so each is sent when it becomes true, and nothing else is:
 - **Agent types:** `builder` and `reviewer` as offered, `workflow:builder` and `workflow:reviewer` where only
   those are. Neither offered → `general-purpose` with the model the stage file names, its brief starting
   `Read ~/.claude/agents/builder.md (or reviewer.md) and follow it.`
-- **Tests:** the change's own tests and those of the files it touches, and a typecheck. The project's full gate
+- **Tests:** the quick checks the notes' Gates name, all of them whatever the diff touches; the change's own tests and
+  those of the files it touches; a typecheck. The project's full gate
   runs at the landing, on the machine or CI it is written for. A test that fails here is run on `origin/main` in
   this same container too: failing there as well, it is this container's, named in the report and left alone.
+- **A test never starts the real app or agent a feature launches, or writes under the real home folder**: use a stub on
+  its path and a temporary home. What is not installed here may be on the user's computer, where the landing's tests would start it.
 - **There is no test lock and no other ticket here.** A heavy step still runs through
   `heavy.ts`, because the guard refuses it otherwise; one at a time.
 - **Look at every visual change here**, as the Review stage says, with the container's Chromium.

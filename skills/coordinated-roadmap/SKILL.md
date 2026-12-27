@@ -30,7 +30,7 @@ The Roadmap, the merge queue and every script are the same ones, so the user can
 - **A project's own facts live in its overlay**, `~/.claude/roadmap-projects/<slug>/`: `project.json`, `project.md` (its last section, `## Only here`, holds rules and steps of this project alone, and wins over the engine's text), `coordinated.json` and `coordinated.md`.
 - **A change that would not be right in every project goes in the overlay.** `project.ts sync` brings an overlay up to the template, `project.ts leaks` fails when an engine file names something of one project, and a hook denies engine edits from a session that did not start from `/workflow-edit`.
 
-The roadmap thread runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` first, and clears `~/.claude/workflow/engine-requests.md` as `/roadmap`'s "Engine and overlay" says, whenever nothing is landing. It reads `~/.claude/machine.md`, when that file exists, as `/roadmap` says. The coordinator runs in the cloud and reads neither the engine nor an overlay: everything it knows about the project arrives in the block the roadmap thread sends it.
+The roadmap thread runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` first, and clears `~/.claude/workflow/engine-requests.md` as `/roadmap`'s "Engine and overlay" says, whenever nothing is landing. It reads the file `sync`'s `machine rules:` line names, as `/roadmap` says; `none` means there is no such file to open. The coordinator runs in the cloud and reads neither the engine nor an overlay: everything it knows about the project arrives in the block the roadmap thread sends it.
 
 ## Who does what
 

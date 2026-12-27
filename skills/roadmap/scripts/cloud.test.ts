@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, remoteBranch, slugOf, unnamed } from './cloud.ts'
+import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, ownTranscript, remoteBranch, slugOf, unnamed } from './cloud.ts'
 import { cloudBlockers, type Project } from './project.ts'
 import { unread } from './uiChange.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -77,4 +77,15 @@ test('with no transcript, every design file has to be named', () => {
     expect(unnamed(read, '')).toEqual(read)
     expect(unnamed(read, 'DESIGN.md, design/catalogue.md')).toEqual([read[2]])
     expect(unnamed(read, read.join(', '))).toEqual([])
+})
+
+test('only its own transcript counts for a session, not one a test run left', () => {
+    const projects = mkdtempSync(join(tmpdir(), 'projects-'))
+    mkdirSync(join(projects, '-tmp-v'))
+    writeFileSync(join(projects, '-tmp-v/other.jsonl'), 'theirs')
+    expect(ownTranscript(projects, 'mine')).toBe('')
+    expect(ownTranscript(projects, undefined)).toBe('')
+    expect(ownTranscript(join(projects, 'none'), 'mine')).toBe('')
+    writeFileSync(join(projects, '-tmp-v/mine.jsonl'), 'mine')
+    expect(ownTranscript(projects, 'mine')).toBe('mine')
 })

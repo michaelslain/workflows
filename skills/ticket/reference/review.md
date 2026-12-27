@@ -55,7 +55,8 @@ appearance out and read the behaviour behind it (`reference/claude-project.md`, 
 
 **A security review as well**, the built-in `/security-review` run the same way by a second
 `reviewer`, when the diff touches access checks, tokens, secrets, routes, anything that parses
-outside input, or anything that runs a command.
+outside input, or anything that runs a command. The diff `/security-review` loads by
+itself is empty for an uncommitted change: the brief says to review `git diff <base>` instead.
 
 ## 4. The commit, through the gate
 

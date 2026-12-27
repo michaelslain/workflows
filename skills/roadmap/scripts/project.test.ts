@@ -44,7 +44,11 @@ test('sync fills a bare overlay from the template, then has nothing to add', () 
     const notes = readFileSync(join(s.projects, 'blank/project.md'), 'utf8')
     for (const h of readFileSync(join(TEMPLATE, 'project.md'), 'utf8').matchAll(/^## .+$/gm)) expect(notes).toContain(h[0])
     expect(notes).toContain('## Only here')
-    expect(s.run('sync').stdout).toContain('blank matches the template')
+    const again = s.run('sync').stdout
+    expect(again).toContain('blank matches the template')
+    expect(again).toContain('machine rules: none')
+    writeFileSync(join(s.engine, 'machine.md'), '# This machine\n')
+    expect(s.run('sync').stdout).toContain(`machine rules: read ${join(s.engine, 'machine.md')}`)
 })
 
 test('sync adds a section the template gained and keeps what the notes hold', () => {
