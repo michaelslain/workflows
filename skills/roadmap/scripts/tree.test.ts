@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beganAt, busy, draw, ended, endsOf, lastOf, repliedLast, subsOf, type Node } from './tree.ts'
+import { beganAt, busy, draw, ended, endsOf, lastOf, repliedLast, subsOf, tree, type Node } from './tree.ts'
+import type { Ticket } from './state.ts'
 
 const line = (at: string, body: string) => `{"timestamp":"${at}",${body}}\n`
 
@@ -97,4 +98,11 @@ test('an agent another agent started is done once its last message is a finished
         writeFileSync(join(dir, `agent-${id}.jsonl`), user + reply('end_turn'))
     }
     expect(subsOf(join(root, 'sess.jsonl'), Date.now()).map(s => [s.id, s.state])).toEqual([['a', 'running'], ['b', 'done']])
+})
+
+test('a ticket built in the cloud says so and counts as working', () => {
+    const n: Node = { role: 'ticket', ticket: 'T1', title: 'x', session: null, state: 'working', cloud: true, model: '', doing: '', minutes: 5, agents: [], done: [], finished: 0 }
+    expect(draw([n])).toEqual(['T1 x // working // cloud // 5m'])
+    const [, ticket] = tree(Date.now(), [{ ticket: 'T1', title: 'x', session: 'cloud [cmsg_abc]', started: new Date().toISOString() } as Ticket], [])
+    expect([ticket.state, ticket.cloud]).toEqual(['working', true])
 })

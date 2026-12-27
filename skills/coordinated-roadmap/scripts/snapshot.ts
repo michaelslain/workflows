@@ -96,7 +96,7 @@ const agentTree = {
     // the project's coordinator starts every session here and runs in the Claude app, where this computer cannot see it
     root: { title: 'Coordinator', where: 'in the Claude app' },
     sessions: nodes.map(n => ({
-        role: n.role, ticket: n.ticket ?? '', title: n.title, state: n.state, model: n.model, doing: n.doing, startedAt: n.startedAt ?? null, finished: n.finished,
+        role: n.role, ticket: n.ticket ?? '', title: n.title, state: n.state, model: n.model, doing: n.doing, startedAt: n.cloud && n.startedAt ? round(n.startedAt) : n.startedAt ?? null, where: both && n.role === 'ticket' ? (n.cloud ? 'cloud' : 'local') : null, finished: n.finished,
         agents: n.agents.filter(a => a.state === 'running').map(a => ({ id: a.id, parent: a.parent ?? null, type: a.type, what: a.what, model: a.model, startedAt: a.startedAt })),
     })),
 }

@@ -9,12 +9,13 @@
 // sessions run), each ticket file's `Doing:` line (tk stage), and each session's transcript folder:
 // `<session>/subagents/agent-*.meta.json` names an agent's type, model and whether it finished, and
 // the transcript beside it gives when it started and what it did last. --all also lists agents that
-// finished; without it they are counted.
+// finished; without it they are counted. A ticket built in a cloud thread has no files here: it counts as
+// working from its claim until it waits, pauses or is built, and its agents cannot be seen.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readSync, closeSync, fstatSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { REPO, type Agent, type Ticket, pausedUntil, readAgents, readTickets, roadmapSessionId, runFinished, sid, transcriptsOf, waitsFor } from './state.ts'
+import { REPO, type Agent, type Ticket, isCloud, pausedUntil, readAgents, readTickets, roadmapSessionId, runFinished, sid, startOf, transcriptsOf, waitsFor } from './state.ts'
 
 export type Sub = { type: string; what: string; model: string; state: 'running' | 'done'; minutes: number; last: string; id?: string; parent?: string; startedAt?: number; endedAt?: number }
 export type Node = {
@@ -29,6 +30,8 @@ export type Node = {
     thread?: string
     minutes: number | null
     startedAt?: number
+    /** Built in a cloud thread, which this computer cannot look into. */
+    cloud?: true
     agents: Sub[]
     /** The agents that finished, the one that ended last first. */
     done: Sub[]
@@ -197,6 +200,10 @@ export function tree(now = Date.now(), running: Ticket[] = readTickets()?.[1]?.t
         const doing = text.match(/^Doing: (.*?)(?: \(\d{4}-[^)]*\))?$/m)?.[1] ?? ''
         const thread = text.match(/^Thread: (.+)$/m)?.[1]
         const n = node('ticket', sid(t.session) ?? null, t.title, live, now, { ticket: t.ticket, doing, ...(thread ? { thread } : {}) })
+        if (isCloud(t.session)) {
+            const at = startOf(t, now)
+            Object.assign(n, { cloud: true, state: 'working' }, at === null ? {} : { startedAt: at, minutes: Math.round((now - at) / 60_000) })
+        }
         if (t.branch) {
             if (waitsFor(t.branch)) n.state = 'waiting for you'
             else if (pausedUntil(t.branch)) n.state = 'paused'
@@ -247,7 +254,7 @@ export function draw(nodes: Node[]): string[] {
     const out: string[] = []
     for (const n of nodes) {
         const name = n.role === 'roadmap' ? 'roadmap' : n.role === 'session' ? n.title : `${n.ticket} ${n.title}`
-        out.push([name, n.state, n.model, time(n.minutes), n.doing, n.thread ? `thread ${n.thread}` : ''].filter(Boolean).join(' // '))
+        out.push([name, n.state, n.cloud ? 'cloud' : '', n.model, time(n.minutes), n.doing, n.thread ? `thread ${n.thread}` : ''].filter(Boolean).join(' // '))
         const rows = n.agents.map(a => [`${a.type}${a.what ? `: ${a.what}` : ''}`, a.state, a.model, time(a.minutes), a.state === 'running' && a.last ? `last ${a.last}` : ''].filter(Boolean).join(' // '))
         if (n.finished && !process.argv.includes('--all')) rows.push(`${n.finished} finished`)
         rows.forEach((r, i) => out.push(`${i === rows.length - 1 ? '`--' : '|--'} ${r}`))
