@@ -73,7 +73,8 @@ Threads
 - A ticket sent marked `cloud` starts as an ordinary cloud thread: the same two calls with no device mode, and
   the prompt the roadmap thread wrote, word for word, with your attached ids filled in. Tell the roadmap thread
   "T<n> runs in cloud thread <thread id>" at once: it claims the ticket for it. That thread cannot reach the user's
-  machine: what it asks you to pass on goes to the roadmap thread word for word, and the roadmap thread's
+  machine: what it asks you to pass on goes to the roadmap thread word for word, one that says `waits` before you
+  post its question to the user, so the dashboard lists it by the time they look; and the roadmap thread's
   messages for T<n> go to it the same way. A picture it attached for the user goes with your post. With the
   machine closed the roadmap thread answers nothing; say once that landings wait until it is open.
 - Work on something that is on the user's computer (their vault, their own skills or settings, a file, an app

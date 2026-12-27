@@ -36,7 +36,7 @@ from these, so each is sent when it becomes true, and nothing else is:
 | when | first line, exactly | then |
 |---|---|---|
 | the plan exists, and when an estimate turns out far off | `cloud T<n>: eta <minutes of work left>` | what is left, one line |
-| a post needs the user | `cloud T<n>: waits` | what they do, one line; `looked:` what the frames showed, as `at <w>x<h> and <w>x<h>: lines …, alignment …, contrast …, hierarchy …`; each link as `<url> <two or three words>` |
+| a post is about to ask the user something | the output of `cloud.ts waits` (They try it), sent before the post | nothing |
 | they answered and there is work again | `cloud T<n>: working <minutes>` | what is left, one line |
 | everything is built, reviewed and pushed | the output of `cloud.ts report` (Finish) | nothing |
 | an item needs a file that is only on that computer (a scan, a PDF, a screenshot) | `cloud T<n>: needs` | the file, and what for, one line; it answers with where the file is in the project's files |
@@ -63,8 +63,20 @@ from these, so each is sent when it becomes true, and nothing else is:
 
 ## They try it
 
-Before any post that shows them UI, mockups included: `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts ui --brief <the
-brief> --read "<the design files, as the brief lists them>"`, with `--uses` for a build. `--read` names only what was read whole in this session. What it refuses is fixed first; `report` runs the same check.
+Before every post that asks the user for something, run this, send what it prints, and only then post. That order puts the
+ticket under "Waiting for you" on the dashboard by the time they read the question.
+
+```bash
+bun /tmp/workflows/skills/roadmap/scripts/cloud.ts waits T<n> --brief <the brief> --for "<what they do, one line>"
+```
+
+- **It shows UI, mockups included** → `--read "<the design files, as the brief lists them>"`, naming only what was read whole in
+  this session, `--uses "<components>"` for a build, and `--looked "at <w>x<h> and <w>x<h>: lines …, alignment …, contrast …,
+  hierarchy …"`; mockups add `--design` and `matches …`.
+- **A question with nothing to look at** → `--question`. **Nothing on screen changed**, but only they can judge it → `--judge "<what>"`.
+- **A link that opens outside this container** → `--link "<url> <words>"`.
+
+What it refuses is fixed first, and nothing is posted until it prints the message. `report` runs the same UI check.
 
 A server here is not reachable from the user's computer. The ready-to-try post carries pictures: the
 frames of each story the change affects, before and after, at a size readable on a phone, attached to the post.

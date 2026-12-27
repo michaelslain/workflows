@@ -182,7 +182,7 @@ The user's words settle it: work they say is on their computer, such as their va
    | it says | run |
    |---|---|
    | `eta <minutes>` | `tk eta T<n> --minutes <minutes> --left "<its line>"` |
-   | `waits` | `tk waits T<n> --for "<its line>" --looked "<its looked line>" --link "<each link>"`, and with no link to open, the thread's own address as the link |
+   | `waits` | at once, before anything else in the turn: `tk waits T<n> --for "<for>"`, with its `looked`, `judge` and `link` lines as `--looked`, `--judge` and `--link`, its `kind` as `--question` or `--design`, and the thread's own address as a last `--link "<address> its thread"`. The user has been asked already, so this lists the ticket whatever else is missing; a `note:` says what is left. Then, when it shows UI and has a `from`: `<cloud> try` as below, and `tk waits` again with the story's link added |
    | `working <minutes>` | `tk working T<n> --minutes <minutes> --left "<its line>"` |
    | `try` | `<cloud> try T<n> --from <branch>`, start its story server in that worktree as the project's notes say, check the link, and send it back; `tk waits` again with that link |
    | `built` | save the message to a file, then `<cloud> take T<n> --from <branch> --sha <sha> --report-file <file>`, and run the loop. It refuses a branch that moved: ask its thread for a new report |

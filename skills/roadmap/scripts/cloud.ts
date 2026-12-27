@@ -18,6 +18,10 @@
 //               built from>"] [--drawn "<why>"]
 //                                               why its UI is not ready to be shown: a design file its session never
 //                                               read, a box it draws itself, or a failing design check
+//   cloud.ts waits T<n> --brief <the brief> --for "<what they do>" [the flags of ui] [--looked "<what the frames showed>"]
+//               [--judge "<what only they can judge>"] [--link "<url> <words>"]... [--question | --design]
+//                                               the message that says the user is asked now, for the roadmap thread. It
+//                                               refuses what is not ready to be shown, so it comes before the post
 //   cloud.ts report T<n> --brief <the brief> [the flags of ui] [--not-done "2 3"] [--dropped "5: <their words>"]
 //               [--review "<who read the last fixes>"]
 //                                           the message that says the ticket is built, for the roadmap thread;
@@ -29,7 +33,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { homedir, platform } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isTicketId, overlayFile, project, type Project } from './project.ts'
-import { changesMarkup, drawnBoxes, uiFiles, unread } from './uiChange.ts'
+import { changesMarkup, drawnBoxes, lookProblem, uiFiles, unread } from './uiChange.ts'
 
 type Ran = { ok: boolean; out: string; err: string }
 type Card = { ticket: string; title: string; status: string; items?: string; why?: string; mode?: string; branch?: string; session?: string; local?: string }
@@ -156,6 +160,9 @@ export const ownTranscript = (projects: string, id: string | undefined): string 
     return file ? readFileSync(join(projects, file), 'utf8') : ''
 }
 
+/** Whether this clone's branch changes anything the app draws, set by uiProblem. */
+let isDrawn = false
+
 /** Why the UI in this clone is not ready to be shown or reported, or null. */
 function uiProblem(): string | null {
     const file = need('brief')
@@ -172,7 +179,8 @@ function uiProblem(): string | null {
     const ui = uiFiles(git, base, design.ui)
     const drawnIn = ui.filter(f => !f.endsWith('.tsx') || changesMarkup(git, base, f) || !git('ls-files', '--', f))
     const all = [...drawnIn, ...stories]
-    if (!all.length) return null
+    isDrawn = all.length > 0
+    if (!isDrawn) return null
     const transcript = ownTranscript(join(homedir(), '.claude/projects'), process.env.CLAUDE_CODE_SESSION_ID)
     const paths = design.read.map(f => (f.startsWith('/') ? f : join(cwd, f)))
     const gone = paths.filter(f => !existsSync(f))
@@ -188,6 +196,28 @@ function uiProblem(): string | null {
     if (!design.check) return null
     const r = sh('sh', ['-c', design.check], cwd)
     return r.ok ? null : `the design check fails (${design.check}):\n${`${r.out}\n${r.err}`.trim().slice(-2000)}`
+}
+
+/** The message that a post needs the user. Its first line and the words before each colon are what the roadmap thread reads. */
+export function waitsMessage(ticket: string, m: { what: string; kind?: string; looked?: string; judge?: string; from?: string; links: string[] }): string {
+    const line = (k: string, v?: string) => (v ? [`${k}: ${v.replace(/\s+/g, ' ').trim()}`] : [])
+    return [`cloud ${ticket}: waits`, ...line('for', m.what), ...line('kind', m.kind), ...line('looked', m.looked), ...line('judge', m.judge), ...line('from', m.from), ...m.links.flatMap(l => line('link', l))].join('\n')
+}
+
+function waits(ticket: string): string {
+    const kind = args.includes('--question') ? 'question' : args.includes('--design') ? 'design' : undefined
+    const [what, looked, judge] = [need('for'), flag('looked'), flag('judge')]
+    if (kind !== 'question') {
+        const bad = uiProblem()
+        if (bad) fail(bad)
+        if (!isDrawn && !judge) fail('this branch changes nothing they can judge by looking. Whether it works is yours to check and to finish without them. If they reported this fault themselves, or only they can judge it, add --judge "<what they judge>"')
+        const look = lookProblem(looked, isDrawn, kind === 'design')
+        if (look) fail(look)
+    }
+    const links = args.flatMap((a, i) => (a === '--link' && args[i + 1] ? [args[i + 1]] : []))
+    const local = links.find(l => /^https?:\/\/(localhost|127\.)/.test(l))
+    if (local) fail(`${local.split(' ')[0]} opens only in this container: leave it out`)
+    return waitsMessage(ticket, { what, kind, looked, judge, from: sh('git', ['branch', '--show-current'], process.cwd()).out, links })
 }
 
 function report(ticket: string): string {
@@ -338,7 +368,7 @@ function onMachine(cmd: string, ticket: string): void {
 if (import.meta.main) {
     const [cmd, ticket] = args
     try {
-        if (!['brief', 'claim', 'take', 'try', 'clean', 'ui', 'report', 'chrome'].includes(cmd ?? '')) fail('commands: brief, claim, take, try, clean (on this machine), ui, report, chrome (in the cloud thread)')
+        if (!['brief', 'claim', 'take', 'try', 'clean', 'ui', 'waits', 'report', 'chrome'].includes(cmd ?? '')) fail('commands: brief, claim, take, try, clean (on this machine), ui, waits, report, chrome (in the cloud thread)')
         if (cmd === 'chrome') console.log(chrome())
         else if (cmd === 'ui') {
             const why = uiProblem()
@@ -346,6 +376,7 @@ if (import.meta.main) {
             console.log('ui: ready to be shown')
         }
         else if (!isTicketId(ticket ?? '')) fail(`"${ticket ?? ''}" is not a ticket id`)
+        else if (cmd === 'waits') console.log(waits(ticket!))
         else if (cmd === 'report') console.log(report(ticket!))
         else onMachine(cmd!, ticket!)
     } catch (e) {

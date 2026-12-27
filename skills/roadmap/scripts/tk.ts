@@ -72,6 +72,9 @@
 //                                            Every --link shows under the ticket on the dashboards, with its
 //                                            words (a few, what opens) as the label; it is where the user
 //                                            opens it, so --design needs one too.
+//                                            A ticket claimed by a cloud thread is never refused: it is
+//                                            listed at once, a dead link left out, and what is still to
+//                                            put right is printed (cloud.ts waits checked it there)
 //                                            --question skips the check, for a question with no link to try;
 //                                            --design records that the user is being shown how a new feature
 //                                            would look and work, before it is built.
@@ -124,7 +127,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { withFileLock } from './lock.ts'
-import { changesMarkup, drawnBoxes, lookGaps, uiFiles, unread } from './uiChange.ts'
+import { changesMarkup, drawnBoxes, lookProblem, uiFiles, unread } from './uiChange.ts'
 import { COLUMNS, isTicketId, project, QUEUED, ticketIdsIn, ticketNum, type Queued } from './project.ts'
 
 const PROJECT = (() => {
@@ -501,8 +504,8 @@ const tryLinks = () =>
     })
 
 /** Why a link the dashboards would show does not open, or null. */
-async function linkProblem(): Promise<string | null> {
-    for (const { url: link } of tryLinks()) {
+async function linkProblem(links = tryLinks()): Promise<string | null> {
+    for (const { url: link } of links) {
         if (!/^https?:\/\//.test(link) || !URL.canParse(link)) return `--link "${link}" is not a web address`
         if (!link.includes('path=/story/')) continue
         const url = new URL(link)
@@ -516,6 +519,12 @@ async function linkProblem(): Promise<string | null> {
         if (shown) return shown
     }
     return null
+}
+/** The links that open, of `links`: a dead one is never listed. */
+async function opening(links: ReturnType<typeof tryLinks>): Promise<ReturnType<typeof tryLinks>> {
+    const kept = []
+    for (const l of links) if (!(await linkProblem([l]))) kept.push(l)
+    return kept
 }
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -823,6 +832,7 @@ async function main(): Promise<void> {
         const t = find(read(), id)
         if (t.status !== 'in progress' || !t.branch) die(`${id} is ${t.status}; only a ticket in progress on a branch waits (a queued one: tk ask)`)
         const what = cleanReason(flagOf(cmd === 'waits' ? 'for' : cmd === 'pause' ? 'until' : 'left'))
+        let links = tryLinks()
         if (cmd === 'waits' && what) {
             const asks = process.argv.includes('--question') || process.argv.includes('--design')
             const noLink = process.argv.includes('--design') && !tryLinks().length
@@ -832,30 +842,21 @@ async function main(): Promise<void> {
                 asks ? null : await tryProblem(t),
                 noLink ? 'the user opens a design from the dashboard. Add --link "<story url> <a few words>" for each story' : await linkProblem(),
             ].filter((b): b is string => !!b)
-            if (bad.length) die(`${id} is not ready to show: ${bad.join('\n  and: ')}`)
             // words the user is to edit go in a doc they can type into, not only a story to look at
             if (/\b(edit|rewrite|reword|write|change)\b.*\b(words?|text|copy|wording|slides?|message)\b/i.test(what) && !tryLinks().some(l => /claude\.ai\/(artifact|docs?)\b|docs\.google\.com/.test(l.url)) && !cleanReason(flagOf('no-doc')))
-                die(`${id} is not ready to show: they are asked to edit words. Make a Claude Doc holding that text, as the surface groups it, and add it as --link "<doc url> the words to edit", or --no-doc "<why they edit it elsewhere>"`)
-            // the look the user is asked to give is checked first, on the very frame handed over
-            const looked = cleanReason(flagOf('looked'))
-            // a --judge change that draws nothing different (speed, a hidden layer) has no look to record
-            const unseen = !!cleanReason(flagOf('judge')) && visibleChange(t) === false
-            if (tryLinks().length && !process.argv.includes('--question') && !unseen && !looked)
-                die(
-                    `${id} is not ready to show: screenshot each --link as the user will open it, at a common size and at a full window (1280x900 and 1920x1080), and judge it as design, ` +
-                        'then add --looked "at <w>x<h> and <w>x<h>: lines <each border followed end to end, and where it ends>, alignment <ok, or what is off>, contrast <the measured text ratio, 4.5:1 or more>, ' +
-                        'hierarchy <what reads first, and that counters and icons do not read as part of a title>". ' +
-                        'Any of them failing: fix it first, never post it',
-                )
-            const missing = looked ? lookGaps(looked) : null
-            if (missing) die(`${id} is not ready to show: ${missing}`)
-            if (process.argv.includes('--design') && !/\bmatches\b/i.test(looked ?? ''))
-                die(
-                    `${id} is not ready to show: screenshot the options beside a finished surface of the same kind in the app, compare the pair as design, ` +
-                        'give every option that surface\'s border, prompt and boxes, then add to --looked "matches <that surface>: <what the options share with it>"',
-                )
-            if (looked && /(?<!\b(?:nothing|no|not|none)\s+)\b(off|fail|fails|failed|low|unclear|wrong)\b/i.test(looked))
-                die(`${id} is not ready to show: the look you recorded says something fails (${looked}); fix it, then run tk waits again`)
+                bad.push('they are asked to edit words. Make a Claude Doc holding that text, as the surface groups it, and add it as --link "<doc url> the words to edit", or --no-doc "<why they edit it elsewhere>"')
+            // the look the user is asked to give is checked first, on the very frame handed over. A link that is no
+            // story (a document, pictures), or a --judge change that draws nothing different, has no screen of ours in it
+            const isUnseen = !!cleanReason(flagOf('judge')) && visibleChange(t) === false
+            const drawn = tryLinks().some(l => l.url.includes('path=/story/')) && !process.argv.includes('--question') && !isUnseen
+            const look = lookProblem(cleanReason(flagOf('looked')) || undefined, drawn, process.argv.includes('--design'))
+            if (look) bad.push(look)
+            // a cloud thread has asked the user already, after cloud.ts waits ran these checks there: a ticket they were
+            // asked about is listed at once, and what is left to put right here is only said
+            if (bad.length && isCloudClaim(t.session)) {
+                console.log(`note: ${id} is listed now. Still to put right, then run tk waits again: ${bad.join('\n  and: ')}`)
+                links = await opening(links)
+            } else if (bad.length) die(`${id} is not ready to show: ${bad.join('\n  and: ')}`)
         }
         const minutes = Number(flagOf('minutes'))
         if (cmd === 'waits' && !what) die('waits needs --for "<what the user has to do>"')
@@ -879,7 +880,7 @@ async function main(): Promise<void> {
             cmd === 'pause'
                 ? [`paused: ${pausedAt ?? now} ${what}`]
                 : cmd === 'waits'
-                ? [`waits-for-user: ${since ?? now} ${what}`, `waits-set: ${now}`, ...(flagOf('looked') ? [`looked: ${now} ${cleanReason(flagOf('looked'))}`] : []), ...tryLinks().map(l => `try-link: ${l.url} ${l.words}`.trim()), ...(process.argv.includes('--design') ? [`design-shown: ${now} ${what}`] : [])]
+                ? [`waits-for-user: ${since ?? now} ${what}`, `waits-set: ${now}`, ...(flagOf('looked') ? [`looked: ${now} ${cleanReason(flagOf('looked'))}`] : []), ...links.map(l => `try-link: ${l.url} ${l.words}`.trim()), ...(process.argv.includes('--design') ? [`design-shown: ${now} ${what}`] : [])]
                 : [...(cmd === 'working' ? [`working-again: ${now}`, ...waited] : []), `eta: ${done} ${new Date(done * 1000).toISOString()} ${what}`, `eta-set: ${now} ${done}`]
         const drop = cmd === 'pause' ? /^paused: / : cmd === 'waits' ? /^(waits-for-user|waits-set|try-link|looked): / : cmd === 'eta' ? /^(eta|eta-set): / : /^(paused|waits-for-user|waits-set|try-link|working-again|eta|eta-set): /
         const old = was.split('\n').filter(l => !drop.test(l))

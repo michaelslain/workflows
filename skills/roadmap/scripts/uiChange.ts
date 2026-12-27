@@ -50,3 +50,20 @@ export function lookGaps(looked: string): string | null {
     if (!/\b(lines?|borders?)\b/i.test(looked)) return 'follow every border and divider in the frames from end to end, enlarge the corners where they should meet, fix one that stops short, then add to --looked "lines <which, and where they end>", or "no lines" when it draws none'
     return null
 }
+
+/** Why the look a session recorded is not fit to ask the user with, or null. `drawn` says whether there is a screen of
+ *  ours to look at: pictures, a document or a sound have no borders to follow. */
+export function lookProblem(looked: string | undefined, drawn: boolean, design: boolean): string | null {
+    if (drawn && !looked)
+        return 'screenshot each --link as the user will open it, at a common size and at a full window (1280x900 and 1920x1080), and judge it as design, ' +
+            'then add --looked "at <w>x<h> and <w>x<h>: lines <each border followed end to end, and where it ends>, alignment <ok, or what is off>, contrast <the measured text ratio, 4.5:1 or more>, ' +
+            'hierarchy <what reads first, and that counters and icons do not read as part of a title>". ' +
+            'Any of them failing: fix it first, never post it'
+    const missing = drawn && looked ? lookGaps(looked) : null
+    if (missing) return missing
+    if (design && !/\bmatches\b/i.test(looked ?? ''))
+        return 'screenshot the options beside a finished surface of the same kind in the app, compare the pair as design, ' +
+            'give every option that surface\'s border, prompt and boxes, then add to --looked "matches <that surface>: <what the options share with it>"'
+    if (looked && /(?<!\b(?:nothing|no|not|none)\s+)\b(off|fail|fails|failed|low|unclear|wrong)\b/i.test(looked)) return `the look you recorded says something fails (${looked}); fix it, then run this again`
+    return null
+}
