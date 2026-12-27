@@ -20,8 +20,8 @@ work, never from descriptions.
 5. **From the catalogue.** Variants differ in which components they arrange and how, starting from
    the project's own idiom, before any new drawn shape. A variant that needs a new part says so in
    its label; the part is built properly only if that variant is picked.
-6. **Look before showing.** Read each variant's frame beside a finished surface of the same kind in
-   the app. One that does not look like it belongs to the same app is redone before the user sees it.
+6. **Look before showing.** Read each variant's frames, at both sizes and line by line as
+   [look.md](look.md) says, beside a finished surface of the same kind in the app. One that does not look like it belongs to the same app is redone before the user sees it.
 7. **Check the story lists** (`curl -s <storybook>/index.json`) and hand over its address, bare, on
    the last line.
 

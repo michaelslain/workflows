@@ -17,8 +17,8 @@ Claude looks; the user is never the first to see it.
 - Run the design skill's `look.ts` with this worktree's surface as `--head` and main's as `--base`
   (`~/.claude/skills/design-system/reference/look.md`). It shoots every story the branch can
   affect on both and names the frames that differ.
-- This session reads every changed and new frame, before and after, and judges it as design against
-  the plan's What-a-person-sees list: alignment, contrast, labels, spacing, hierarchy, clipped
+- This session reads every changed and new frame, before and after and in the full window, and judges it as design against
+  the plan's What-a-person-sees list: every line followed to its end, alignment, contrast, labels, spacing, hierarchy, clipped
   text, and at x3 where edges meet. No other model judges a frame. A count or a passing interaction
   test proves it mounted, not that it looks right.
 - States a story does not hold at load (hover, editing, selected, error) are driven and shot with

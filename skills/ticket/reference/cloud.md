@@ -36,7 +36,7 @@ from these, so each is sent when it becomes true, and nothing else is:
 | when | first line, exactly | then |
 |---|---|---|
 | the plan exists, and when an estimate turns out far off | `cloud T<n>: eta <minutes of work left>` | what is left, one line |
-| a post needs the user | `cloud T<n>: waits` | what they do, one line; `looked:` what the frames showed; each link as `<url> <two or three words>` |
+| a post needs the user | `cloud T<n>: waits` | what they do, one line; `looked:` what the frames showed, as `at <w>x<h> and <w>x<h>: lines …, alignment …, contrast …, hierarchy …`; each link as `<url> <two or three words>` |
 | they answered and there is work again | `cloud T<n>: working <minutes>` | what is left, one line |
 | everything is built, reviewed and pushed | the output of `cloud.ts report` (Finish) | nothing |
 | an item needs a file that is only on that computer (a scan, a PDF, a screenshot) | `cloud T<n>: needs` | the file, and what for, one line; it answers with where the file is in the project's files |

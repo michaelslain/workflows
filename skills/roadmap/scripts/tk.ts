@@ -63,7 +63,7 @@
 //    of a larger story is refused; --part "<why>" accepts a part)
 //   tk story <url> [--part "<why>"]                the story check alone
 //   tk waits T<n> --for "<what>" [--uses "<components>"] [--link "<url> [<words>]"]... [--question | --design]
-//                                            [--looked "alignment …, contrast <ratio>, hierarchy …"] (required with --link)
+//                                            [--looked "at <w>x<h> and <w>x<h>: lines …, alignment …, contrast <ratio>, hierarchy …"] (required with --link)
 //                                            an in-progress ticket needs the user now (a look, an answer);
 //                                            the dashboards list it under "waiting for you". Refused when the
 //                                            branch changes UI and its session never read the project's
@@ -124,7 +124,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { withFileLock } from './lock.ts'
-import { changesMarkup, drawnBoxes, uiFiles, unread } from './uiChange.ts'
+import { changesMarkup, drawnBoxes, lookGaps, uiFiles, unread } from './uiChange.ts'
 import { COLUMNS, isTicketId, project, QUEUED, ticketIdsIn, ticketNum, type Queued } from './project.ts'
 
 const PROJECT = (() => {
@@ -842,11 +842,13 @@ async function main(): Promise<void> {
             const unseen = !!cleanReason(flagOf('judge')) && visibleChange(t) === false
             if (tryLinks().length && !process.argv.includes('--question') && !unseen && !looked)
                 die(
-                    `${id} is not ready to show: screenshot each --link as the user will open it and judge it as design, ` +
-                        'then add --looked "alignment <ok, or what is off>, contrast <the measured text ratio, 4.5:1 or more>, ' +
+                    `${id} is not ready to show: screenshot each --link as the user will open it, at a common size and at a full window (1280x900 and 1920x1080), and judge it as design, ` +
+                        'then add --looked "at <w>x<h> and <w>x<h>: lines <each border followed end to end, and where it ends>, alignment <ok, or what is off>, contrast <the measured text ratio, 4.5:1 or more>, ' +
                         'hierarchy <what reads first, and that counters and icons do not read as part of a title>". ' +
-                        'Any of the three failing: fix it first, never post it',
+                        'Any of them failing: fix it first, never post it',
                 )
+            const missing = looked ? lookGaps(looked) : null
+            if (missing) die(`${id} is not ready to show: ${missing}`)
             if (process.argv.includes('--design') && !/\bmatches\b/i.test(looked ?? ''))
                 die(
                     `${id} is not ready to show: screenshot the options beside a finished surface of the same kind in the app, compare the pair as design, ` +

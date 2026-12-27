@@ -171,7 +171,7 @@ again. Back a third time → stop and ask, with the three attempts in one line e
   left>"`, minutes of work from now. Write it once the plan exists, when a long job starts, and
   whenever a step ends far from the line. Later estimates rest on this run's measured pace.
 - **Say when it waits for the user**: `tk waits T<n> --for "<what they do>"`, with `--link` for
-  each thing to try, `--looked` for what a screenshot of each link showed, `--uses` for the shared
+  each thing to try, `--looked` for what its screenshots showed (both sizes, each line followed to its end, alignment, contrast, hierarchy), `--uses` for the shared
   components a UI change is built from, `--question` for a question with nothing to try. A refusal
   says what to do; do it and run it again. They answered → `tk working T<n> --minutes <N> --left
   "<what is left>"`.

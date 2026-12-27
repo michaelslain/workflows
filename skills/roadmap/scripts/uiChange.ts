@@ -41,3 +41,12 @@ export function drawnBoxes(git: Git, base: string, files: string[]): string[] {
                 .map(d => `${f}: ${d}`),
         )
 }
+
+/** What the look a session recorded (`tk waits --looked`) leaves out, or null. A frame read once, whole and at one
+ *  size, passes over a border that stops short of its corner, so both are named: the two sizes, and the lines. */
+export function lookGaps(looked: string): string | null {
+    const sizes = new Set(looked.match(/\b\d{3,4}x\d{3,4}\b/g))
+    if (sizes.size < 2) return 'shoot each --link at a common size and at a full window, read both frames, and name them in --looked, such as "at 1280x900 and 1920x1080: …"'
+    if (!/\b(lines?|borders?)\b/i.test(looked)) return 'follow every border and divider in the frames from end to end, enlarge the corners where they should meet, fix one that stops short, then add to --looked "lines <which, and where they end>", or "no lines" when it draws none'
+    return null
+}

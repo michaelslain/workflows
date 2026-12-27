@@ -4,7 +4,7 @@
 //
 //   bun look.ts --head <storybook url> [--base <storybook url>]
 //               (--changed [--ref main] [--repo <dir>] | --stories <id,id,…> | --all)
-//               [--out <dir>] [--size 1280x900] [--concurrency <n>] [--timeout <s>]
+//               [--out <dir>] [--size 1280x900] [--wide 1920x1080] [--concurrency <n>] [--timeout <s>]
 //
 // --head       the Storybook of the checkout that holds the change (a worktree's own port)
 // --base       a Storybook of main; without one there is no "before" and every frame is `new`
@@ -12,11 +12,13 @@
 //              or the story beside a changed component or its stylesheet. A file with no story is
 //              printed as `unseen`; a stylesheet that is no component's module is printed as `wide`,
 //              because it can reach every story: pass --all, or the project's own list as --stories.
+// --wide       a changed or new story is shot a second time at this size, a full window on a common
+//              screen: a line that stops short or a column that drifts often shows only there
 // --out        default <repo>/.claude/design/look
 // It prints one line per story as it lands:
 //   same <id>
-//   changed <id>: <n> px in <w>x<h> at <x>,<y> // read <before crop> <after crop>
-//   new <id> // read <after frame>
+//   changed <id>: <n> px in <w>x<h> at <x>,<y> // read <before crop> <after crop> <after, whole and wide>
+//   new <id> // read <after frame> <the same, wide>
 //   failed <id>: <why>
 // and ends with the counts. Exit 1 when a story failed to shoot: a failed frame is not a pass.
 // Frames are 1x. A changed region under 300 px a side also gets a 3x copy (…x3.png) for hairlines.
@@ -317,7 +319,7 @@ async function main() {
     const argv = process.argv.slice(2)
     const arg = (n: string) => (argv.includes(`--${n}`) ? argv[argv.indexOf(`--${n}`) + 1] : undefined)
     if (argv.includes('--help') || !arg('head')) {
-        console.log('bun look.ts --head <storybook url> [--base <storybook url>] (--changed [--ref main] | --stories <ids> | --all) [--out <dir>] [--size 1280x900] [--concurrency <n>] [--timeout <s>]')
+        console.log('bun look.ts --head <storybook url> [--base <storybook url>] (--changed [--ref main] | --stories <ids> | --all) [--out <dir>] [--size 1280x900] [--wide 1920x1080] [--concurrency <n>] [--timeout <s>]')
         process.exit(arg('head') ? 0 : 2)
     }
     const head = arg('head')!.replace(/\/$/, '')
@@ -325,6 +327,7 @@ async function main() {
     const repo = resolve(arg('repo') ?? '.')
     const out = resolve(arg('out') ?? join(repo, '.claude', 'design', 'look'))
     const size = (arg('size') ?? '1280x900').split('x').map(Number) as [number, number]
+    const wideSize = (arg('wide') ?? '1920x1080').split('x').map(Number) as [number, number]
     const timeoutMs = Number(arg('timeout') ?? 45) * 1000
 
     const index = await fetch(`${head}/index.json`).then(r => r.json()).catch(() => null)
@@ -371,11 +374,17 @@ async function main() {
     const one = async (id: string) => {
         const after = join(out, `${id}.after.png`)
         const before = join(out, `${id}.before.png`)
-        for (const f of [after, before]) rmSync(f, { force: true })
+        const wide = join(out, `${id}.wide.png`)
+        for (const f of [after, before, wide]) rmSync(f, { force: true })
         if (!known.has(id)) return { id, state: 'failed', why: `no story "${id}" on ${head}` }
         const failed = await shoot(browser, url(head, id), after, size, timeoutMs)
         if (failed) return { id, state: 'failed', why: failed }
-        if (!baseIds.has(id)) return { id, state: 'new', read: [after] }
+        // only a story that has to be read is shot wide, so an unchanged one costs nothing more
+        const shootWide = () => shoot(browser, url(head, id), wide, wideSize, timeoutMs)
+        if (!baseIds.has(id)) {
+            const failedWide = await shootWide()
+            return failedWide ? { id, state: 'failed', why: `wide: ${failedWide}` } : { id, state: 'new', read: [after, wide] }
+        }
         const failedBase = await shoot(browser, url(base!, id), before, size, timeoutMs)
         if (failedBase) return { id, state: 'failed', why: `before: ${failedBase}` }
         const a = decodePng(readFileSync(before)), b = decodePng(readFileSync(after))
@@ -388,6 +397,8 @@ async function main() {
         for (const f of again) rmSync(f, { force: true })
         const d = diff(a, b, moving)
         if (!d) return { id, state: 'unsteady' }
+        const failedWide = await shootWide()
+        if (failedWide) return { id, state: 'failed', why: `wide: ${failedWide}` }
         const small = d.box.w <= 300 && d.box.h <= 300
         const read: string[] = []
         for (const [name, img] of [['before', a], ['after', b]] as const) {
@@ -396,6 +407,7 @@ async function main() {
             read.push(f)
             if (small) writeFileSync(join(out, `${id}.crop.${name}.x3.png`), encodePng(crop(img, d.box, 24, 3)))
         }
+        read.push(wide)
         return { id, state: 'changed', count: d.count, box: d.box, read, x3: small, moving: moving.some(Boolean) }
     }
     const queue = [...ids]
@@ -407,14 +419,14 @@ async function main() {
             if (r.state === 'same') console.log(`same ${id}`)
             else if (r.state === 'unsteady') console.log(`unsteady ${id}: it differs only where two frames of one build differ (a caret, an animation)`)
             else if (r.state === 'failed') console.log(`failed ${id}: ${(r as { why: string }).why}`)
-            else if (r.state === 'new') console.log(`new ${id} // read ${(r as { read: string[] }).read[0]}`)
+            else if (r.state === 'new') console.log(`new ${id} // read ${(r as { read: string[] }).read.join(' ')}`)
             else {
                 const c = r as { count: number; box: Box; read: string[]; x3: boolean }
-                console.log(`changed ${id}: ${c.count} px in ${c.box.w}x${c.box.h} at ${c.box.x},${c.box.y} // read ${c.read.join(' ')}${c.x3 ? ' (and their .x3.png)' : ''}`)
+                console.log(`changed ${id}: ${c.count} px in ${c.box.w}x${c.box.h} at ${c.box.x},${c.box.y} // read ${c.read.join(' ')}${c.x3 ? ' (and the .x3.png of each crop)' : ''}`)
             }
         }
     }))
-    writeFileSync(join(out, 'look.json'), JSON.stringify({ head, base: base ?? null, size, results }, null, 2) + '\n')
+    writeFileSync(join(out, 'look.json'), JSON.stringify({ head, base: base ?? null, size, wide: wideSize, results }, null, 2) + '\n')
     console.log(`look: ${counts.changed} changed, ${counts.new} new, ${counts.same} same, ${counts.unsteady} unsteady, ${counts.failed} failed${ids.length ? '' : ' (no story to shoot)'}; frames in ${out}`)
     process.exit(counts.failed ? 1 : 0)
 }

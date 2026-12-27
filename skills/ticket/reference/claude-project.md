@@ -41,10 +41,11 @@ pictures. In a terminal the user steers while the work runs; here nobody does un
    starts such things (the command palette, the right-click menu, a shortcut). No step is a command
    the person types, setup included. Show only what the ticket asks for: no status line or spare
    menu row of your own.
-2. Read each variant's frame beside a finished surface of the same kind and fix what differs before
-   posting.
+2. Read each variant's frames beside a finished surface of the same kind, at a common size and a full window, with every
+   line followed to its end (`~/.claude/skills/design-system/reference/look.md`), and fix what is wrong before posting. A round
+   that only polishes one variant is read the same way.
 3. Run `tk.ts waits T<n> --design --for "pick how <feature> works" --link "<story url> <variant name>"
-   --looked "… matches <the app surface compared>: <what the variants share with it>"`, one
+   --looked "at <w>x<h> and <w>x<h>: lines …, matches <the app surface compared>: <what the variants share with it>"`, one
    `--link` for each variant, then post the story links with one
    line: what a person does and what they get, and which one you recommend. Do this before the plan and
    before any of the parts behind it, so the question reaches them early.
