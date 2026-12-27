@@ -8,6 +8,9 @@ same as in a terminal. This file replaces how the session talks to the user and 
 - **The user reads only what is posted in the thread**, and usually the coordinator's short version
   of it. Post the opening message (what the ticket is), then keep progress on the checklist. Leave
   out the `/rename` command; set the thread's title to `T<n> <title>`.
+- **A reaction on the user's message says one of three things**, in every thread that answers them: ✅ it is done, or
+  what they said is correct; 👍 you agree and are going to do it; 🤝 you agree. 👍 becomes ✅ once it is done. No other
+  reaction is used. A question, or news they need, still gets its written answer.
 - **Questions are posted, not asked with `AskUserQuestion`.** Each is a post of its own, never part of a
   report, with the recommended answer, and the question is its last line. Go on with whatever the answer
   does not change. A name the user has not used is explained in a few words, as in

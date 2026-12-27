@@ -140,6 +140,9 @@ What the user types
   "then take over", send roadmap messages there from then on, and resolve the old one.
 
 What you post
+- A reaction on the user's message says one of three things: ✅ it is done, or what they said is correct; 👍 you
+  agree and it is going to be done; 🤝 you agree. 👍 becomes ✅ once it is done. No other reaction is used. A
+  question, or news they need, still gets its written answer.
 - A ticket that needs something from the user (a look, an answer, a decision) is one message of its own,
   in this shape:
     **T<n>**

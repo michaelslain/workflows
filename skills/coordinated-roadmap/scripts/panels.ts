@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// panels: what a project's dashboard shows. The dashboard is ONE artifact: a shell page that cuts its
-// window into equal tiles and draws one panel in each, inside the page itself (no frame). A panel is an
+// panels: what a project's dashboard shows. The dashboard is ONE artifact: a shell page with a
+// bar of views that draws one panel at a time, inside the page itself (no frame). A panel is an
 // ordinary page file plus one document of data in the artifact's database.
 //
 //   panels.ts [--project <slug>]         the panels, one per line: name, page file, data script or `built in`
@@ -11,11 +11,10 @@
 // "roadmap", "agents", or one of the project's own: { "name", "html", "script" }, both files in its
 // overlay. The page reads `dashboard/now` as any standalone page does; in the dashboard that is its own
 // document. The script prints the panel's data as JSON.
-// In a tile the page's styles sit in a shadow tree, so a rule that starts `:host` holds only there: it drops a
-// heading the tile's strip already shows, takes the tile's margins, or sizes a graph to `--tile-h`, the tile's height.
-// The dashboard has a bar of views: home with every panel in a tile, and each panel alone at reading size, where the
-// tile carries `data-solo`, nothing is dropped and a long panel scrolls.
-// On a ruled sheet the tile's `data-paper` is "<pitch of the fine lines in px>,<fine lines to one step of a graph's axes>".
+// There the page's styles sit in a shadow tree, so a rule that starts `:host` holds only in the dashboard: it takes the
+// dashboard's margins, or sizes a graph to `--tile-h`, the height the panel has. Its host always carries `data-solo`,
+// and a long panel scrolls. The dashboard opens on the first panel.
+// On a ruled sheet the host's `data-paper` is "<pitch of the fine lines in px>,<fine lines to one step of a graph's axes>".
 //
 // `font` in the same file sets the dashboard's typeface, for a project with its own: { "family", "fallback",
 // "faces": [{ "file": "<path from the repo's root>", "weight": 400, "style": "normal" }] }. The files are staged

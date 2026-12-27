@@ -48,6 +48,8 @@ refused by the Skill tool: Read `~/.claude/skills/<name>/SKILL.md` and follow it
 
 ## The roadmap thread
 
+Reactions on the user's messages follow `~/.claude/skills/ticket/reference/claude-project.md`.
+
 1. Read `~/.claude/skills/roadmap/SKILL.md` and run its Start, then its loop, with these differences:
    - No dashboard command in the first message: the dashboard page shows the same facts.
    - A question for the user goes out as a message in this thread, never `AskUserQuestion`: nobody
@@ -271,13 +273,12 @@ repo's lock declares as `DEFAULT_SLOTS` and the variable in its config's `testLo
 `paceUsage` (`true` to hold tickets to the weekly usage pace, see the roadmap thread's "Usage pace"),
 `dashboardPage` (the dashboard artifact's slug) and `panels`.
 
-**The dashboard is one artifact.** Its page cuts the window into equal tiles, as near to square as the window allows, and
-draws one panel in each, inside the page itself. `panels` lists them in order; `null` is the two built in, `"roadmap"` and
+**The dashboard is one artifact.** Its page is a bar of views and one panel under it at reading size, drawn
+inside the page itself. It opens on the first panel. `panels` lists them in order; `null` is the two built in, `"roadmap"` and
 `"agents"` (the tree of sessions and the agents each has running). A project adds its own in its overlay, and no other
 project gets them: `{ "name": "<word>", "title": "<Title>", "html": "<page file>", "script": "<file that prints its data as JSON>" }`,
 both files in the overlay (`script` is left out for a page with no data). A panel's page is an ordinary standalone page that reads
-the document `dashboard/now`. The dashboard is one screen and nothing in it scrolls: a panel too big for its tile first drops the
-sections its page marks `data-drop="<n>"`, highest number first, then is drawn smaller. `look` is the sheet the panels are drawn
+the document `dashboard/now`. A panel longer than the window scrolls under the bar. `look` is the sheet the panels are drawn
 on: `null` is plain, `"graph-paper"` a ruled grid. `font` is the project's own typeface, from font files in its repo (`panels.ts` gives its shape);
 `null` is the dashboard's monospace. The shell loads KaTeX, and a panel's script typesets its math with `window.katex`.
 
@@ -287,7 +288,7 @@ With `dashboardPage` null, the roadmap thread makes the artifact at its start:
 it `db` with one rule (path `""`, read `view`, write `owner`) and `desktop` with `{}`, save the slug, commit it, and post the page in
 the thread. After a change to `panels` or to a panel's page, stage and publish the files again to the same artifact.
 
-**On a phone** (a window narrower than 700px) Home stacks the tiles in one column and scrolls, each panel at its natural height, and its host carries `data-phone`. A project's own panel
+**On a phone** (a window narrower than 700px) a panel is drawn at the phone's width and its host carries `data-phone`. A project's own panel
 adapts to that width itself, and is looked at headless at 390px wide, light and dark, before it is published (`~/.claude/rules/artifacts-work-on-a-phone.md`).
 
 **Who changes what.** The shell, the two built-in panels and the scripts are the engine: a change to them goes through
