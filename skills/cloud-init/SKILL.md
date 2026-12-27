@@ -27,9 +27,14 @@ say that cloud tickets are started by a project's coordinator, and have the user
 2. **Each `need:`** is met as its `//` says. A repo link is asked for, never guessed. Creating a repo and pushing
    each need the user's yes, by name.
 3. **The environment** (below).
-4. **Turn it on:** `init.ts --on`. Commit the overlay to `~/.claude` (`~/.claude/rules/commit-user-scope-config.md`). A
+4. **What it needs to run there.** A cloud thread has only what is in the repo. Clone origin's main into a scratch folder,
+   with nothing git ignores copied in, and run the notes' quick checks. Red → a line in the project's notes says what the
+   check needs and how it is made up there. The app needs a database, storage or a secret to be looked at → the overlay gets a
+   file, named in `coordinated.md` by its whole path so the brief carries it, that runs the app on made-up data. It is tried in
+   that clone. A real key, password or `.env` file never goes into it, a brief or the environment.
+5. **Turn it on:** `init.ts --on`. Commit the overlay to `~/.claude` (`~/.claude/rules/commit-user-scope-config.md`). A
    roadmap thread that is running is told to read `~/.claude/skills/coordinated-roadmap/SKILL.md`, "Tickets in the cloud".
-5. **Report**, short: that it is on, each `note:` and `change:` line in plain words, what waits while the computer is
+6. **Report**, short: that it is on, each `note:` and `change:` line in plain words, what waits while the computer is
    closed, and that `/cloud-init off` goes back.
 
 `/cloud-init off` is `init.ts --off`, at once.
