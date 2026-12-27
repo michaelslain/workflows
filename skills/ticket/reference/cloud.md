@@ -58,7 +58,8 @@ from these, so each is sent when it becomes true, and nothing else is:
 - **Look at every visual change here**, as the Review stage says, with the container's Chromium.
   Once, before the first look: `export CHROME=$(bun /tmp/workflows/skills/roadmap/scripts/cloud.ts chrome)`.
 - **What only the user's computer has** (the desktop app, a signed-in account, their files) is not faked: the report
-  names what was not checked, and a ticket that is mostly that is released with this reason.
+  names what was not checked, and a ticket that is mostly that is released with this reason. When the user's words name
+  something of theirs on it (their vault, their own skills), ask for it with `needs`; never guess at what it holds.
 
 ## They try it
 

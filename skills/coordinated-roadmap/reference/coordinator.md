@@ -76,6 +76,11 @@ Threads
   machine: what it asks you to pass on goes to the roadmap thread word for word, and the roadmap thread's
   messages for T<n> go to it the same way. A picture it attached for the user goes with your post. With the
   machine closed the roadmap thread answers nothing; say once that landings wait until it is open.
+- Work on something that is on the user's computer (their vault, their own skills or settings, a file, an app
+  or a sign-in there) is done by a thread on that computer, device mode remote_control, never by a cloud thread,
+  also when they only mention it in passing. A new ticket of that kind goes to the roadmap thread with "this is
+  on their computer", and it marks the ticket. A ticket already built in the cloud keeps its thread: start one on
+  the computer for that part alone, and pass what it found to the ticket's thread.
 - Attach the user's own message to every thread you start or relay an approval to, by its message id,
   and write the id in your text too: the server can drop an attachment or add one you did not choose.
   Your description of what they said does not count as their approval; the attached message does. For

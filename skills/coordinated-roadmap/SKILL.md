@@ -169,6 +169,7 @@ ticket in Ready starts at once, and only Waiting, Question and Back burner stay.
 sorter or with `tk local T<n> --why "<why>"`. `start` prints it with `on this machine, never in the cloud`, holds it to
 this machine's limits, and `<cloud> brief` refuses it: send the coordinator its usual prompt, as "Fill the free places"
 does. Before handing out a ticket without the mark, read its items for such data; one found is marked, then `capacity.ts forget T<n>`.
+The user's words settle it: work they say is on their computer, such as their vault or their own skills, is marked.
 
 1. **Hand out**, for each other ticket `capacity.ts start` prints: `<cloud> brief T<n> --roadmap-thread <this thread's id>`, then
    `SendUserFile` the brief it wrote and any file a `send:` line names, which puts them in the project's files. A `note:` that GitHub's main is behind → push

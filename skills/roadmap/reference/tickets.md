@@ -141,8 +141,8 @@ session builds on one branch through /ticket. Current Roadmap (JSON): <tk list -
    same lines (measured 2026-12-14 on 103 landed tickets); "deep inf" when it is deep work made of many small tasks of one
    shape (a mechanical sweep), which one script of uniform steps builds. Re-pick every queued ticket's mode on every sort.
    A ticket that can only be built on this machine carries "local":"<why, a few words>": it reads private
-   data that is not in the repo (chat logs, a cache, the user's own files), or needs a program, device or
-   sign-in only this machine has. One that merely names a file to send along does not.
+   data that is not in the repo (chat logs, a cache, the user's own files, vault or skills), or needs a program, device or
+   sign-in only this machine has, or the user said it is on their computer. One that merely names a file to send along does not.
 4. Write the answer as JSON to <answer path>:
    {"queued":[{"ticket":"T3" or null for a new ticket,"title":"<lowercase, a few words>",
      "items":["<item text with its (from: …) source>", …],
