@@ -258,7 +258,8 @@ The coordinator reports each ticket's thread ("T<n> runs in thread <id>"): run `
 
 The `roadmap-dashboard` mod (`~/.claude/skills/roadmap-dashboard/`) loads by itself in every session and
 acts only in the one that claimed the roadmap role outside a terminal. There it draws the panel and
-sends `scripts/snapshot.ts`'s output to each page's database whenever it changes. The page says how old
+sends `scripts/snapshot.ts`'s output to each page's database whenever it changes. When its timer
+is lost in the middle of a session, the thread's next turn starts it again. The page says how old
 its data is once it goes 12 minutes without any. No step of the loop updates it by hand.
 
 ## Per project

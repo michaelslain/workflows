@@ -99,12 +99,24 @@ const publish = async ($: Engine) => {
     for (const m of more) if (m.page) await send($, { page: m.page, data: m.data, doc: m.doc })
 }
 
-const show = async ($: Engine) => {
-    if (!isOn) {
-        isOn = true
+let lastTick = 0
+let stopTimer = () => {}
+// a timer that missed this many turns is dead, or the computer slept through them: it is started again
+const isTicking = () => isOn && Date.now() - lastTick < 6 * REFRESH_MS
+const start = ($: Engine) => {
+    if (isTicking()) return
+    stopTimer()
+    isOn = true
+    lastTick = Date.now()
+    void refresh($)
+    stopTimer = $.clock.every(REFRESH_MS, () => {
+        lastTick = Date.now()
         void refresh($)
-        $.clock.every(REFRESH_MS, () => void refresh($))
-    }
+    })
+}
+
+const show = async ($: Engine) => {
+    start($)
     return $.ui.open({ id: PANE, title: TITLE })
 }
 
@@ -118,8 +130,25 @@ const isRoadmapSession = async ($: Engine) => {
 }
 
 const showIfRoadmap = async ($: Engine) => {
+    hasLooked = true
     if ((await $.session.surfaces()).includes('terminal')) return
     if (await isRoadmapSession($)) await show($)
+}
+
+// The engine can replace this module's copy in the middle of a session: the timer and every variable here
+// are gone, and session.start does not come again. So each turn starts the publishing when it is not
+// running. A session that is not the roadmap's is asked once per copy. The panel is not opened again: the
+// user may have closed it.
+let hasLooked = false
+const keepAlive = async ($: Engine) => {
+    if (isOn ? isTicking() : hasLooked) return
+    hasLooked = true
+    try {
+        if ((await $.session.surfaces()).includes('terminal')) return
+        if (await isRoadmapSession($)) start($)
+    } catch {
+        hasLooked = false
+    }
 }
 
 export const register: Register = on => {
@@ -135,6 +164,11 @@ export const register: Register = on => {
         const attached = await next(e)
         await showIfRoadmap($)
         return attached
+    })
+
+    on('turn.start', async ($, e, next) => {
+        await keepAlive($)
+        return next(e)
     })
 
     on('tool.call', { tool: 'Bash' }, async ($, e, next) => {

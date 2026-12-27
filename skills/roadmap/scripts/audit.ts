@@ -45,7 +45,8 @@ const CLOUD_QUIET_MS = 3 * 60 * 60_000
 const REPEAT_MS = 30 * 60_000
 const GIVE_UP = 3
 const LOAD_SHARE = 0.9
-const DASH_STALE_MS = 3 * 60_000
+// the mod sends unchanged data every 5 minutes, so an age under that says nothing
+const DASH_STALE_MS = 7 * 60_000
 const COORD = join(REPO, '.claude/coord')
 const REPORTED = join(COORD, 'audit-reported.json')
 const FAULTS = join(COORD, 'faults.jsonl')
@@ -167,7 +168,7 @@ export function audit(now = Date.now()): string[] {
     const sent = join(REPO, '.claude/coord/dashboard-sent')
     const rid = roadmapSessionId()
     if (existsSync(sent) && rid && agents.has(rid) && Math.min(now - statSync(sent).mtimeMs, awake) > DASH_STALE_MS)
-        out.push(`audit: dashboard has had no new data for ${Math.round((now - statSync(sent).mtimeMs) / 60_000)}m // do: run /roadmap-dash in the roadmap session, which restarts the publishing; still stale, tell the user the dashboard is behind`)
+        out.push(`audit: dashboard has had no new data for ${Math.round((now - statSync(sent).mtimeMs) / 60_000)}m // do: nothing now: a turn in the roadmap session starts the publishing again, and this line began one. Raised again: run bun ${DIR}/mq.ts claim --session-id <this session>; still old 2 minutes later, tell the user the dashboard is behind`)
     // cores busy since the oldest of capacity.ts's CPU readings in the last 10 minutes: the load average
     // counts threads that only wait, and read 17 to 20 on 15 cores while 1.5 to 12 were in use (2026-12-14)
     const cores = cpus().length
