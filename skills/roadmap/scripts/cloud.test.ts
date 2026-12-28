@@ -109,6 +109,8 @@ test('a workflow file changed here and not published is named, on the machine th
     writeFileSync(join(shared, 'skills/roadmap/a.ts'), 'new')
     writeFileSync(join(shared, 'agents/b.md'), 'only here')
     expect(unpublished(claude, shared)).toEqual([])
+    writeFileSync(join(claude, 'skills/roadmap/a.ts.new'), 'a draft beside the live script')
+    expect(unpublished(claude, shared)).toEqual([])
     expect(unpublished(claude, join(shared, 'none'))).toEqual([])
 })
 

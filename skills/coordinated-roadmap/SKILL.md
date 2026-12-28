@@ -120,7 +120,7 @@ start 2 now
 - **Run it** at Start, after each claim, landing, release and Roadmap write, and when a ticket becomes
   ready to try (it stops counting as building).
 - **Keep one `bun ~/.claude/skills/roadmap/scripts/watch.ts --coordinated` running** as a background task, always, except while paused. It is `/roadmap`'s watcher ("The watcher" there: the scripted repairs, `slept`, `fixed:` and `audit: repeated` lines) and also ends when a ticket has room to start. A restart of
-  this thread kills it, and `capacity.ts start` then prints `watch:`. It exits when
+  this thread kills it. `capacity.ts start` and the end of a landing print `watch:` when none runs for this project: start it. It exits when
   something needs this thread; do what its lines say, then start it again:
 
   | it prints | do |
@@ -263,7 +263,8 @@ The coordinator reports each ticket's thread ("T<n> runs in thread <id>"): run `
 The `roadmap-dashboard` mod (`~/.claude/skills/roadmap-dashboard/`) loads by itself in every session and
 acts only in the one that claimed the roadmap role outside a terminal. There it draws the panel and
 sends `scripts/snapshot.ts`'s output to each page's database whenever it changes. When its timer
-is lost in the middle of a session, the thread's next turn starts it again. The page says how old
+is lost in the middle of a session, the thread's next turn starts it again. A send that failed leaves its reason in
+`.claude/coord/dashboard-fault`, which the watcher's `audit: dashboard` line repeats. The page says how old
 its data is once it goes 12 minutes without any. No step of the loop updates it by hand.
 
 ## Per project

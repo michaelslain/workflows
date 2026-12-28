@@ -61,7 +61,8 @@ const SHARED = join(homedir(), 'Documents/dev/workflows')
 export function unpublished(claude: string, shared: string): string[] {
     if (!existsSync(join(claude, 'skills/update-workflows')) || !existsSync(join(shared, '.git'))) return []
     const dirs = ['skills/ticket', 'skills/roadmap', 'skills/design-system', 'agents']
-    const skip = ['*.bak-*', '__pycache__', '*.pyc', 'node_modules', '.DS_Store'].flatMap(x => ['-x', x])
+    // `*.new` is a script being edited beside the live one; sync.sh leaves out the same names
+    const skip = ['*.bak-*', '*.new', '__pycache__', '*.pyc', 'node_modules', '.DS_Store'].flatMap(x => ['-x', x])
     const lines = dirs.flatMap(d => sh('diff', ['-rq', ...skip, join(claude, d), join(shared, d)], shared).out.split('\n'))
     const differ = lines.map(l => l.match(/^Files (.+) and .+ differ$/)?.[1] ?? l.replace(/^Only in (.+): (.+)$/, '$1/$2')).filter(Boolean)
     // copied there and not pushed yet is not published either

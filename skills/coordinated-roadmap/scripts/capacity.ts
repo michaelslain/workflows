@@ -32,6 +32,7 @@ import { join } from 'node:path'
 import { withFileLock } from '../../roadmap/scripts/lock.ts'
 import { newlySlow, slowTickets } from '../../roadmap/scripts/slow.ts'
 import { look, sleepWatch } from '../../roadmap/scripts/watch.ts'
+import { markWatcher, watcherRuns } from '../../roadmap/scripts/watcher.ts'
 import { block, stampOf } from './block.ts'
 import { describe as usageWhy, type Pace, pace, readReadings, usageStop } from './usage.ts'
 import { isCloud, onAnswer, testSlots, cpuTimes, freeMemory, PROJECT, REPO, median, readAgents, readMq, readTickets, pausedUntil, runFinished, sid, type Ticket, typicalTimes, waitsFor } from '../../roadmap/scripts/state.ts'
@@ -448,6 +449,7 @@ export function blockNote(now = stampOf(block()), file = BLOCK_SENT): string[] {
 }
 
 async function watch(found: (notes: string[]) => void) {
+    markWatcher(REPO)
     const parent = process.ppid
     const since = Date.now()
     let prev: ReturnType<typeof plan> | null = null
@@ -529,9 +531,8 @@ export async function main(args: string[]) {
                 for (const [t, at] of Object.entries(r.handed)) console.log(`  handed out ${Math.round((Date.now() - at) / 60000)}m ago, not claimed yet: ${t}`)
                 if (cmd === 'start' && r.inCloud && picks.some(t => !(t in r.local))) console.log('cloud: these are built in cloud threads: cloud.ts brief T<n> for each, then its prompt to the coordinator ("Tickets in the cloud")')
                 for (const t of picks) console.log((cmd === 'start' ? `/ticket ${t}  ${r.titles[t]}` : `  next: ${t} ${r.titles[t]}`) + (r.inCloud && t in r.local ? ` // on this machine, never in the cloud: ${r.local[t]}` : ''))
-                // A restart of the roadmap thread kills its background tasks (2026-12-15: no watch for 56 h).
-                if (cmd !== 'watch' && !r.held && spawnSync('pgrep', ['-f', 'scripts/(watch.ts --coordinated|capacity.ts watch)']).status !== 0)
-                    console.log('watch: no watch.ts --coordinated is running; start it again in the background')
+                // a restart of the roadmap thread kills its background tasks, and a watcher that ended may never be started again
+                if (cmd !== 'watch' && !r.held && !watcherRuns(REPO)) console.log('watch: no watch.ts --coordinated is running; start it again in the background')
             }
         } else throw new Error(`unknown command ${cmd}: use start [N], watch, forget T<n>, block-sent, or no command`)
     } catch (e) {

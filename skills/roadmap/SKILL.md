@@ -127,7 +127,8 @@ Before anything else, in this order:
 5. **Repeat the dashboard command** (step 0's block) at the end of the reply that ends Start.
 6. **Start the watcher.** `bun ~/.claude/skills/roadmap/scripts/watch.ts` as a background task, always,
    except while paused. It uses no model: it repairs what a script can, and exits with lines only
-   when this session has to act ("The watcher"). Start it again after every exit.
+   when this session has to act ("The watcher"). Start it again after every exit; a landing that ends with
+   `watch:` says none is running.
 7. Go to the loop; after `/roadmap RESUME`, run "RESUME" first.
 
 ## The loop

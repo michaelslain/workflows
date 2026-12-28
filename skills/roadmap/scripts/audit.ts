@@ -168,9 +168,13 @@ export function audit(now = Date.now()): string[] {
         out.push(`audit: landed ${mq.merging.branch}: main holds it as ${landedSha(mq.merging.branch)!.slice(0, 10)} and the queue still shows it merging // do: bun ${DIR}/audit.ts --fix`)
     // the mod's mark after each publish that went through
     const sent = join(REPO, '.claude/coord/dashboard-sent')
+    const fault = join(REPO, '.claude/coord/dashboard-fault')
     const rid = roadmapSessionId()
-    if (existsSync(sent) && rid && agents.has(rid) && Math.min(now - statSync(sent).mtimeMs, awake) > DASH_STALE_MS)
-        out.push(`audit: dashboard has had no new data for ${Math.round((now - statSync(sent).mtimeMs) / 60_000)}m // do: nothing now: a turn in the roadmap session starts the publishing again, and this line began one. Raised again: run bun ${DIR}/mq.ts claim --session-id <this session>; still old 2 minutes later, tell the user the dashboard is behind`)
+    if (existsSync(sent) && rid && agents.has(rid) && Math.min(now - statSync(sent).mtimeMs, awake) > DASH_STALE_MS) {
+        // what the mod's last try failed with; empty when it failed with nothing or never tried
+        const why = existsSync(fault) ? readFileSync(fault, 'utf8').trim().split('\n')[0].replaceAll(' // ', ' ') : ''
+        out.push(`audit: dashboard has had no new data for ${Math.round((now - statSync(sent).mtimeMs) / 60_000)}m${why ? ` (${why})` : ''} // do: nothing now: a turn in the roadmap session starts the publishing again, and this line began one. Raised again: run bun ${DIR}/mq.ts claim --session-id <this session>; still old 2 minutes later, tell the user the dashboard is behind`)
+    }
     // cores busy since the oldest of capacity.ts's CPU readings in the last 10 minutes: the load average
     // counts threads that only wait, and read 17 to 20 on 15 cores while 1.5 to 12 were in use (2026-12-14)
     const cores = cpus().length

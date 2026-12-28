@@ -27,6 +27,7 @@ import { code, line, run as ciGate } from './cigate.ts'
 import { helpIfAsked } from './help.ts'
 import { findProject } from './project.ts'
 import { MARK, marked, stopAll } from './strays.ts'
+import { watcherRuns } from './watcher.ts'
 
 helpIfAsked(import.meta.path)
 const args = process.argv.slice(2)
@@ -275,6 +276,8 @@ for (const c of commits) {
     const done = mq('done', c.branch, '--sha', c.sha)
     console.log(done.out)
 }
+// without one nobody is told of a fault, a free place or a page that stopped getting data
+if (!watcherRuns(repo)) console.log('watch:   no watcher runs for this project // do: start watch.ts again in the background, as at the start of the run')
 
 function ticketTitle(b: string): string | null {
     const r = spawnSync('bun', [join(import.meta.dir, 'tk.ts'), 'list'], { cwd: repo, encoding: 'utf8' })

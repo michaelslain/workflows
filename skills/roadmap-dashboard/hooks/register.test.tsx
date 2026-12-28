@@ -6,22 +6,36 @@ type On = Parameters<Parameters<typeof test>[1]>[1]
 function engine(on: On, roadmap: boolean, surfaces: string[]) {
     const opened: string[] = []
     const ran: string[] = []
+    const cwds: string[] = []
+    const now = { roadmap }
+    on('session.root', () => ({ value: '/repo/.claude/worktrees/t1' }))
     on('turn.start', (_, e) => ({ turnId: e.turnId }))
     on('command.register', () => ({ value: { command: 'roadmap-dash' } }))
     on('session.start', (_, e) => ({ cwd: e.cwd }))
     on('session.surfaces', () => ({ value: surfaces as never }))
     on('process.hookEnv', () => ({ value: {} }))
     on('process.run', (_, e) => {
-        ran.push(e.argv.join(' '))
-        return { value: { exitCode: e.argv.join(' ').includes('grep') && !roadmap ? 1 : 0, stdout: 'bismuth roadmap', stderr: '' } as never }
+        const line = e.argv.join(' ')
+        ran.push(line)
+        cwds.push(`${e.init?.cwd}`)
+        // the role check prints the main checkout of the session that runs the Roadmap
+        const stdout = line.includes('grep') ? (now.roadmap ? '/repo' : '') : 'the roadmap'
+        return { value: { exitCode: line.includes('snapshot.ts') ? 1 : 0, stdout, stderr: 'no vault' } as never }
     })
+    on('state.get', () => ({ value: { value: undefined, version: 0 } as never }))
+    on('state.set', () => ({ value: { version: 1 } as never }))
     on('clock.every', () => ({ value: undefined as never }))
     on('ui.open', (_, e) => {
         opened.push(e.id)
         return { value: { isPlaced: true } }
     })
-    return Object.assign(opened, { ran })
+    return Object.assign(opened, { ran, cwds, now })
 }
+// the publishing runs on after the hook that started it
+const settled = async (done: () => boolean) => {
+    for (let i = 0; i < 200 && !done(); i++) await new Promise(r => setTimeout(r, 5))
+}
+
 test('it opens in the roadmap session', async ($, on) => {
     const opened = engine(on, true, ['desktop'])
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -44,6 +58,7 @@ test('it stays closed in a terminal, where dash.ts has a split of its own', asyn
 test('a copy made in the middle of the session publishes again at the next turn, without opening the panel', async ($, on) => {
     const opened = engine(on, true, ['desktop'])
     await $.turn.start({ text: 'go on', turnId: 't1' })
+    await settled(() => opened.ran.some(r => r.includes('dash.ts')))
     expect(opened.ran.some(r => r.includes('dash.ts'))).toBe(true)
     expect([...opened]).toEqual([])
     const looks = opened.ran.filter(r => r.includes('roadmap-session.json')).length
@@ -51,10 +66,57 @@ test('a copy made in the middle of the session publishes again at the next turn,
     expect(opened.ran.filter(r => r.includes('roadmap-session.json')).length).toBe(looks)
 })
 
-test('a turn in any other session publishes nothing and looks once', async ($, on) => {
+test('a turn in any other session publishes nothing', async ($, on) => {
     const opened = engine(on, false, ['desktop'])
     await $.turn.start({ text: 'go on', turnId: 't1' })
     await $.turn.start({ text: 'go on', turnId: 't2' })
     expect(opened.ran.some(r => r.includes('dash.ts'))).toBe(false)
-    expect(opened.ran.length).toBe(1)
+    expect(opened.ran.every(r => r.includes('roadmap-session.json'))).toBe(true)
+})
+
+test('a no is not kept: a session that has the role by its next turn publishes from then on', async ($, on) => {
+    const opened = engine(on, false, ['desktop'])
+    await $.turn.start({ text: 'go on', turnId: 't1' })
+    opened.now.roadmap = true
+    await $.turn.start({ text: 'go on', turnId: 't2' })
+    await settled(() => opened.ran.some(r => r.includes('dash.ts')))
+    expect(opened.ran.some(r => r.includes('dash.ts'))).toBe(true)
+})
+
+test("an agent's turn does not look", async ($, on) => {
+    const opened = engine(on, true, ['desktop'])
+    await $.turn.start({ text: 'build', turnId: 't1', agentId: 'a1' })
+    expect(opened.ran).toEqual([])
+})
+
+test('it looks from the session root and works in the main checkout, wherever the shell is', async ($, on) => {
+    const opened = engine(on, true, ['desktop'])
+    await $.turn.start({ text: 'go on', turnId: 't1' })
+    await settled(() => opened.ran.some(r => r.includes('dashboard-fault')))
+    for (const [i, r] of opened.ran.entries()) expect(opened.cwds[i]).toBe(r.includes('grep') ? '/repo/.claude/worktrees/t1' : '/repo')
+})
+
+test('a page that could not be sent leaves the reason for audit.ts', async ($, on) => {
+    const opened = engine(on, true, ['desktop'])
+    await $.turn.start({ text: 'go on', turnId: 't1' })
+    await settled(() => opened.ran.some(r => r.includes('dashboard-fault')))
+    expect(opened.ran.find(r => r.includes('dashboard-fault'))).toContain('snapshot.ts failed: no vault')
+})
+
+test('a session that loses the role stops, and starts again when it has it back', async ($, on) => {
+    const opened = engine(on, true, ['desktop'])
+    const looks = () => opened.ran.filter(r => r.includes('roadmap-session.json')).length
+    const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
+    await $.turn.start({ text: 'go on', turnId: 't1' })
+    await settled(() => looks() > 3)
+    expect(looks()).toBeGreaterThan(3)
+    opened.now.roadmap = false
+    await wait(60)
+    const stopped = looks()
+    await wait(60)
+    expect(looks()).toBe(stopped)
+    opened.now.roadmap = true
+    await $.turn.start({ text: 'go on', turnId: 't2' })
+    await settled(() => looks() > stopped + 3)
+    expect(looks()).toBeGreaterThan(stopped + 3)
 })

@@ -14,8 +14,9 @@
 // it is gone. Start it again after every exit.
 import { readFileSync as readHelp } from 'node:fs'
 import { auditFix, auditNew } from './audit.ts'
+import { markWatcher } from './watcher.ts'
 import { newlySlow, slowTickets } from './slow.ts'
-import { readAgents, readMq, readTickets, typicalTimes } from './state.ts'
+import { readAgents, readMq, readTickets, REPO, typicalTimes } from './state.ts'
 
 const TICK_MS = Number(process.env.WATCH_TICK_MS ?? 5000)
 const CHECK_MS = Number(process.env.WATCH_CHECK_MS ?? 2 * 60_000)
@@ -73,6 +74,7 @@ async function main() {
         const { main: capacity } = await import('../../coordinated-roadmap/scripts/capacity.ts')
         return capacity(['watch', ...process.argv.slice(2).filter(a => a !== '--coordinated')])
     }
+    markWatcher(REPO)
     const parent = process.ppid
     const slept = sleepWatch()
     const fixed: string[] = []
