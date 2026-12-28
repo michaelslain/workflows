@@ -95,6 +95,8 @@ export type Project = {
     cloudEnvironment: string | null
     // true: the roadmap session pushes main to origin when the merge queue empties
     push: boolean
+    // true: an issue on GitHub that a landed ticket fixed is answered and closed from the user's account (issues.ts)
+    closeIssues: boolean
     // the test-lock label of the pre-push test run (mq push-decision); null when the repo has none
     pushTestLabel: string | null
     // what a ticket that changes the UI must read and pass (tk waits checks both); null: no design skill
@@ -169,6 +171,7 @@ function load(file: string): Project {
         notes: overlayFile(slug, 'project.md'),
         docs: docsOf(slug),
         own: raw.own ?? [],
+        closeIssues: raw.closeIssues === true,
     }
 }
 
@@ -279,7 +282,7 @@ function check(p: Project): string[] {
 
 // what a config key means when a project.json leaves it out; sync writes these, load() applies the same
 const CONFIG_DEFAULTS: Record<string, unknown> = {
-    prefix: 'T', mode: 'local', cloud: null, tickets: 'local', cloudEnvironment: null, push: true, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [], heavy: [],
+    prefix: 'T', mode: 'local', cloud: null, tickets: 'local', cloudEnvironment: null, push: true, closeIssues: false, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [], heavy: [],
 }
 const sections = (md: string): string[] => [...md.matchAll(/^## (.+)$/gm)].map(m => m[1].trim())
 

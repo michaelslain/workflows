@@ -46,7 +46,7 @@ and the requests file. A line that is not is left, and its request is closed wit
 | a ticket built in a cloud thread: what it sends, and what the roadmap thread runs for it | `skills/ticket/reference/cloud.md`, `skills/coordinated-roadmap/SKILL.md` ("Tickets in the cloud"), `skills/roadmap/scripts/cloud.ts` |
 | setting a project up for the cloud, and what a cloud session has installed at its start | `skills/cloud-init/` |
 | what a builder or reviewer starts with | `agents/{builder,reviewer}.md`; what one is told for a task is the brief the stage file writes |
-| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `heavy`, `machine`, `edits`, `cigate`, `cloud`) |
+| a command, flag or output of the scripts | `skills/roadmap/scripts/` (`tk`, `mq`, `land`, `lock`, `state`, `dash`, `tree`, `watch`, `audit`, `numbers`, `retro`, `project`, `agents`, `heavy`, `machine`, `edits`, `cigate`, `cloud`, `issues`) |
 | the roadmap thread of a Claude project: when it fills places, what it posts | `skills/coordinated-roadmap/SKILL.md` |
 | what the coordinator starts, relays or posts | `skills/coordinated-roadmap/reference/coordinator.md` |
 | how many tickets run at once | `skills/coordinated-roadmap/scripts/capacity.ts`; a number there comes from measured data, and one that does not says so beside it |

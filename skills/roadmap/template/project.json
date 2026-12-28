@@ -9,6 +9,7 @@
     "tickets": "local",
     "cloudEnvironment": null,
     "push": false,
+    "closeIssues": false,
     "pushTestLabel": null,
     "design": null,
     "cli": [

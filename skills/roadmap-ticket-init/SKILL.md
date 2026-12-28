@@ -81,6 +81,7 @@ value from this repo. A change to the shared system itself goes through `/workfl
        "base": "projects/Portfolio/Roadmap.base.jsonl",
        "prefix": "P",
        "push": false,
+       "closeIssues": false,
        "pushTestLabel": null,
        "mergeGate": { "cmd": "<merge verify, $M is the merge>", "pass": ["<its log's last line when green>", "<and when a cached green skips the run>"] },
        "design": {
@@ -106,6 +107,8 @@ value from this repo. A change to the shared system itself goes through `/workfl
    (`roadmap/reference/landing.md`, "Where the gate runs").
    `tickets` (`local` or `cloud`) and `cloudEnvironment` say where tickets are built; `/cloud-init` sets both, so
    a new project keeps `local` and `null`.
+   `closeIssues` is `true` once the user has said that a GitHub issue a ticket fixed is answered and closed from
+   their account (`roadmap/reference/tickets.md`, "A GitHub issue"); the comment is public, so it starts `false`.
    `pushTestLabel` is the test-lock label of the pre-push run, for a repo with a test lock only.
    `cli` is the command that runs the Bismuth CLI (`["bun", "<checkout>/cli/src/index.ts"]` runs it
    from a source checkout). `testLock` is `{ "script": "<the lock script>", "slotsEnv": "<the variable

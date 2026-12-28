@@ -112,7 +112,7 @@ Each message starts `merge queue:`.
 | message | what to do |
 |---|---|
 | `<branch> landed on main as <sha>` | reply `♻️ landed <branch> as <sha>`: this session's work is done and it can be deleted |
-| `push finished` | when the branch answers a public issue: check the remote main holds `<sha>`, then comment on the issue and close it. Never before this message |
+| `push finished` | nothing: a GitHub issue the branch fixed is answered and closed by the roadmap session |
 | `<branch> did not land: <failing tests>` | read the log path in the message, fix on this branch (merge main in first when the failure needs main's changes), rerun the failing files until they pass, commit, queue again |
 | `<branch> conflicts: <files>` | merge main into the branch here, resolve by reading both sides' intent, rerun the tests of the conflicted files, commit, queue again |
 | `PAUSE` | stop at the next safe point, reply `⏸ paused by the roadmap session`, wait |

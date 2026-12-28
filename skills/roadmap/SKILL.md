@@ -201,7 +201,9 @@ exits, or a subagent reports. Never while paused.
    git push origin main > .claude/coord/push-$(date +%H%M%S).log 2>&1   # run_in_background
    ```
    When it exits 0: `mq push-end ok`, then message each sender whose message asked for it:
-   `merge queue: push finished. origin/main now contains <branch> (<sha>)`. Non-zero: read the log.
+   `merge queue: push finished. origin/main now contains <branch> (<sha>)`. Then `bun ~/.claude/skills/roadmap/scripts/issues.ts due`:
+   each `due:` line is a GitHub issue whose fix just went out; answer and close it (`reference/tickets.md`, "A GitHub
+   issue"). Non-zero: read the log.
    - A failure the notes' Gates name as the pre-push test run's → "When the push's tests fail".
    - Anything else (`rejected`, `non-fast-forward`, `Could not read from remote`, auth) →
      `mq push-end cancel`, `git fetch origin main`, reply `🛑 push of main failed: <git's error

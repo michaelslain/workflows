@@ -77,6 +77,17 @@ names, not a transcript of it, and take exactly the items they name.
 
 `TICKET add` with no items is a re-sort: the same steps with an empty items file.
 
+**A GitHub issue** is picked up when the user says so, never on its own.
+
+- **Picked up:** its item says `GitHub issue <n>:` and then what is right once it is fixed. The number is how the fix finds its way
+  back, so an item that only mentions an issue words it another way. Nothing changes on GitHub: no label, no comment.
+- **Fixed, landed and pushed:** `issues.ts due` lists it after the push. Run `issues.ts close <n> --says "<one line>"`,
+  which comments `Fixed in <link to the commit>` with the line under it and closes the issue as completed. It goes out from
+  the user's account in a project whose config says `closeIssues: true`, which is their standing yes: no asking per issue.
+- **The line** says what is different for the person who reported it, in the issue's own words. It is public, so it holds no
+  ticket number, nothing private and no note on who or what wrote it.
+- An issue fixed in part stays open until the item that holds the rest has landed too.
+
 0. **A big idea is written up before it is split.** An item whose parts take more than one ticket, or that adds a surface or
    subsystem the project does not have, follows `reference/ideas.md` first: two short pages the user approves, then its
    parts come back here as items.
