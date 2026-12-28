@@ -7,8 +7,8 @@
 //   panels.ts stage [--project <slug>]   copies the shell and every panel's page into the repo's
 //                                        .claude/coord/dashboard/ and prints the file list to publish, as JSON
 //
-// `panels` in the project's coordinated.json lists them in order; null is the two built in. An entry is
-// "roadmap", "agents", or one of the project's own: { "name", "html", "script" }, both files in its
+// `panels` in the project's coordinated.json lists them in order; null is the three built in. An entry is
+// "roadmap", "agents", "scheduled", or one of the project's own: { "name", "html", "script" }, both files in its
 // overlay. The page reads `dashboard/now` as any standalone page does; in the dashboard that is its own
 // document. The script prints the panel's data as JSON.
 // There the page's styles sit in a shadow tree, so a rule that starts `:host` holds only in the dashboard: it takes the
@@ -31,6 +31,7 @@ const BUILT_IN: Record<string, Omit<Panel, 'script'>> = {
     // the roadmap keeps `now`: audit.ts watches that document's heartbeat
     roadmap: { name: 'roadmap', title: 'Roadmap', file: 'roadmap.html', path: join(PAGE, 'index.html'), doc: 'dashboard/now' },
     agents: { name: 'agents', title: 'Agents', file: 'agents.html', path: join(PAGE, 'agents.html'), doc: 'dashboard/agents' },
+    scheduled: { name: 'scheduled', title: 'Scheduled', file: 'scheduled.html', path: join(PAGE, 'scheduled.html'), doc: 'dashboard/scheduled' },
 }
 export const SHELL = join(PAGE, 'dashboard.html')
 
@@ -48,7 +49,7 @@ export function readFont(slug: string) {
 /** The panels of a project's dashboard, in order. An entry that names nothing usable is left out. */
 export function panelsOf(slug: string, list: (string | Own)[] | null | undefined): Panel[] {
     const seen = new Set<string>()
-    return (list ?? ['roadmap', 'agents']).flatMap((e): Panel[] => {
+    return (list ?? ['roadmap', 'agents', 'scheduled']).flatMap((e): Panel[] => {
         const p: Panel | null =
             typeof e === 'string'
                 ? BUILT_IN[e] ? { ...BUILT_IN[e], script: null } : null

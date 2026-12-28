@@ -274,8 +274,10 @@ repo's lock declares as `DEFAULT_SLOTS` and the variable in its config's `testLo
 `dashboardPage` (the dashboard artifact's slug) and `panels`.
 
 **The dashboard is one artifact.** Its page is a bar of views and one panel under it at reading size, drawn
-inside the page itself. It opens on the first panel. `panels` lists them in order; `null` is the two built in, `"roadmap"` and
-`"agents"` (the tree of sessions and the agents each has running). A project adds its own in its overlay, and no other
+inside the page itself. It opens on the first panel. `panels` lists them in order; `null` is the three built in, `"roadmap"`,
+`"agents"` (the tree of sessions and the agents each has running) and `"scheduled"` (the jobs that repeat by themselves:
+how often, the last run and what came of it, the next). `scripts/jobs.ts` prints that list from the roadmap's daily reviews and
+routines; `jobs` in the same file names a script in the overlay that prints the project's others as `Job[]`. A project adds its own in its overlay, and no other
 project gets them: `{ "name": "<word>", "title": "<Title>", "html": "<page file>", "script": "<file that prints its data as JSON>" }`,
 both files in the overlay (`script` is left out for a page with no data). A panel's page is an ordinary standalone page that reads
 the document `dashboard/now`. A panel longer than the window scrolls under the bar. `look` is the sheet the panels are drawn
@@ -291,7 +293,7 @@ the thread. After a change to `panels` or to a panel's page, stage and publish t
 **On a phone** (a window narrower than 700px) a panel is drawn at the phone's width and its host carries `data-phone`. A project's own panel
 adapts to that width itself, and is looked at headless at 390px wide, light and dark, before it is published (`~/.claude/rules/artifacts-work-on-a-phone.md`).
 
-**Who changes what.** The shell, the two built-in panels and the scripts are the engine: a change to them goes through
+**Who changes what.** The shell, the three built-in panels and the scripts are the engine: a change to them goes through
 `/workflow-edit`, from the session that owns workflow changes (a project's workflow engineer thread where it has one). The project's own
 panels, `look` and `font` are its overlay: the roadmap thread changes them, with no engine mark. Either one updates the artifact
 the same way: `panels.ts stage`, read the artifact's live version, and publish over that version only the files it changed, so

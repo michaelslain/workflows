@@ -126,13 +126,14 @@ value from this repo. A change to the shared system itself goes through `/workfl
    {
        "maxTickets": null,
        "dashboardPage": null,
+       "jobs": null,
        "panels": null,
        "look": null,
        "font": null
    }
    ```
    `null` means the number of tickets is computed, and the roadmap thread makes the dashboard at
-   its first start, with the roadmap and the agent tree as its panels. `<slug>.md` has the sections in "The coordinated notes file".
+   its first start, with the roadmap, the agent tree and the scheduled jobs as its panels. `<slug>.md` has the sections in "The coordinated notes file".
 9. **Create the Roadmap:** `cd <repo> && bun ~/.claude/skills/roadmap/scripts/tk.ts init`, then
    `tk.ts list`, which prints every column empty.
 10. **Commit** the project files to `~/.claude`, per `~/.claude/rules/commit-user-scope-config.md`.
@@ -181,7 +182,7 @@ None is needed to start; each is made when the project has something to put in i
 | `product.md` | who the project is for, what they come for, what is decided and what is open | every ticket before its plan |
 | `security.md` | what is protected and from whom, what every change keeps, what is accepted on purpose | every ticket before its plan, and the security reviewer |
 | `verify/<name>.md` | how to check one kind of thing in this project by using it; `paths:` and `when:` at the top | a ticket's Review stage, through `verify.ts` |
-| `routines/<name>.md` | a check that repeats every few days; `every:`, `model:`, `effort:` and `minutes:` at the top | the roadmap session, through `routines.ts` |
+| `routines/<name>.md` | a check that repeats every few days; `every:`, `model:`, `effort:` and `minutes:` at the top, `does:` the line the dashboard shows | the roadmap session, through `routines.ts` |
 
 They are private: they reach a cloud ticket inside its brief and never go in a repo. A page an agent wrote says it is a draft until the user
 has read it.

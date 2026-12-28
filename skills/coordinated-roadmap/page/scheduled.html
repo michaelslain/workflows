@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scheduled</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#181818);--ink:light-dark(#1b1b1b,#ececec);--soft:light-dark(#666,#9c9c9c);--line:light-dark(#e6e6e6,#2d2d2d);--go:light-dark(#1f6f43,#7fd1a0);--you:light-dark(#a8480f,#ffac70);--bad:light-dark(#b3261e,#ff8f86)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+main{max-width:860px;margin:0 auto;padding:20px 18px 32px}
+h1{font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin:0}
+#sub,#stale{color:var(--soft);margin:4px 0 0}#stale{color:var(--you)}
+/* one row a job: what it is, then three columns of its times, named once at the top */
+ul{list-style:none;margin:0;padding:0}
+li,#cols{display:grid;grid-template-columns:minmax(0,1fr) 7em 10.5em 6em;gap:2px 16px;padding:10px 0;border-bottom:1px solid var(--line)}
+li:last-child{border:0}
+#cols{margin-top:18px;padding:6px 0;color:var(--soft)}#cols span{font-size:13.5px}#cols[hidden]{display:none}
+#cols :first-child{grid-column:2}
+li>span{grid-row:span 2;display:grid;grid-template-rows:subgrid}
+b{font-weight:400}.job b{font-weight:500}
+small{display:flex;flex-wrap:wrap;gap:0 10px;font-size:13.5px;color:var(--soft)}small span{white-space:nowrap}
+.go{color:var(--go)}.bad{color:var(--bad)}
+.off b{color:var(--soft)}
+/* in the dashboard: the shell gives the margins */
+:host main{max-width:calc(44*var(--u,24px));margin:0;padding:12px 18px 14px}
+/* on a ruled sheet every line of text is one square high */
+:host([data-paper]){line-height:var(--u)}
+:host([data-paper]) main{padding:var(--u)}
+:host([data-paper]) h1{line-height:calc(2*var(--u))}
+:host([data-paper]) #sub,:host([data-paper]) #stale{margin:0}
+:host([data-paper]) #cols{margin:var(--u) 0 0;padding:0;border:0}
+:host([data-paper]) li{padding:0 0 var(--u);border:0;row-gap:0}
+/* on a phone the times go under the job, in the same three columns */
+:host([data-phone]) :is(li,#cols){grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 12px}:host([data-phone]) #cols :first-child{grid-column:1}
+:host([data-phone]) .job{margin-bottom:4px}:host([data-phone][data-paper]) .job{margin:0}
+:host([data-phone][data-paper]) li{row-gap:0}
+:host([data-phone]) .job{grid-column:1/-1}
+@media(max-width:600px){li,#cols{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 12px}.job{grid-column:1/-1}#cols :first-child{grid-column:1}}
+</style></head><body><main>
+<h1 id="head">Loading the jobs…</h1><p id="sub"></p><p id="stale" hidden></p>
+<div id="cols" hidden><span>how often</span><span>last run</span><span>next run</span></div>
+<ul id="body"></ul>
+</main><script>{
+const $=id=>document.getElementById(id),MIN=60000,STALE=12*MIN
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e}
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+const dur=ms=>{const m=Math.max(0,Math.round(ms/MIN));return m<60?m+'m':Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'}
+let doc=null
+// how many midnights lie between then and now: 0 is today
+const days=(t,now)=>Math.round((new Date(t).setHours(12,0,0,0)-new Date(now).setHours(12,0,0,0))/86400000)
+function day(t,now){
+  const n=days(t,now)
+  return n===0?'today':n===1?'tomorrow':n===-1?'yesterday':Math.abs(n)<7?new Date(t).toLocaleDateString([],{weekday:'short'}):new Date(t).toLocaleDateString([],{month:'short',day:'numeric'})
+}
+// a time: its day, and under it the hour and what came of it
+const cell=(top,under,cls)=>el('span','',el('b',cls??'',top),el('small','',...under.filter(Boolean).map(u=>el('span','',u))))
+function row(j,now){
+  const li=el('li',j.on?'':'off',el('span','job',el('b','',j.title),el('small','',j.does)))
+  li.append(cell(j.every,[]))
+  li.append(j.state==='running'?cell('running now',['since '+clock(j.last)],'go'):!j.last?cell(j.state==='failed'?'':'not yet',[]):j.state==='failed'?cell('did not finish',[day(j.last,now),clock(j.last)],'bad'):cell(day(j.last,now),[clock(j.last),j.result]))
+  li.append(!j.on?cell('off',[]):!j.next?cell('',[]):cell(day(Math.max(j.next,now),now),[!j.day&&j.next>now&&clock(j.next)]))
+  return li
+}
+function draw(){
+  if(!doc)return
+  const now=Date.now(),all=doc.data.jobs??[],on=all.filter(j=>j.on),off=all.length-on.length,going=on.filter(j=>j.state==='running').length,fresh=on.filter(j=>!j.last).length
+  $('head').textContent=all.length?on.length+(on.length===1?' scheduled job':' scheduled jobs'):'No scheduled jobs'
+  $('sub').textContent=all.length?[going&&going+' running now',fresh&&fresh+(fresh===1?' has':' have')+' not run yet',off&&off+' off'].filter(Boolean).join(', ')||'all of them have run':'Nothing in this project repeats by itself.'
+  const old=now-doc.at>STALE;$('stale').hidden=!old;$('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
+  $('cols').hidden=!all.length;$('body').replaceChildren(...all.map(j=>row(j,now)))
+}
+const fail=m=>{if(!doc){$('head').textContent='No jobs to show yet';$('sub').textContent=m}}
+const timer=setTimeout(()=>fail('It fills in once the roadmap thread runs on the Mac.'),10000)
+setInterval(draw,20000)
+;(window.claude?claude.use('db'):Promise.resolve(null)).then(db=>{
+  if(!db)return fail('This view cannot read the data. Open the page signed in.')
+  db.doc('dashboard/now').onSnapshot(s=>{clearTimeout(timer);if(!s.exists)return fail('It fills in once the roadmap thread runs on the Mac.');doc=s.data();draw()},()=>fail('The data could not be read. Reopen the page to try again.'))
+}).catch(()=>fail('The data could not be read. Reopen the page to try again.'))
+}</script></body></html>

@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { readAsks } from './asks.ts'
 import { busy, tree } from '../../roadmap/scripts/tree.ts'
 import { readFont, readPanels } from './panels.ts'
+import { readJobs } from './jobs.ts'
 import { pace, readReadings, usageStop } from './usage.ts'
 import { join } from 'node:path'
 import { isCloud,
@@ -107,6 +108,7 @@ if (page) {
     more.push({ page, doc: 'dashboard/panels', data: { look: pages.look ?? null, font: (f => f && { family: f.family, fallback: f.fallback, faces: f.faces.map(({ file, weight, style }) => ({ file, weight, style })) })(readFont(PROJECT.slug)), panels: panels.map(p => ({ name: p.name, title: p.title, file: p.file, doc: p.doc })) } })
     for (const p of panels) {
         if (p.name === 'agents') more.push({ page, doc: p.doc, data: agentTree })
+        if (p.name === 'scheduled') more.push({ page, doc: p.doc, data: { jobs: readJobs(PROJECT, now) } })
         if (!p.script) continue
         // a project's script that fails leaves its panel as it was, and the others go on
         const r = Bun.spawnSync(['bun', p.script], { timeout: 10_000 })
