@@ -36,7 +36,7 @@ import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
 import { awakeMs } from './away.ts'
 import { ticketIdsIn } from './project.ts'
-import { show, stopAll, strays } from './strays.ts'
+import { deadScripts, show, stopAll, strays } from './strays.ts'
 import { cpuTimes, pausedAt, pausedUntil, PREFIX, roadmapSessionId, readAgents, readMq, readTickets, REPO, runFinished, isCloud, sid, waitsFor } from './state.ts'
 
 const STALL_MS = 25 * 60_000
@@ -277,8 +277,11 @@ export function auditFix(now = Date.now()): string[] {
     }
     // a session idle for an hour is ended and may come back, so its own are left for a day
     const running = new Set(readAgents().map(a => a.sessionId))
+    // its script deleted, a shell belongs to no test still going: an hour is enough
+    const dead = deadScripts(REPO).filter(p => p.secs > 3600)
     const left = running.size ? strays().filter(p => p.secs > STRAY_SECS && !running.has(p.session!)) : []
-    stopAll(left)
+    stopAll([...left, ...dead])
+    for (const p of dead) out.push(`fixed: stopped ${show(p)}, whose test and script are gone, ${Math.round(p.secs / 3600)}h old`)
     for (const p of left) out.push(`fixed: stopped ${show(p)}, which a test left running ${Math.round(p.secs / 3600)}h ago`)
     const mq = readMq()
     const cols = readTickets()

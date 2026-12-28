@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, realpathSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MARK, marked, processes, runningIn, seconds, sessionIn, stopAll } from './strays.ts'
+import { deadScripts, MARK, marked, processes, runningIn, scriptOf, seconds, sessionIn, stopAll } from './strays.ts'
 
 const id = '0cf5cdce-5749-40e4-8257-2824f899e189'
 const proc = (over: object) => ({ pid: 2, ppid: 1, secs: 9, cmd: 'bun run server.ts', env: '', ...over })
@@ -32,4 +32,25 @@ test('a server left behind by a run is found through a shell that ended, and sto
     expect(runningIn(dir).map(p => p.pid)).toEqual(left.map(p => p.pid))
     stopAll(left)
     expect(processes().some(p => p.pid === left[0].pid)).toBe(false)
+}, 20_000)
+
+test('an orphaned shell is a dead test\'s only when its script is gone from the temp folder and it runs in the project', async () => {
+    expect([scriptOf('/bin/sh /t/a/loop.sh x'), scriptOf('sh -c /t/a.sh'), scriptOf('bun /t/a.sh')]).toEqual(['/t/a/loop.sh', null, null])
+    const [repo, temp] = [0, 1].map(() => realpathSync(mkdtempSync(join(tmpdir(), 'strays-'))))
+    const start = async (name: string, cwd: string) => {
+        writeFileSync(join(temp, name), 'while sleep .2; do :; done\n')
+        const sh = spawn('sh', ['-c', `/bin/sh ${join(temp, name)} >/dev/null 2>&1 &`], { cwd, stdio: 'ignore' })
+        await new Promise(r => sh.on('exit', r))
+    }
+    await start('gone.sh', repo)
+    await start('kept.sh', repo)
+    await start('elsewhere.sh', temp)
+    await Bun.sleep(300)
+    const mine = processes().filter(p => scriptOf(p.cmd)?.startsWith(temp))
+    rmSync(join(temp, 'gone.sh'))
+    rmSync(join(temp, 'elsewhere.sh'))
+    const dead = deadScripts(repo, temp)
+    stopAll(mine)
+    expect(mine).toHaveLength(3)
+    expect(dead.map(p => p.cmd)).toEqual([`/bin/sh ${join(temp, 'gone.sh')}`])
 }, 20_000)

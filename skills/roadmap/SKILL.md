@@ -242,7 +242,8 @@ Every two minutes it repairs what needs no judgment (`audit.ts --fix`), then loo
 | `watch: … looks in a row failed` | run `audit.ts` by hand and fix what its error names |
 
 What it repairs by itself: a test, gate or server process left running in a removed folder of this
-repo (stopped by its pid); one a test left in the temp folder a day ago or more, whose session is gone; a landing that finished on main while the queue still shows it merging;
+repo (stopped by its pid); one a test left in the temp folder a day ago or more, whose session is gone; a shell still
+looping an hour after its test's script was deleted; a landing that finished on main while the queue still shows it merging;
 a ticket claimed by a session that is gone with nothing built (back to the queue); an overlay
 behind the template. Each fault is raised at most once per 30 minutes, and everything it raised
 or repaired is one line in `.claude/coord/faults.jsonl`.

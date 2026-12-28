@@ -5,7 +5,7 @@
 //   strays.ts           each process an agent's tests left in the temp folder: pid, age, whether its session still runs
 //
 // Who started a process is read from its environment, which it inherits, so one a person started is never listed; nor are macOS's own programs (sh, sleep), whose
-// environment it hides. land.ts
+// environment it hides; a shell whose test script is deleted is found by that instead (deadScripts). land.ts
 // marks the landing's gate with MARK and stops whatever still carries the mark once the gate has ended; finish.ts refuses
 // a branch whose session left some; audit.ts stops those of a session that is gone. cloud.ts asks for the container's.
 import { spawnSync } from 'node:child_process'
@@ -68,6 +68,20 @@ export function strays(dir = temp()): Stray[] {
     const orphans = processes().flatMap(p => { const session = p.ppid === 1 ? sessionIn(p.env) : null; return session ? [{ ...p, session }] : [] })
     const at = cwds(orphans.map(p => p.pid))
     return orphans.flatMap(p => { const cwd = at.get(p.pid); return cwd && inside(cwd, dir) ? [{ ...p, cwd }] : [] })
+}
+
+/** The script file a shell runs, when that is all it was started with: `/bin/sh /tmp/x/loop.sh a b`. */
+export const scriptOf = (cmd: string): string | null => cmd.match(/^(?:\/(?:usr\/)?bin\/)?(?:ba|z|da)?sh (\/\S+)/)?.[1] ?? null
+
+/** Orphaned shells of a test run that is over: macOS hides a shell's environment, so what tells is that the script lay in
+ *  the temp folder and is deleted, while the shell still runs in the project's own folder. */
+export function deadScripts(repo: string, dir = temp(), all = processes()): Omit<Stray, 'session'>[] {
+    const gone = all.filter(p => {
+        const script = p.ppid === 1 ? scriptOf(p.cmd) : null
+        return !!script && !existsSync(script) && [dir, dir.replace(/^\/private/, '')].some(d => inside(script, d))
+    })
+    const at = cwds(gone.map(p => p.pid))
+    return gone.flatMap(p => { const cwd = at.get(p.pid); return cwd && inside(cwd, real(repo)) ? [{ ...p, cwd }] : [] })
 }
 
 /** Everything running in the folder a container's tests use as their temp folder. */
