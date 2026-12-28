@@ -23,9 +23,10 @@
 //                                               the message that says the user is asked now, for the roadmap thread. It
 //                                               refuses what is not ready to be shown, so it comes before the post
 //   cloud.ts report T<n> --brief <the brief> [the flags of ui] [--not-done "2 3"] [--dropped "5: <their words>"]
-//               [--review "<who read the last fixes>"] [--verified "<what was tried and what it showed>"]
+//               --review "<who read the last fixes>" [--unread-ok "<why what nobody read is harmless>"]
+//               [--verified "<what was tried and what it showed>"]
 //                                           the message that says the ticket is built, for the roadmap thread;
-//                                               refuses UI that `ui` refuses
+//                                               refuses UI that `ui` refuses, and a last fix no reviewer read
 //   cloud.ts chrome                             put a launcher for the container's Chromium where tools look for
 //                                               Chrome, and print its path for CHROME
 import { spawnSync } from 'node:child_process'
@@ -226,6 +227,15 @@ function waits(ticket: string): string {
     return waitsMessage(ticket, { what, kind, looked, judge, from: sh('git', ['branch', '--show-current'], process.cwd()).out, links })
 }
 
+/** Why what `--review` says keeps the branch from being reported, or null. The landing sends a branch back when a last
+ *  fix to saved data or access went unread, which costs a round trip, so it is asked here first. */
+export function reviewProblem(review: string | undefined, unreadOk: string | undefined): string | null {
+    if (!review || review.startsWith('--')) return 'say who read the last fixes: --review "every fix read by a reviewer", or --review "last fixes not read: <files, and what they change>"'
+    if (!/\b(not|never)( \w+)? read\b|\bunread\b|\bonly I\b|\bexcept\b/i.test(review)) return null
+    if (unreadOk && !unreadOk.startsWith('--')) return null
+    return '--review names something no reviewer read. When it changes what is saved, moved or deleted, or who may read or write it, have one reviewer read that diff, then report again. When it changes none of those, add --unread-ok "<why>"'
+}
+
 function report(ticket: string): string {
     const git = (...a: string[]) => sh('git', a, process.cwd())
     const dirty = git('status', '--porcelain', '-uno')
@@ -241,6 +251,9 @@ function report(ticket: string): string {
     if (ahead === '0') fail('the branch holds nothing main lacks')
     const ui = uiProblem()
     if (ui) fail(ui)
+    const [review, unreadOk] = [flag('review'), flag('unread-ok')]
+    const unreviewed = reviewProblem(review, unreadOk)
+    if (unreviewed) fail(unreviewed)
     const dry = git('merge-tree', '--write-tree', '--name-only', 'FETCH_HEAD', 'HEAD')
     const files = dry.out.split('\n\n')[0].split('\n').slice(1).filter(Boolean)
     const [notDone, dropped] = [flag('not-done'), flag('dropped')]
@@ -251,7 +264,7 @@ function report(ticket: string): string {
         `sha: ${head}`,
         `Merge:    ${dry.ok ? 'clean against main' : `conflicts with main in ${files.join(', ')}`} (${ahead} commits ahead)`,
         `Ticket:   ${[ticket, notDone ? `items ${notDone} not done` : 'all items done', dropped && `item ${dropped.replace(/^(\d+):\s*/, '$1 dropped by the user: "')}"`].filter(Boolean).join(', ')}`,
-        `Review:   ${flag('review') ?? 'not said'}`,
+        `Review:   ${review}${unreadOk ? ` (harmless unread: ${unreadOk})` : ''}`,
         `Verified: ${flag('verified') ?? 'not said'}`,
         `Roadmap:${todo.length ? todo.join('\n          ') : 'none'}`,
     ].join('\n')

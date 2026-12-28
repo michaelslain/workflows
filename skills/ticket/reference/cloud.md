@@ -48,11 +48,13 @@ from these, so each is sent when it becomes true, and nothing else is:
   those are. Neither offered → `general-purpose` with the model the stage file names, its brief starting
   `Read ~/.claude/agents/builder.md (or reviewer.md) and follow it.`
 - **Tests:** the quick checks the notes' Gates name, all of them whatever the diff touches; the change's own tests and
-  those of the files it touches; a typecheck. The project's full gate
+  those of the files it touches; a typecheck. Tests run with the temp folder behind a link, as a Mac's own is, since one
+  that compares paths passes here and fails at the landing otherwise: `mkdir -p /tmp/t-real && ln -sfn /tmp/t-real /tmp/t`
+  once, then `TMPDIR=/tmp/t` in front of each test command. The project's full gate
   runs at the landing, on the machine or CI it is written for. A test that fails here is run on `origin/main` in
   this same container too: failing there as well, it is this container's, named in the report and left alone.
-- **A test never starts the real app or agent a feature launches, or writes under the real home folder**: use a stub on
-  its path and a temporary home. What is not installed here may be on the user's computer, where the landing's tests would start it.
+- **A test never starts the real app or agent a feature launches, puts a notification or window on the screen, or writes
+  under the real home folder**: use a stub on its path and a temporary home. What is not installed here may be on the user's computer, where the landing's tests would start it.
 - **Verify skills:** `bun /tmp/workflows/skills/roadmap/scripts/verify.ts --brief <the brief>`. The project's own are sections
   of the brief, `# Verify skill: <name>`; the rest are files under `/tmp/workflows/skills/ticket/verify/`.
 - **The product page, the security page and the idea's pages** are sections of the brief too. The security reviewer's brief
@@ -92,12 +94,14 @@ Something that only using it can show (a gesture, a drag, timing) is asked for w
 ## Finish
 
 1. Commit as `reference/build.md` says. The clone has no commit gate installed, so the checks above are run
-   before the commit, by hand.
+   before the commit, by hand. A last fix to what is saved, moved or deleted, or to who may read or write it, is read
+   by a reviewer first, however small: unread, the branch is sent back.
 2. `git push -u origin <branch>`: this branch only, never `main`, never a pull request.
 3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--read` and `--uses` when it changes UI, and `--review`, `--verified`, `--not-done` and `--dropped` as
-   `reference/finish.md` says. It refuses uncommitted or unpushed work. Conflicts with main are resolved here first:
+   `reference/finish.md` says. It refuses uncommitted or unpushed work, and a `--review` that names something unread without
+   `--unread-ok "<why that changes nothing saved, moved or deleted, nor who may read or write it>"`. Conflicts with main are resolved here first:
    merge `origin/main` in, run the tests again, push, report again.
-4. Send what it prints, word for word.
+4. Send what it prints, word for word; a second report is the script's output too, never written by hand.
 5. **Did not land** arrives as a message with the failing tests → fix here, push, report again. **Landed** →
    post the landed line and resolve the thread, as `reference/claude-project.md` says.
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, ownTranscript, remoteBranch, slugOf, unnamed, withinBrief } from './cloud.ts'
+import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, ownTranscript, remoteBranch, reviewProblem, slugOf, unnamed, withinBrief } from './cloud.ts'
 import { cloudBlockers, type Project } from './project.ts'
 import { unread } from './uiChange.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -83,6 +83,17 @@ test('with no transcript, every design file has to be named', () => {
     expect(unnamed(read, '')).toEqual(read)
     expect(unnamed(read, 'DESIGN.md, design/catalogue.md')).toEqual([read[2]])
     expect(unnamed(read, read.join(', '))).toEqual([])
+})
+
+test('a report says who read the last fixes, and one left unread needs its reason', () => {
+    for (const none of [undefined, '', '--verified']) expect(reviewProblem(none, undefined)).toContain('--review')
+    for (const read of ['every fix read by a reviewer', 'one full review; a second reviewer checked the fixes and found nothing']) expect(reviewProblem(read, undefined)).toBeNull()
+    const unreadFixes = ['last fixes not read: core/src/files.ts, where a move lands', 'the last 15 lines only I read', 'that fix has not been read', 'every fix read by a reviewer, except the last line', 'two files unread']
+    for (const u of unreadFixes) {
+        expect(reviewProblem(u, undefined)).toContain('--unread-ok')
+        expect(reviewProblem(u, '--verified')).toContain('--unread-ok')
+        expect(reviewProblem(u, 'a comment only')).toBeNull()
+    }
 })
 
 test('only its own transcript counts for a session, not one a test run left', () => {

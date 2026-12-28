@@ -46,8 +46,7 @@ written as a new file in its overlay's `verify/` folder; one every project needs
 
 `git add -A`, then one `reviewer` agent, `model: opus`, `effort: high`, once per ticket. A hook refuses
 a second full review: fix what the first found, leave the fixes unstaged, and have a reviewer check
-only those (`git diff`; `reference/claude-project.md`, "No", step 3). `<base>` is what `git merge-base
-HEAD main` prints in the worktree now, never a sha copied from the plan or the main checkout's HEAD.
+only those (`git diff`; `reference/claude-project.md`, "No", step 3).
 
 ```
 Worktree: <absolute path>, branch <slug>, base <sha>. The change is not committed.
