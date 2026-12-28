@@ -18,7 +18,17 @@
 //
 // `font` in the same file sets the dashboard's typeface, for a project with its own: { "family", "fallback",
 // "faces": [{ "file": "<path from the repo's root>", "weight": 400, "style": "normal" }] }. The files are staged
-// beside the pages, since a page may load a font only from its own files. null is the dashboard's own monospace.
+// beside the pages, since a page may load a font only from its own files. `headings` in it, of the same shape, is a second family for the bar,
+// h1 to h3 and whatever a panel marks data-heading. null is the dashboard's own monospace.
+//
+// `look` in the same file is what the panels are drawn on: null is plain, "graph-paper" a ruled sheet, or the project's own:
+//   { "colors": { "page", "panel", "line", "text", "muted", "accent", "bad", "waiting", "good", "edge", "mark" },
+//     "grid": { "pitch": 16, "step": 5, "line": "#9db6ff0d" } }
+// A colour is a hex value, with alpha when it has 8 digits, or a pair of them, [light, dark]; `page` alone is required, and as
+// one value it keeps the dashboard dark or light for everyone. `panel` fills a box, `edge` draws the frame of the page (default
+// `line`), `mark` is what a graph points out (default `accent`), `waiting` is what waits for the user. `grid` rules the sheet every
+// `pitch` px, 4 to 64, and a graph counts `step` lines as one step of its axes; without it the sheet is plain. A look has square
+// corners. A panel's stylesheet gets the colours as --bg --panel --line --ink --soft --accent --bad --you --go --edge --hot.
 import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { overlayFile } from '../../roadmap/scripts/project.ts'
@@ -35,15 +45,34 @@ const BUILT_IN: Record<string, Omit<Panel, 'script'>> = {
 }
 export const SHELL = join(PAGE, 'dashboard.html')
 
-export type Font = { family: string; fallback?: string; faces: { file: string; weight?: number; style?: string }[] }
+type Family = { family: string; fallback?: string; faces: { file: string; weight?: number; style?: string }[] }
+export type Font = Family & { headings?: Family | null }
 /** The font as the page gets it: each face names its staged file, `font-<n>.<ext>`. */
 export function fontOf(font: Font | null | undefined) {
     if (!font?.family || !font.faces?.length) return null
-    return { family: font.family, fallback: font.fallback ?? 'serif', faces: font.faces.map((f, i) => ({ from: f.file, file: `font-${i}.${f.file.split('.').pop()}`, weight: f.weight ?? 400, style: f.style ?? 'normal' })) }
+    const family = (f: Family, from: number) => ({ family: f.family, fallback: f.fallback ?? 'serif', faces: f.faces.map((x, i) => ({ from: x.file, file: `font-${from + i}.${x.file.split('.').pop()}`, weight: x.weight ?? 400, style: x.style ?? 'normal' })) })
+    const heads = font.headings
+    return { ...family(font, 0), headings: heads?.family && heads.faces?.length ? family(heads, font.faces.length) : null }
 }
 export function readFont(slug: string) {
     const config = overlayFile(slug, 'coordinated.json')
     return fontOf(existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')).font : null)
+}
+
+const COLORS = ['page', 'panel', 'line', 'text', 'muted', 'accent', 'bad', 'waiting', 'good', 'edge', 'mark']
+const isHex = (c: unknown) => typeof c === 'string' && /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c)
+/** What in a project's `look` the page would leave out, one line each: it draws the rest without a word. */
+export function lookFaults(look: unknown): string[] {
+    if (look == null || look === 'graph-paper') return []
+    const l = look as { colors?: Record<string, unknown>; grid?: { pitch?: unknown; step?: unknown; line?: unknown } | null }
+    if (typeof look !== 'object' || !l.colors) return ['look is null, "graph-paper", or an object with "colors"']
+    const isShade = (c: unknown) => isHex(c) || (Array.isArray(c) && c.length === 2 && c.every(isHex))
+    return [
+        ...('page' in l.colors ? [] : ['look has no "page" colour, so none of it is used']),
+        ...Object.entries(l.colors).flatMap(([k, c]) => (!COLORS.includes(k) ? [`look has no colour called "${k}": ${COLORS.join(', ')}`] : isShade(c) ? [] : [`"${k}" is not a hex colour or a [light, dark] pair of them`])),
+        ...(l.grid && !(Number(l.grid.pitch) >= 4 && Number(l.grid.pitch) <= 64) ? ['the grid needs a "pitch" of 4 to 64 px'] : []),
+        ...(l.grid?.line !== undefined && !isShade(l.grid.line) ? ['the grid\'s "line" is not a hex colour or a pair of them'] : []),
+    ]
 }
 
 /** The panels of a project's dashboard, in order. An entry that names nothing usable is left out. */
@@ -70,10 +99,12 @@ export function readPanels(slug: string): Panel[] {
 if (import.meta.main) {
     const { PROJECT, REPO } = await import('../../roadmap/scripts/state.ts')
     const panels = readPanels(PROJECT.slug)
+    const config = overlayFile(PROJECT.slug, 'coordinated.json')
+    for (const f of existsSync(config) ? lookFaults(JSON.parse(readFileSync(config, 'utf8')).look) : []) console.error(`look: ${f}`)
     if (process.argv[2] === 'stage') {
         const dir = join(REPO, '.claude/coord/dashboard')
         mkdirSync(dir, { recursive: true })
-        const faces = (readFont(PROJECT.slug)?.faces ?? []).map(f => ({ as: f.file, from: join(REPO, f.from) })).filter(f => existsSync(f.from))
+        const faces = (f => [...(f?.faces ?? []), ...(f?.headings?.faces ?? [])])(readFont(PROJECT.slug)).map(f => ({ as: f.file, from: join(REPO, f.from) })).filter(f => existsSync(f.from))
         const files = [{ as: 'index.html', from: SHELL }, ...panels.map(p => ({ as: p.file, from: p.path })), ...faces].map(f => {
             cpSync(f.from, join(dir, f.as))
             return { as: f.as, path: join(dir, f.as) }

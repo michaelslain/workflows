@@ -58,6 +58,7 @@ body{container-type:inline-size}
 :host([data-solo]) main{max-width:calc(44*var(--u,24px))}
 :host([data-solo]) #body{columns:1}:host([data-solo]) #body h2{margin:var(--u,26px) 0 0;padding:0}
 /* on a phone a long status wraps beside its title instead of squeezing it */
+:host([data-paper][data-phone]) h1{font-size:21px;line-height:var(--u)}
 :host([data-phone]) #pc{grid-template-columns:repeat(3,minmax(0,1fr))}:host([data-phone][data-paper]) #pc{row-gap:var(--u)}
 :host([data-phone]) li{grid-template-columns:3.1em minmax(0,1fr) fit-content(36%)}:host([data-phone]) .when{white-space:normal}
 @container(max-width:520px){header{flex-wrap:wrap;gap:10px 24px}header>div{flex:1 0 100%}#rate{margin-left:0!important}#rate,#turn{text-align:left}#pc{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}}
@@ -120,7 +121,7 @@ function draw(){
   const d=doc.data,now=Date.now(),tryIt=d.building.filter(t=>t.kind==='built'),set=t=>t.kind==='paused'&&!LANDS.test(t.until||''),aside=d.building.filter(set),busy=d.building.filter(t=>t.kind!=='built'&&!set(t)).sort((a,b)=>(a.kind==='paused')-(b.kind==='paused')),asks=d.asks??[],outside=d.outside??[],you=tryIt.length+asks.length+outside.filter(a=>!a.held).length
   $('head').textContent=you?plural(you,'ticket')+' waiting for you':busy.length?plural(busy.length,'ticket')+' being built':'Nothing being built'
   $('sub').textContent=(d.done?'everything lands '+(d.done.late?'no sooner than ':'around ')+clock(d.done.at)+' // ':'')+d.ready.length+' ready'
-  $('rate').hidden=d.perHour==null;$('rate').replaceChildren(el('b','',d.perHour),'tickets an hour');{const m=n=>n<60?n+' min':Math.floor(n/60)+'h '+n%60+'m',u=d.turns;$('turn').hidden=!u;if(u)$('turn').replaceChildren(el('b','',m(u.last.minutes)),u.last.ticket+"'s last turn // average "+m(u.average))}
+  const big=t=>{const b=el('b','',t);b.dataset.heading='';return b};$('rate').hidden=d.perHour==null;$('rate').replaceChildren(big(d.perHour),'tickets an hour');{const m=n=>n<60?n+' min':Math.floor(n/60)+'h '+n%60+'m',u=d.turns;$('turn').hidden=!u;if(u)$('turn').replaceChildren(big(m(u.last.minutes)),u.last.ticket+"'s last turn // average "+m(u.average))}
   const old=now-doc.at>STALE;$('stale').hidden=!old
   $('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
   const c=d.computer;$('pc').hidden=!c

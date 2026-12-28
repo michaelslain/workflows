@@ -33,7 +33,7 @@ small{display:flex;flex-wrap:wrap;gap:0 10px;font-size:13.5px;color:var(--soft)}
 /* on a phone the times go under the job, in the same three columns */
 :host([data-phone]) :is(li,#cols){grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 12px}:host([data-phone]) #cols :first-child{grid-column:1}
 :host([data-phone]) .job{margin-bottom:4px}:host([data-phone][data-paper]) .job{margin:0}
-:host([data-phone][data-paper]) li{row-gap:0}
+:host([data-phone][data-paper]) li{row-gap:0}:host([data-phone][data-paper]) h1{font-size:21px;line-height:var(--u)}
 :host([data-phone]) .job{grid-column:1/-1}
 @media(max-width:600px){li,#cols{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 12px}.job{grid-column:1/-1}#cols :first-child{grid-column:1}}
 </style></head><body><main>

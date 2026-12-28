@@ -14,33 +14,32 @@ html,body{overflow:hidden}
 #grid{height:100vh;padding-top:28px}
 /* the views, one for each panel; the one shown is in ink */
 #bar{position:fixed;left:0;top:0;height:28px;z-index:1;display:flex;align-items:center;gap:20px;padding:0 12px;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
-#bar:empty{display:none}#bar a{color:var(--soft);text-decoration:none}#bar a:hover,#bar a[aria-current]{color:var(--ink)}#bar a[aria-current]{text-decoration:underline;text-underline-offset:3px}
+#bar:empty{display:none}#bar[data-heading]{font-family:var(--head);font-size:11px;font-synthesis:none}#bar a{color:var(--soft);text-decoration:none}#bar a:hover,#bar a[aria-current]{color:var(--ink)}#bar a[aria-current]{text-decoration:underline;text-underline-offset:3px}
 .pane{height:100%;background:var(--bg);overflow:auto;position:relative}
 .pane>div{display:block;position:absolute;top:0;left:0;transform-origin:0 0}
-/* a project's look: graph paper is a sheet ruled in even fine lines; the panels are drawn on it bare */
-body.graph-paper{--bg:light-dark(#fbfaf4,#0c1222);--fine:light-dark(rgba(38,84,196,.10),rgba(150,172,255,.07));
-  background:linear-gradient(var(--fine) 1px,transparent 1px) 0 0/var(--p,16px) var(--p,16px),linear-gradient(90deg,var(--fine) 1px,transparent 1px) 0 0/var(--p,16px) var(--p,16px),var(--bg)}
-/* one ink on the sheet */
-body.graph-paper{--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4)}
+/* a project's look: its colours, set on the page and on every panel. A ruled one is a sheet of even fine lines, and the
+   panels are drawn on it bare */
+body.look:not(.ruled) #bar a:hover,body.look:not(.ruled) #bar a[aria-current]{color:var(--accent)}
+body.ruled{background:linear-gradient(var(--fine) 1px,transparent 1px) 0 0/var(--p,16px) var(--p,16px),linear-gradient(90deg,var(--fine) 1px,transparent 1px) 0 0/var(--p,16px) var(--p,16px),var(--bg)}
 /* every line and row sits on the sheet's lines, which start at the window's corner: a panel's own page starts on a line */
-body.graph-paper #bar{padding:0;gap:0}
-body.graph-paper #bar a{box-sizing:border-box;height:100%;display:flex;align-items:center;justify-content:center;border:1px solid var(--ink);margin-right:-1px;color:var(--ink);text-decoration:none}
-body.graph-paper #bar a:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}body.graph-paper #bar a[aria-current]{background:var(--ink);color:var(--bg)}
-body.graph-paper .pane>div{top:-1px}
-body.graph-paper .pane{background:none;border-top:1px solid var(--ink)}
+body.ruled #bar{padding:0;gap:0}
+body.ruled #bar a{box-sizing:border-box;height:100%;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);margin-right:-1px;background:var(--panel,transparent);color:var(--ink);text-decoration:none}
+body.ruled #bar a:hover{background:color-mix(in srgb,var(--accent) 12%,var(--panel,transparent))}body.ruled #bar a[aria-current]{background:var(--accent);color:var(--bg)}
+body.ruled .pane>div{top:-1px}
+body.ruled .pane{background:none;border-top:1px solid var(--edge)}
 /* a phone: the panel scrolls under the bar, which keeps to one row and scrolls sideways within itself when it is too long */
 body[data-phone] #grid{margin-top:28px;padding:0;height:calc(100vh - 28px);height:calc(100dvh - 28px);overflow:hidden auto}
 body[data-phone] .pane{height:auto;overflow:hidden}
 body[data-phone] #bar{right:0;gap:14px;letter-spacing:.04em;overflow:auto hidden;scrollbar-width:none}
-body.graph-paper[data-phone] #grid{margin-top:48px;height:calc(100vh - 48px);height:calc(100dvh - 48px);
+body.ruled[data-phone] #grid{margin-top:48px;height:calc(100vh - 48px);height:calc(100dvh - 48px);
   background:linear-gradient(var(--fine) 1px,transparent 1px) 0 0/var(--p,16px) var(--p,16px) local,linear-gradient(90deg,var(--fine) 1px,transparent 1px) 0 0/var(--p,16px) var(--p,16px) local,var(--bg)}
-body.graph-paper[data-phone] .pane{border-top:0}
-body.graph-paper[data-phone]::after{content:'';position:fixed;left:0;right:0;top:48px;height:1px;background:var(--ink);pointer-events:none}
-body.graph-paper[data-phone] #bar{right:auto;gap:0;padding:12px 0}
+body.ruled[data-phone] .pane{border-top:0}
+body.ruled[data-phone]::after{content:'';position:fixed;left:0;right:0;top:48px;height:1px;background:var(--edge);pointer-events:none}
+body.ruled[data-phone] #bar{right:auto;gap:0;padding:12px 0}
 /* a box of the bar takes a finger above and below it too */
-body.graph-paper[data-phone] #bar a{flex:1 0 auto;padding:0 1px;position:relative}
-body.graph-paper[data-phone] #bar a:last-child{margin-right:0}
-body.graph-paper[data-phone] #bar a::after{content:'';position:absolute;inset:-12px 0}
+body.ruled[data-phone] #bar a{flex:1 0 auto;padding:0 1px;position:relative}
+body.ruled[data-phone] #bar a:last-child{margin-right:0}
+body.ruled[data-phone] #bar a::after{content:'';position:absolute;inset:-12px 0}
 #note{position:fixed;inset:0;display:grid;place-items:center;color:var(--soft);padding:24px;text-align:center}
 #note[hidden]{display:none}
 </style>
@@ -53,20 +52,46 @@ body.graph-paper[data-phone] #bar a::after{content:'';position:absolute;inset:-1
 const DEFAULT=[{name:'roadmap',title:'Roadmap',file:'roadmap.html',doc:'dashboard/now'},{name:'agents',title:'Agents',file:'agents.html',doc:'dashboard/agents'},{name:'scheduled',title:'Scheduled',file:'scheduled.html',doc:'dashboard/scheduled'}]
 // a panel is drawn at this share of its size
 const ZOOM=1.02
-// and on a ruled sheet its squares are this many times the bar's
-const READ=1.5
+// on a ruled sheet: the bar's own squares, and the least height of a row of text, which is a whole number of the sheet's squares
+const BAR=16,ROW=22
 // a window narrower than PHONE is a phone
 const PHONE=700
 // math is typeset by KaTeX: the shell loads it once, and a panel's script finds it as window.katex
 const KATEX='https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min'
 // one typeface for the whole dashboard, whatever each panel's page asks for
 let FONT='"IBM Plex Mono",ui-monospace,Menlo,monospace'
-// what a look gives every panel in place of the panel's own colours and corners: one ink, one accent, square corners
-const LOOKS={'graph-paper':':host{--bg:light-dark(#fbfaf4,#0c1222);--ink:light-dark(#16309c,#b9c8ff);--soft:light-dark(#5a6796,#8492c4);--line:light-dark(#c3cbea,#2b3768);--go:var(--ink);--hot:light-dark(#c9341a,#ff8a70);--you:var(--hot);--bad:var(--hot);--radius:0px}'}
-// a look whose sheet is ruled: the pitch of its lines in pixels, and how many of them a graph counts as one step of its axes.
-// A panel's host carries it as data-paper="<pitch>,<count>,<x>,<y>", x and y being where the sheet's first lines are in the window,
-// and --u, one square in the panel's own pixels: a panel sets its rows, boxes and a graph's axes on the sheet's lines with them.
-const PAPER={'graph-paper':[16,5]}
+// and one for its headings and the bar, when the project names one
+let HEAD=''
+// A look is colours in place of every panel's own, square corners, and a ruled sheet when it has a grid. A project names one of
+// these or gives its own, in the same shape. A colour is one hex value, or two, for light and dark; a page of one value
+// keeps the dashboard to that side.
+const LOOKS={'graph-paper':{
+  colors:{page:['#fbfaf4','#0c1222'],line:['#c3cbea','#2b3768'],edge:['#16309c','#b9c8ff'],text:['#16309c','#b9c8ff'],muted:['#5a6796','#8492c4'],
+    accent:['#16309c','#b9c8ff'],mark:['#c9341a','#ff8a70'],bad:['#c9341a','#ff8a70'],waiting:['#c9341a','#ff8a70'],good:['#16309c','#b9c8ff']},
+  grid:{pitch:24,step:5,line:['#2654c41a','#96acff12']}}}
+// what each colour is called in a panel's stylesheet; a later one wins
+const NAMES={page:['--bg'],panel:['--panel'],line:['--line','--edge'],edge:['--edge'],text:['--ink'],muted:['--soft'],accent:['--accent','--hot'],mark:['--hot'],bad:['--bad'],waiting:['--you'],good:['--go']}
+const HEX=/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+const shade=c=>Array.isArray(c)?(c.length===2&&c.every(x=>HEX.test(x))?'light-dark('+c+')':''):HEX.test(c??'')?c:''
+// the look in use, as declarations for the page and for a panel's host, and its sheet: the pitch of its lines in pixels, how
+// many of them a graph counts as one step of its axes, and the height of a row of text.
+// A panel's host carries the sheet as data-paper="<pitch>,<count>,<x>,<y>", x and y being where the sheet's first lines are in the
+// window, and --u, one row in the panel's own pixels: a panel sets its rows, boxes and a graph's axes on the sheet's lines with them.
+let LOOK='',SIDE='',SHEET=null
+function take(look){
+  const l=typeof look==='string'?LOOKS[look]:look
+  if(!l?.colors||!shade(l.colors.page))return
+  for(const k in NAMES){const c=shade(l.colors[k]);if(c)for(const v of NAMES[k])LOOK+=v+':'+c+';'}
+  if(!LOOK.includes('--accent:'))LOOK+='--accent:var(--ink);'
+  if(typeof l.colors.page==='string'){
+    const h=l.colors.page.slice(1),n=h.length<6?[...h].map(x=>x+x).join(''):h,[r,g,b]=[0,2,4].map(i=>parseInt(n.slice(i,i+2),16))
+    SIDE='color-scheme:'+(r*.299+g*.587+b*.114<128?'dark':'light')+'!important'
+  }
+  const p=+l.grid?.pitch
+  if(p>=4&&p<=64){SHEET={pitch:p,step:+l.grid.step>0?+l.grid.step:5,row:Math.ceil(ROW/p)*p};LOOK+='--fine:'+(shade(l.grid.line)||'color-mix(in srgb,var(--ink) 7%,transparent)')+';'}
+  const st=document.createElement('style');st.textContent=':root{'+LOOK+SIDE+'}';document.head.append(st)
+  document.body.className=SHEET?'look ruled':'look'
+}
 const grid=document.getElementById('grid'),note=document.getElementById('note')
 const say=t=>{note.hidden=!t;note.textContent=t??''}
 window.__panels={}
@@ -84,7 +109,7 @@ function go(){
 }
 function layout(){
   if(!panes().length)return
-  const P=PAPER[document.body.className]
+  const P=SHEET
   phone=innerWidth<PHONE;document.body.toggleAttribute('data-phone',phone)
   for(const {firstChild:host} of panes())host.toggleAttribute('data-phone',phone)
   if(phone)return column(P)
@@ -92,13 +117,13 @@ function layout(){
   bar.scrollLeft=0;bar.style.cssText='';grid.style.cssText=''
   if(P){
     // the band above the panel is three of the bar's squares: a clear one, the bar's, a clear one. The panel is read on larger squares
-    const q=P[0],p=pitch()
+    const q=BAR,p=P.pitch
     grid.style.paddingTop=Math.ceil(3*q/p)*p+'px'
     document.body.style.setProperty('--p',p+'px')
     // each view's box is a whole number of the bar's squares wide, one square in from the window's corner
     bar.style.cssText='left:'+q+'px;top:'+q+'px;height:'+(q+1)+'px'
     for(const a of bar.children){a.style.width='';a.style.width=Math.ceil((a.scrollWidth+q)/q)*q+1+'px'}
-    for(const {firstChild:host} of panes())host.dataset.paper=[p,P[1],0,0].join(',')
+    for(const {firstChild:host} of panes())host.dataset.paper=[p,P.step,0,0].join(',')
   }
   fitAll()
 }
@@ -106,8 +131,8 @@ function layout(){
 function column(P){
   grid.style.cssText=''
   if(P){
-    const q=P[0]
-    document.body.style.setProperty('--p',pitch()+'px')
+    const q=BAR
+    document.body.style.setProperty('--p',P.pitch+'px')
     bar.style.cssText='left:'+q+'px;top:'+(q-12)+'px;height:'+(q+25)+'px;width:'+(Math.floor((innerWidth-2*q)/q)*q+1)+'px'
     for(const a of bar.children)a.style.width=''
   }else bar.style.cssText=''
@@ -120,21 +145,21 @@ function fitPhone(host,P){
   const pane=host.parentElement,W=pane.offsetWidth,room=grid.clientHeight;if(!W||room<=0)return
   const p=pitch()||1,z=ZOOM
   // the sheet's lines scroll with the column, so where the first of them is moves with it
-  if(P){host.style.setProperty('--u',p/z+'px');host.dataset.paper=[p,P[1],0,(p-grid.scrollTop%p)%p].join(',')}
+  if(P){host.style.setProperty('--u',P.row/z+'px');host.dataset.paper=[p,P.step,0,(p-grid.scrollTop%p)%p].join(',')}
   host.style.width=W/z+'px';host.style.transform='scale('+z+')'
   host.style.minHeight='';host.style.setProperty('--tile-h',room/z+'px');dispatchEvent(new Event('resize'))
   const h=host.offsetHeight*z,tall=h<=room+1?room:Math.ceil((h-1)/p)*p
   pane.style.height=tall+'px';host.style.minHeight=tall/z+'px'
 }
-const pitch=()=>{const P=PAPER[document.body.className];return P?P[0]*READ:1}
+const pitch=()=>SHEET?.pitch??1
 // size one panel to the window: --tile-h is the window's height in the panel's own pixels, for a panel that fills it
 const hosts=[]
 let fitting=false,queued=0
 function fit(host){
-  const pane=host.parentElement,P=PAPER[document.body.className]
+  const pane=host.parentElement,P=SHEET
   if(phone)return fitPhone(host,P)
   const W=pane.offsetWidth,H=pane.offsetHeight;if(!W||!H)return
-  if(P)host.style.setProperty('--u',pitch()/ZOOM+'px')
+  if(P)host.style.setProperty('--u',P.row/ZOOM+'px')
   host.style.width=W/ZOOM+'px';host.style.transform='scale('+ZOOM+')'
   host.style.minHeight=H/ZOOM+'px';host.style.setProperty('--tile-h',H/ZOOM+'px');dispatchEvent(new Event('resize'))
 }
@@ -154,7 +179,7 @@ async function mount(p,db,i){
   let page
   try{const r=await fetch(p.file);if(!r.ok)throw 0;page=new DOMParser().parseFromString(await r.text(),'text/html')}
   catch{root.textContent=p.title+' could not be loaded.';return}
-  const style=document.createElement('style');style.textContent=scoped([...page.querySelectorAll('style')].map(s=>s.textContent).join('\n'))+'\n:host([data-theme=light]){color-scheme:light!important}:host([data-theme=dark]){color-scheme:dark!important}\n:host,:host *:not(.katex,.katex *){font-family:'+FONT+'!important;font-variant-numeric:tabular-nums}'+(document.body.className?'\n:host{background:transparent!important}'+(LOOKS[document.body.className]??''):'')
+  const style=document.createElement('style');style.textContent=scoped([...page.querySelectorAll('style')].map(s=>s.textContent).join('\n'))+'\n:host([data-theme=light]){color-scheme:light!important}:host([data-theme=dark]){color-scheme:dark!important}\n:host,:host *:not(.katex,.katex *){font-family:'+FONT+'!important;font-variant-numeric:tabular-nums}'+(HEAD?'\n:host :is(h1,h2,h3,[data-heading]),:host :is(h1,h2,h3,[data-heading]) *:not(.katex,.katex *){font-family:'+HEAD+'!important;font-synthesis-weight:none}':'')+(LOOK?'\n:host{background:transparent!important;--radius:0px;'+LOOK+'}'+(SIDE?':host,:host([data-theme]){'+SIDE+'}':''):'')
   const code=[...page.querySelectorAll('script')].filter(s=>!s.type||s.type==='module'||/javascript/.test(s.type)).map(s=>s.textContent)
   page.querySelectorAll('script,style').forEach(s=>s.remove())
   const tex=document.createElement('link');tex.rel='stylesheet';tex.href=KATEX+'.css'
@@ -178,12 +203,16 @@ async function show(list,db,look,font){
   if(key){location.reload();return}
   key=k;await math
   // a project's own typeface, served from the artifact's files; figures keep one width so columns of numbers line up
-  if(font?.family&&/^[\w -]+$/.test(font.family)&&font.faces?.length){
+  const load=async font=>{
+    if(!font?.family||!/^[\w -]+$/.test(font.family)||!font.faces?.length)return ''
     const s=document.createElement('style');s.textContent=font.faces.filter(f=>/^font-\d+\.\w+$/.test(f.file)).map(f=>'@font-face{font-family:"'+font.family+'";src:url('+f.file+');font-weight:'+(+f.weight||400)+';font-style:'+(f.style==='italic'?'italic':'normal')+';font-display:swap}').join('');document.head.append(s)
-    FONT='"'+font.family+'",'+(/^[\w ,-]+$/.test(font.fallback??'')?font.fallback:'serif');document.body.style.fontFamily=FONT
     await Promise.race([Promise.all(font.faces.map(f=>document.fonts.load((f.style==='italic'?'italic ':'')+(+f.weight||400)+' 15px "'+font.family+'"'))).catch(()=>{}),new Promise(r=>setTimeout(r,3000))])
+    return '"'+font.family+'",'+(/^[\w ,-]+$/.test(font.fallback??'')?font.fallback:'serif')
   }
-  document.body.className=/^[a-z-]+$/.test(look??'')?look:'';say();list.forEach((p,i)=>mount(p,db,i))
+  const [own,heads]=await Promise.all([load(font),load(font?.headings)])
+  if(own)document.body.style.fontFamily=FONT=own
+  if(heads){HEAD=heads;document.body.style.setProperty('--head',heads);bar.dataset.heading=''}
+  take(look);say();list.forEach((p,i)=>mount(p,db,i))
   for(const p of list){const a=document.createElement('a');a.href='#'+encodeURIComponent(p.name);a.dataset.name=p.name;a.textContent=p.title??p.name;bar.append(a)}
   go()
   // a panel that drew while the first fit was settling is fitted now

@@ -281,9 +281,11 @@ how often, the last run and what came of it, the next). `scripts/jobs.ts` prints
 routines; `jobs` in the same file names a script in the overlay that prints the project's others as `Job[]`. A project adds its own in its overlay, and no other
 project gets them: `{ "name": "<word>", "title": "<Title>", "html": "<page file>", "script": "<file that prints its data as JSON>" }`,
 both files in the overlay (`script` is left out for a page with no data). A panel's page is an ordinary standalone page that reads
-the document `dashboard/now`. A panel longer than the window scrolls under the bar. `look` is the sheet the panels are drawn
-on: `null` is plain, `"graph-paper"` a ruled grid. `font` is the project's own typeface, from font files in its repo (`panels.ts` gives its shape);
-`null` is the dashboard's monospace. The shell loads KaTeX, and a panel's script typesets its math with `window.katex`.
+the document `dashboard/now`. A panel longer than the window scrolls under the bar. `look` is the colours and the sheet the panels are drawn
+in: `null` is plain, `"graph-paper"` a ruled grid, and an object is the project's own, its colours, light and dark or one side alone, and its
+grid. `font` is the project's own typeface, from font files in its repo, with a second family for headings when it has one; `null` is the
+dashboard's monospace. `panels.ts` gives the shape of both, and prints a `look:` line for each value the page would leave out. A panel takes
+its colours from the variables named there, so it follows any look. The shell loads KaTeX, and a panel's script typesets its math with `window.katex`.
 
 With `dashboardPage` null, the roadmap thread makes the artifact at its start:
 `bun ~/.claude/skills/coordinated-roadmap/scripts/panels.ts stage` copies the shell and every panel's page into the repo's

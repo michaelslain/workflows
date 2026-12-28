@@ -20,8 +20,10 @@ import { isCloud,
 const MIN = 60_000
 const round = (t: number) => Math.round(t / MIN) * MIN
 const config = overlayFile(PROJECT.slug, 'coordinated.json')
-const pages: { dashboardPage?: string | null; look?: string | null } = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}
+const pages: { dashboardPage?: string | null; look?: unknown } = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}
 const page = pages.dashboardPage ?? null
+/** A font as the page reads it: which staged file holds which face. */
+const pageFont = (f: { family: string; fallback: string; faces: { file: string; weight: number; style: string }[] }) => ({ family: f.family, fallback: f.fallback, faces: f.faces.map(({ file, weight, style }) => ({ file, weight, style })) })
 
 const now = Date.now()
 const cols = readTickets()
@@ -105,7 +107,7 @@ const agentTree = {
 const panels = readPanels(PROJECT.slug)
 const more: { page: string; doc: string; data: unknown }[] = []
 if (page) {
-    more.push({ page, doc: 'dashboard/panels', data: { look: pages.look ?? null, font: (f => f && { family: f.family, fallback: f.fallback, faces: f.faces.map(({ file, weight, style }) => ({ file, weight, style })) })(readFont(PROJECT.slug)), panels: panels.map(p => ({ name: p.name, title: p.title, file: p.file, doc: p.doc })) } })
+    more.push({ page, doc: 'dashboard/panels', data: { look: pages.look ?? null, font: (f => f && { ...pageFont(f), headings: f.headings && pageFont(f.headings) })(readFont(PROJECT.slug)), panels: panels.map(p => ({ name: p.name, title: p.title, file: p.file, doc: p.doc })) } })
     for (const p of panels) {
         if (p.name === 'agents') more.push({ page, doc: p.doc, data: agentTree })
         if (p.name === 'scheduled') more.push({ page, doc: p.doc, data: { jobs: readJobs(PROJECT, now) } })
