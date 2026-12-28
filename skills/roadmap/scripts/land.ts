@@ -25,6 +25,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { join } from 'node:path'
 import { code, line, run as ciGate } from './cigate.ts'
 import { findProject } from './project.ts'
+import { MARK, marked, stopAll } from './strays.ts'
 
 const args = process.argv.slice(2)
 const named = args.filter((a, i) => !a.startsWith('--') && !['--subject', '--gate-ok'].includes(args[i - 1]))
@@ -202,7 +203,15 @@ if (cleared !== undefined) {
     } else {
     const cmd = gate!.cmd.replaceAll('$M', M)
     console.log(`gate:    ${cmd} > ${log}`)
-    spawnSync('sh', ['-c', `${cmd} > '${log}' 2>&1`], { cwd: landing, stdio: 'ignore' })
+    const run = crypto.randomUUID()
+    spawnSync('sh', ['-c', `${cmd} > '${log}' 2>&1`], { cwd: landing, stdio: 'ignore', env: { ...process.env, [MARK]: run } })
+    // what the tests started and never stopped; one still there two seconds later is not just on its way out
+    if (marked(run).length) Bun.sleepSync(2000)
+    const left = marked(run)
+    if (left.length) {
+        stopAll(left)
+        console.log(`strays:  the tests left ${left.length} processes running, stopped now: ${[...new Set(left.map(p => p.cmd.slice(0, 160)))].slice(0, 5).join(' | ')} // do: find the test that starts it (git grep the folder's name) and add one Roadmap item, unless one is there: that test stops what it starts`)
+    }
     // colour codes stripped; a cached green ("tree … already passed") counts like a fresh one
     const last = (readFileSync(log, 'utf8').trimEnd().split('\n').pop() ?? '').replace(/\x1b\[[0-9;]*m/g, '')
     if (![gate!.pass].flat().some(p => last.includes(p))) stop('red', `the gate's last line is "${last.slice(0, 200)}" (log ${log}); rerun only the failing file once: green → land.ts ${branch} --resume --gate-ok "<file> passed alone"${split}`)

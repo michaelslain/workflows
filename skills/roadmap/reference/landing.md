@@ -116,6 +116,12 @@ The merge is open in the landing folder; every command here runs in it.
   --abort`, `mq fail <branch> --reason "conflicts: <files>"`, and the message
   `merge queue: <branch> conflicts: <files>`.
 
+## Processes the tests left (`strays:`)
+
+`land.ts` stops every process the gate started that still runs once the gate has ended, and names them. The landing goes
+on. A test that never stops what it starts is a fault of that test: find it by the folder or command the line shows, and add
+one Roadmap item for it unless one is there. `strays.ts` lists what agents' tests left on this machine.
+
 ## Red gate (`stop: red`)
 
 Rerun only the failing file, alone, once, in the landing folder. Green → `land.ts <branch> --resume --gate-ok "<file>

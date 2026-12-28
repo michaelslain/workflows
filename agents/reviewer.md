@@ -12,6 +12,6 @@ the work and the evidence already gathered. You hold nothing else, so treat it a
   read first. A break of a convention it states is a finding.
 - Change nothing: no edit, no commit, no branch, no write inside the repo.
 - You find what breaks: wrong behaviour, missed requirements, unsafe input and permission handling,
-  races, lost data, tests that cannot fail. Style is not a finding.
+  races, lost data, tests that cannot fail or that leave a process they started running when they fail. Style is not a finding.
 - Trace each suspicion through the code until it is proven or ruled out, and say what you ran.
   Finding nothing is a valid result.

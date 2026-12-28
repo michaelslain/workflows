@@ -101,7 +101,7 @@ first). No Roadmap in this repo → stop here: the branch stays, committed, and 
    block. One `--cleanup` line per thing this ticket left running or on disk that the script cannot
    see (a server by port and pid, a scratch folder, a port claim). Data the user chose to keep goes
    in `--kept`, with its path and what would reuse it.
-3. `SendMessage` the printed text to the printed `send to:`. A `stop:` line is the whole reply.
+3. `SendMessage` the printed text to the printed `send to:`. A `stop:` line is the whole reply, but for one you can clear yourself, such as processes the tests left.
 4. **The reply is the ✅ block and nothing else**: no summary, no asks, no closing section. Kill
    nothing and delete nothing: the landing removes the worktree and stops what the report lists.
 

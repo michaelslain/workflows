@@ -54,7 +54,8 @@ from these, so each is sent when it becomes true, and nothing else is:
   runs at the landing, on the machine or CI it is written for. A test that fails here is run on `origin/main` in
   this same container too: failing there as well, it is this container's, named in the report and left alone.
 - **A test never starts the real app or agent a feature launches, puts a notification or window on the screen, or writes
-  under the real home folder**: use a stub on its path and a temporary home. What is not installed here may be on the user's computer, where the landing's tests would start it.
+  under the real home folder**: use a stub on its path and a temporary home. It stops every process it starts, in its cleanup, so also when it fails: `report` refuses while one
+  runs on. What is not installed here may be on the user's computer, where the landing's tests would start it.
 - **Verify skills:** `bun /tmp/workflows/skills/roadmap/scripts/verify.ts --brief <the brief>`. The project's own are sections
   of the brief, `# Verify skill: <name>`; the rest are files under `/tmp/workflows/skills/ticket/verify/`.
 - **The product page, the security page and the idea's pages** are sections of the brief too. The security reviewer's brief

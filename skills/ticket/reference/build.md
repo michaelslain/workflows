@@ -33,6 +33,8 @@ Your step: <the step, copied from the plan with its files, interface and proof>.
 You may edit only: <its files>. Anything else you find wrong, report; do not fix it.
 Do not commit, merge or push. Do not start a server on a port outside <the ports you give it>;
 any server opens no browser tab (--no-open, BROWSER=none). Stop only processes you started, by pid.
+A test that starts a server, an agent or any other process stops it in its cleanup, by pid with its
+children, so it is gone when the test fails or times out too.
 Search only inside the worktree. Start every test, typecheck, server and probe with `nice -n 19`,
 one at a time, on the files your step reaches.
 

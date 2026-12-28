@@ -22,8 +22,8 @@
 // `resume`, which reads the pause line rather than a session's memory.
 //
 //   bun audit.ts --fix      repair what needs no judgment, one `fixed: …` line each, and nothing else:
-//                           a test, gate or server process left running in a removed folder (stopped by
-//                           its pid), a merge the queue still shows as running though it landed (mq done),
+//                           a test, gate or server process left running in a removed folder, or one a test
+//                           left in the temp folder whose session is gone (stopped by its pid), a merge the queue still shows as running though it landed (mq done),
 //                           a ticket claimed by a session that is gone with nothing built (tk release),
 //                           an overlay behind the template (project.ts sync)
 // Limits (--new): a fault is printed at most once per REPEAT_MS. Printed GIVE_UP times in a row without
@@ -36,12 +36,14 @@ import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
 import { awakeMs } from './away.ts'
 import { ticketIdsIn } from './project.ts'
+import { show, stopAll, strays } from './strays.ts'
 import { cpuTimes, pausedAt, pausedUntil, PREFIX, roadmapSessionId, readAgents, readMq, readTickets, REPO, runFinished, isCloud, sid, waitsFor } from './state.ts'
 
 const STALL_MS = 25 * 60_000
 const PAUSE_SETTLE_MS = 5 * 60_000
 // chosen, not measured: longer than a usual ticket's build between two of its messages
 const CLOUD_QUIET_MS = 3 * 60 * 60_000
+const STRAY_SECS = 24 * 3600
 const REPEAT_MS = 30 * 60_000
 const GIVE_UP = 3
 const LOAD_SHARE = 0.9
@@ -269,6 +271,11 @@ export function auditFix(now = Date.now()): string[] {
             out.push(`fixed: stopped pid ${p.pid} (${p.cmd}), left running in the removed folder ${p.cwd}`)
         } catch {}
     }
+    // a session idle for an hour is ended and may come back, so its own are left for a day
+    const running = new Set(readAgents().map(a => a.sessionId))
+    const left = running.size ? strays().filter(p => p.secs > STRAY_SECS && !running.has(p.session!)) : []
+    stopAll(left)
+    for (const p of left) out.push(`fixed: stopped ${show(p)}, which a test left running ${Math.round(p.secs / 3600)}h ago`)
     const mq = readMq()
     const cols = readTickets()
     if (mq?.merging) {

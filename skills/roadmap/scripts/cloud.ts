@@ -26,7 +26,7 @@
 //               --review "<who read the last fixes>" [--unread-ok "<why what nobody read is harmless>"]
 //               [--verified "<what was tried and what it showed>"]
 //                                           the message that says the ticket is built, for the roadmap thread;
-//                                               refuses UI that `ui` refuses, and a last fix no reviewer read
+//                                               refuses UI that `ui` refuses, a last fix no reviewer read, and tests that left processes running
 //   cloud.ts chrome                             put a launcher for the container's Chromium where tools look for
 //                                               Chrome, and print its path for CHROME
 import { spawnSync } from 'node:child_process'
@@ -35,6 +35,7 @@ import { homedir, platform } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { notesFor } from './idea.ts'
 import { isTicketId, overlayFile, project, type Project } from './project.ts'
+import { runningIn, show } from './strays.ts'
 import { forBrief } from './verify.ts'
 import { changesMarkup, drawnBoxes, lookProblem, uiFiles, unread } from './uiChange.ts'
 
@@ -236,6 +237,9 @@ export function reviewProblem(review: string | undefined, unreadOk: string | und
     return '--review names something no reviewer read. When it changes what is saved, moved or deleted, or who may read or write it, have one reviewer read that diff, then report again. When it changes none of those, add --unread-ok "<why>"'
 }
 
+/** The temp folder reference/cloud.md has the tests use. */
+const TEST_TEMP = '/tmp/t-real'
+
 function report(ticket: string): string {
     const git = (...a: string[]) => sh('git', a, process.cwd())
     const dirty = git('status', '--porcelain', '-uno')
@@ -254,6 +258,9 @@ function report(ticket: string): string {
     const [review, unreadOk] = [flag('review'), flag('unread-ok')]
     const unreviewed = reviewProblem(review, unreadOk)
     if (unreviewed) fail(unreviewed)
+    // on the user's computer, where the landing's tests run, what a test never stops runs on for weeks
+    const left = runningIn(TEST_TEMP)
+    if (left.length) fail(`the tests left ${left.length} processes running: ${left.slice(0, 5).map(show).join(' | ')}. A test this branch adds or changes: make it stop what it starts, also when it fails. Another test: write it as a follow-up. Then kill ${left.map(p => p.pid).join(' ')} and report again`)
     const dry = git('merge-tree', '--write-tree', '--name-only', 'FETCH_HEAD', 'HEAD')
     const files = dry.out.split('\n\n')[0].split('\n').slice(1).filter(Boolean)
     const [notDone, dropped] = [flag('not-done'), flag('dropped')]

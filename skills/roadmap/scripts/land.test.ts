@@ -180,3 +180,12 @@ test('a group is stopped when one of its branches got new commits', () => {
     expect(r.stdout).toContain('two has commits M lacks')
     clean(s)
 }, 60_000)
+
+test('a process the tests of a gate leave running is stopped and named, and the landing goes on', () => {
+    const s = scratch(`"; ("${process.execPath}" -e "setTimeout(() => {}, 298765)" >/dev/null 2>&1 &); echo "exit 0`)
+    s.branch('first', 'two\n')
+    const r = s.land('first')
+    expect(`${r.status} ${r.stdout}${r.stderr}`).toStartWith('0 ')
+    expect(r.stdout).toMatch(/strays: +the tests left 1 processes running, stopped now: .*298765/)
+    expect(spawnSync('ps', ['-xo', 'command='], { encoding: 'utf8' }).stdout.split('\n').filter(l => l.startsWith(process.execPath) && l.includes('298765'))).toEqual([])
+}, 30_000)

@@ -11,10 +11,11 @@
 //
 // It prints the message to send (`send to:` then the text, between `---` lines) and the ✅ block to
 // reply with. Stops with one `stop:` line, having queued nothing, when the worktree has uncommitted
-// tracked changes, no roadmap session runs, or mq add refuses.
+// tracked changes, its tests left processes running, no roadmap session runs, or mq add refuses.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { show, strays } from './strays.ts'
 
 const args = process.argv.slice(2)
 const flag = (k: string) => {
@@ -46,6 +47,10 @@ if (!status.ok) stop(`git status failed (${status.err}); the tree is UNKNOWN: gi
 const dirty = status.out.split('\n').filter(l => l && !l.startsWith('??'))
 if (dirty.length) stop(`uncommitted tracked changes (${dirty.length}): commit them through the gate first, then run this again`)
 const untracked = status.out.split('\n').filter(l => l.startsWith('??')).map(l => l.slice(3))
+
+// what this session's tests started and never stopped would run on for weeks on the user's computer
+const left = strays().filter(p => p.session === session)
+if (left.length) stop(`the tests run here left ${left.length} processes: ${left.slice(0, 5).map(show).join(' | ')}. A test this branch adds or changes: make it stop what it starts, also when it fails, and commit. Another test: add an item naming it to the plan's "## Roadmap". Then kill ${left.map(p => p.pid).join(' ')} and run this again`)
 
 const sc = (cmd: string, a: string[]) => run('bun', [join(import.meta.dir, cmd), ...a], main)
 
