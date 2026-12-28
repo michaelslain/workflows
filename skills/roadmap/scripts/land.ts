@@ -24,9 +24,11 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { code, line, run as ciGate } from './cigate.ts'
+import { helpIfAsked } from './help.ts'
 import { findProject } from './project.ts'
 import { MARK, marked, stopAll } from './strays.ts'
 
+helpIfAsked(import.meta.path)
 const args = process.argv.slice(2)
 const named = args.filter((a, i) => !a.startsWith('--') && !['--subject', '--gate-ok'].includes(args[i - 1]))
 const branch = named[0]

@@ -74,8 +74,9 @@
 //                                            words (a few, what opens) as the label; it is where the user
 //                                            opens it, so --design needs one too.
 //                                            A ticket claimed by a cloud thread is never refused: it is
-//                                            listed at once, a dead link left out, and what is still to
-//                                            put right is printed (cloud.ts waits checked it there)
+//                                            listed at once with every link that opens, a dead one is left
+//                                            out and named, and what is still to put right is printed
+//                                            (cloud.ts waits checked it there)
 //                                            --question skips the check, for a question with no link to try;
 //                                            --design records that the user is being shown how a new feature
 //                                            would look and work, before it is built.
@@ -127,11 +128,13 @@
 // source entry to run with bun).
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { helpIfAsked } from './help.ts'
 import { withFileLock } from './lock.ts'
 import { changesMarkup, drawnBoxes, lookProblem, uiFiles, unread } from './uiChange.ts'
 import { notesFor } from './idea.ts'
 import { COLUMNS, isTicketId, project, QUEUED, ticketIdsIn, ticketNum, type Queued } from './project.ts'
 
+helpIfAsked(import.meta.path)
 const PROJECT = (() => {
     try {
         return project()
@@ -505,8 +508,8 @@ const tryLinks = () =>
         return [{ url, words: words.join(' ') }]
     })
 
-/** Why a link the dashboards would show does not open, or null. */
-async function linkProblem(links = tryLinks()): Promise<string | null> {
+/** Why a link the dashboards would show does not open, or null. `isPartOk`: the story of a part passes too. */
+async function linkProblem(links = tryLinks(), isPartOk = false): Promise<string | null> {
     for (const { url: link } of links) {
         if (!/^https?:\/\//.test(link) || !URL.canParse(link)) return `--link "${link}" is not a web address`
         if (!link.includes('path=/story/')) continue
@@ -517,15 +520,20 @@ async function linkProblem(links = tryLinks()): Promise<string | null> {
             .catch(() => null)
         if (!index) return `${url.origin} does not answer`
         if (!index.entries[id]) return `${url.origin} has no story ${id}`
-        const shown = storyShows(url.origin, id, index.entries)
+        const shown = storyShows(url.origin, id, index.entries, isPartOk)
         if (shown) return shown
     }
     return null
 }
-/** The links that open, of `links`: a dead one is never listed. */
+/** The links that open, of `links`: a dead one is never listed, and is named. A story of a part does open, and
+ *  without it the user is asked to look at something the dashboard does not show. */
 async function opening(links: ReturnType<typeof tryLinks>): Promise<ReturnType<typeof tryLinks>> {
     const kept = []
-    for (const l of links) if (!(await linkProblem([l]))) kept.push(l)
+    for (const l of links) {
+        const why = await linkProblem([l], true)
+        if (why) console.log(`left off the dashboard: ${l.url} (${why})`)
+        else kept.push(l)
+    }
     return kept
 }
 
@@ -534,8 +542,8 @@ const PLACEHOLDER = /\b(lorem ipsum|placeholder text|sample text|your text here)
 
 /** Why a story, rendered headless as the user will open it, is not fit to hand over, or null: an error
  *  panel, an empty root, or placeholder words. A story whose component has a larger story around it is
- *  named, since the user judges the whole surface, not a part. No Chrome on this machine: null. */
-function storyShows(origin: string, id: string, entries: Record<string, unknown>): string | null {
+ *  named, since the user judges the whole surface, not a part, unless `isPartOk`. No Chrome on this machine: null. */
+function storyShows(origin: string, id: string, entries: Record<string, unknown>, isPartOk = false): string | null {
     if (!existsSync(CHROME)) return null
     const profile = join(REPO, '.claude', `story-check-${process.pid}`)
     const run = Bun.spawnSync(
@@ -575,7 +583,7 @@ function storyShows(origin: string, id: string, entries: Record<string, unknown>
         const wider = Object.entries(entries)
             .filter(([k, e]) => k !== id && (e as Entry).componentPath && (e as Entry).componentPath !== mine && usesMine((e as Entry).componentPath!))
             .map(([k]) => k)
-        if (wider.length && !cleanReason(flagOf('part')))
+        if (wider.length && !isPartOk && !cleanReason(flagOf('part')))
             return `story ${id} draws ${name}, which ${wider.length === 1 ? 'a larger story draws' : 'larger stories draw'} inside it (${wider.slice(0, 3).join(', ')}${wider.length > 3 ? ', …' : ''}). Link the story of the whole surface the user meets, or add --part "<why this part alone is what they judge>"`
     }
     return null

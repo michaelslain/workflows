@@ -56,8 +56,11 @@ import {
 } from 'node:fs'
 import { cpus } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { helpIfAsked } from './help.ts'
 import { withFileLock } from './lock.ts'
 import { findProject } from './project.ts'
+
+helpIfAsked(import.meta.path)
 
 type Entry = {
     branch: string

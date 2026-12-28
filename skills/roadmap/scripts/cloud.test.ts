@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, ownTranscript, remoteBranch, reviewProblem, slugOf, unnamed, withinBrief } from './cloud.ts'
+import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, ownTranscript, remoteBranch, reviewProblem, slugOf, unnamed, unpublished, withinBrief } from './cloud.ts'
 import { cloudBlockers, type Project } from './project.ts'
 import { unread } from './uiChange.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -94,6 +94,22 @@ test('a report says who read the last fixes, and one left unread needs its reaso
         expect(reviewProblem(u, '--verified')).toContain('--unread-ok')
         expect(reviewProblem(u, 'a comment only')).toBeNull()
     }
+})
+
+test('a workflow file changed here and not published is named, on the machine that publishes', () => {
+    const [claude, shared] = ['claude-', 'shared-'].map(n => mkdtempSync(join(tmpdir(), n))) as [string, string]
+    for (const root of [claude, shared]) for (const d of ['skills/ticket', 'skills/roadmap', 'skills/design-system', 'agents']) mkdirSync(join(root, d), { recursive: true })
+    spawnSync('git', ['-C', shared, 'init', '-q', '-b', 'main'])
+    writeFileSync(join(claude, 'skills/roadmap/a.ts'), 'new')
+    writeFileSync(join(shared, 'skills/roadmap/a.ts'), 'old')
+    writeFileSync(join(claude, 'agents/b.md'), 'only here')
+    expect(unpublished(claude, shared)).toEqual([])
+    mkdirSync(join(claude, 'skills/update-workflows'))
+    expect(unpublished(claude, shared)).toEqual(['skills/roadmap/a.ts', 'agents/b.md'])
+    writeFileSync(join(shared, 'skills/roadmap/a.ts'), 'new')
+    writeFileSync(join(shared, 'agents/b.md'), 'only here')
+    expect(unpublished(claude, shared)).toEqual([])
+    expect(unpublished(claude, join(shared, 'none'))).toEqual([])
 })
 
 test('only its own transcript counts for a session, not one a test run left', () => {

@@ -47,8 +47,8 @@ from these, so each is sent when it becomes true, and nothing else is:
 - **Agent types:** `builder` and `reviewer` as offered, `workflow:builder` and `workflow:reviewer` where only
   those are. Neither offered → `general-purpose` with the model the stage file names, its brief starting
   `Read ~/.claude/agents/builder.md (or reviewer.md) and follow it.`
-- **Tests:** the quick checks the notes' Gates name, all of them whatever the diff touches; the change's own tests and
-  those of the files it touches; a typecheck. Tests run with the temp folder behind a link, as a Mac's own is, since one
+- **Tests:** the quick checks the notes' Gates name, all of them whatever the diff touches; the change's own tests,
+  those of the files it touches and of the files that import one of those (`git grep` its name); a typecheck. Tests run with the temp folder behind a link, as a Mac's own is, since one
   that compares paths passes here and fails at the landing otherwise: `mkdir -p /tmp/t-real && ln -sfn /tmp/t-real /tmp/t`
   once, then `TMPDIR=/tmp/t` in front of each test command. The project's full gate
   runs at the landing, on the machine or CI it is written for. A test that fails here is run on `origin/main` in

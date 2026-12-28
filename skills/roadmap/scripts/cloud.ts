@@ -5,7 +5,8 @@
 //
 // On this machine, from the main checkout (the roadmap session):
 //   cloud.ts brief T<n> --roadmap-thread <id>   write the ticket's brief (its items, the project's notes), print
-//                                               its path and the prompt its thread starts with
+//                                               its path and the prompt its thread starts with; `stale:` when the
+//                                               thread would clone an older workflow than this machine's
 //   cloud.ts claim T<n> --thread <id>           claim it for that thread, on a branch name of its own here
 //   cloud.ts take T<n> --from <branch> --sha <sha> --report-file <f> [--priority]
 //                                               fetch what the thread pushed onto the claimed branch and queue it
@@ -48,6 +49,22 @@ const sh = (cmd: string, args: string[], cwd: string): Ran => {
 }
 const fail = (msg: string): never => {
     throw new Error(msg)
+}
+
+/** The checkout this machine publishes the workflow from (update-workflows/scripts/sync.sh); cloud threads clone what it pushed. */
+const SHARED = join(homedir(), 'Documents/dev/workflows')
+
+/** The files a cloud thread runs or reads that this machine changed and has not published. Empty on a machine that
+ *  installs the shared workflow instead of writing it. */
+export function unpublished(claude: string, shared: string): string[] {
+    if (!existsSync(join(claude, 'skills/update-workflows')) || !existsSync(join(shared, '.git'))) return []
+    const dirs = ['skills/ticket', 'skills/roadmap', 'skills/design-system', 'agents']
+    const skip = ['*.bak-*', '__pycache__', '*.pyc', 'node_modules', '.DS_Store'].flatMap(x => ['-x', x])
+    const lines = dirs.flatMap(d => sh('diff', ['-rq', ...skip, join(claude, d), join(shared, d)], shared).out.split('\n'))
+    const differ = lines.map(l => l.match(/^Files (.+) and .+ differ$/)?.[1] ?? l.replace(/^Only in (.+): (.+)$/, '$1/$2')).filter(Boolean)
+    // copied there and not pushed yet is not published either
+    const unpushed = sh('git', ['diff', '--name-only', 'origin/main', '--', ...dirs], shared).out.split('\n').filter(Boolean)
+    return [...new Set([...differ.map(f => f.replace(`${claude}/`, '').replace(`${shared}/`, '')), ...unpushed])]
 }
 
 /** The claim of a ticket built in cloud thread `id` (state.ts isCloud reads it back). */
@@ -333,6 +350,8 @@ function onMachine(cmd: string, ticket: string): void {
         console.log(`brief:  ${file}`)
         console.log(`prompt: ${promptOf(ticket)}`)
         for (const f of localFiles(openItems(card.items).join('\n'))) console.log(`send:   ${f}, which an item names, with the brief`)
+        const stale = unpublished(join(homedir(), '.claude'), SHARED)
+        if (stale.length) console.log(`stale:  the workflow cloud threads clone lacks this machine's newest ${stale.slice(0, 5).join(', ')}${stale.length > 5 ? ` and ${stale.length - 5} more` : ''}: have it published before this ticket's thread starts`)
         if (behind) console.log(`note:   GitHub's main is ${behind} commit(s) behind this machine's, and the ticket builds from GitHub's: ${p.push ? 'push main first when it needs them' : 'this project pushes main only on the user\'s word, so hand it out only when it does not need them'}`)
         return
     }
