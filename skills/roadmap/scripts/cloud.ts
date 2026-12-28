@@ -20,9 +20,11 @@
 //                                               why its UI is not ready to be shown: a design file its session never
 //                                               read, a box it draws itself, or a failing design check
 //   cloud.ts waits T<n> --brief <the brief> --for "<what they do>" [the flags of ui] [--looked "<what the frames showed>"]
-//               [--judge "<what only they can judge>"] [--link "<url> <words>"]... [--question | --design]
+//               [--shows "<the stories or the page they look at>"] [--judge "<what only they can judge>"]
+//               [--link "<url> <words>"]... [--question | --design]
 //                                               the message that says the user is asked now, for the roadmap thread. It
-//                                               refuses what is not ready to be shown, so it comes before the post
+//                                               refuses what is not ready to be shown, or not pushed, so it comes
+//                                               before the post
 //   cloud.ts report T<n> --brief <the brief> [the flags of ui] [--not-done "2 3"] [--dropped "5: <their words>"]
 //               --review "<who read the last fixes>" [--unread-ok "<why what nobody read is harmless>"]
 //               [--verified "<what was tried and what it showed>"]
@@ -224,25 +226,39 @@ function uiProblem(): string | null {
 }
 
 /** The message that a post needs the user. Its first line and the words before each colon are what the roadmap thread reads. */
-export function waitsMessage(ticket: string, m: { what: string; kind?: string; looked?: string; judge?: string; from?: string; links: string[] }): string {
+export function waitsMessage(ticket: string, m: { what: string; kind?: string; looked?: string; judge?: string; from?: string; shows?: string; links: string[] }): string {
     const line = (k: string, v?: string) => (v ? [`${k}: ${v.replace(/\s+/g, ' ').trim()}`] : [])
-    return [`cloud ${ticket}: waits`, ...line('for', m.what), ...line('kind', m.kind), ...line('looked', m.looked), ...line('judge', m.judge), ...line('from', m.from), ...m.links.flatMap(l => line('link', l))].join('\n')
+    return [`cloud ${ticket}: waits`, ...line('for', m.what), ...line('kind', m.kind), ...line('looked', m.looked), ...line('judge', m.judge), ...line('from', m.from), ...line('shows', m.shows), ...m.links.flatMap(l => line('link', l))].join('\n')
+}
+
+/** Why the roadmap thread cannot open this branch on the user's computer yet, or null. It fetches the branch from GitHub
+ *  the moment the user is asked, so what they are asked about has to be there by then. */
+export function notOnGitHub(cwd: string): string | null {
+    const git = (...a: string[]) => sh('git', a, cwd)
+    const branch = git('branch', '--show-current').out
+    if (!branch || branch === 'main') return 'the ticket is not on a branch of its own'
+    if (git('status', '--porcelain', '-uno').out) return 'there are uncommitted changes, and the user would be shown the branch without them: commit them, push, then run this again'
+    const there = git('ls-remote', 'origin', `refs/heads/${branch}`).out.split(/\s/)[0]
+    return there === git('rev-parse', 'HEAD').out ? null : `GitHub has ${there ? `an older ${branch}` : `no branch ${branch}`}, so nothing can be opened for the user: git push -u origin ${branch}, then run this again`
 }
 
 function waits(ticket: string): string {
     const kind = args.includes('--question') ? 'question' : args.includes('--design') ? 'design' : undefined
-    const [what, looked, judge] = [need('for'), flag('looked'), flag('judge')]
+    const [what, looked, judge, shows] = [need('for'), flag('looked'), flag('judge'), flag('shows')]
+    const away = notOnGitHub(process.cwd())
     if (kind !== 'question') {
         const bad = uiProblem()
         if (bad) fail(bad)
         if (!isDrawn && !judge) fail('this branch changes nothing they can judge by looking. Whether it works is yours to check and to finish without them. If they reported this fault themselves, or only they can judge it, add --judge "<what they judge>"')
         const look = lookProblem(looked, isDrawn, kind === 'design')
         if (look) fail(look)
+        if (away) fail(away)
+        if (isDrawn && (!shows || shows.startsWith('--'))) fail('say what they look at, to have it opened on their computer: --shows "<the story ids, from the story index>", or the page and how to reach it')
     }
     const links = args.flatMap((a, i) => (a === '--link' && args[i + 1] ? [args[i + 1]] : []))
     const local = links.find(l => /^https?:\/\/(localhost|127\.)/.test(l))
     if (local) fail(`${local.split(' ')[0]} opens only in this container: leave it out`)
-    return waitsMessage(ticket, { what, kind, looked, judge, from: sh('git', ['branch', '--show-current'], process.cwd()).out, links })
+    return waitsMessage(ticket, { what, kind, looked, judge, shows, from: away ? undefined : sh('git', ['branch', '--show-current'], process.cwd()).out, links })
 }
 
 /** Why what `--review` says keeps the branch from being reported, or null. The landing sends a branch back when a last

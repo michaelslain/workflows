@@ -70,8 +70,9 @@ from these, so each is sent when it becomes true, and nothing else is:
 
 ## They try it
 
-Before every post that asks the user for something, run this, send what it prints, and only then post. That order puts the
-ticket under "Waiting for you" on the dashboard by the time they read the question.
+Before every post that asks the user for something, commit and push the branch, run this, send what it prints, and only then
+post. That order puts the ticket under "Waiting for you" on the dashboard by the time they read the question, with a link: the
+roadmap thread opens the branch on the user's computer from this message.
 
 ```bash
 bun /tmp/workflows/skills/roadmap/scripts/cloud.ts waits T<n> --brief <the brief> --for "<what they do, one line>"
@@ -79,7 +80,8 @@ bun /tmp/workflows/skills/roadmap/scripts/cloud.ts waits T<n> --brief <the brief
 
 - **It shows UI, mockups included** → `--read "<the design files, as the brief lists them>"`, naming only what was read whole in
   this session, `--uses "<components>"` for a build, and `--looked "at <w>x<h> and <w>x<h>: lines …, alignment …, contrast …,
-  hierarchy …"`; mockups add `--design` and `matches …`.
+  hierarchy …"`, and `--shows "<the ids of the stories they judge, from the story index>"`, or the page and how to reach it where
+  the project has no stories; mockups add `--design` and `matches …`.
 - **A question with nothing to look at** → `--question`. **Nothing on screen changed**, but only they can judge it → `--judge "<what>"`.
 - **A link that opens outside this container** → `--link "<url> <words>"`.
 
@@ -87,10 +89,9 @@ What it refuses is fixed first, and nothing is posted until it prints the messag
 
 A server here is not reachable from the user's computer. The ready-to-try post carries pictures: the
 frames of each story the change affects, before and after, at a size readable on a phone, attached to the post.
-Its last line asks whether it looks right and says they can ask to open it on their computer. They ask → send the
-roadmap thread `cloud T<n>: try`, then `from: <branch>`, with the branch pushed; it answers with a link to post.
-
-Something that only using it can show (a gesture, a drag, timing) is asked for with `cloud T<n>: try` straight away.
+Its last line asks whether it looks right. The link to open it on their computer is on the dashboard, from the `waits` message.
+They ask for it again, or the branch changed since → push, then send the roadmap thread `cloud T<n>: try` with `from: <branch>`
+and `shows: <the same>`; it answers with a link to post.
 
 ## Finish
 

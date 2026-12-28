@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, openItems, ownTranscript, remoteBranch, reviewProblem, slugOf, unnamed, unpublished, withinBrief } from './cloud.ts'
+import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, notOnGitHub, openItems, ownTranscript, remoteBranch, reviewProblem, slugOf, unnamed, unpublished, withinBrief } from './cloud.ts'
 import { cloudBlockers, type Project } from './project.ts'
 import { unread } from './uiChange.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -121,4 +121,25 @@ test('only its own transcript counts for a session, not one a test run left', ()
     expect(ownTranscript(join(projects, 'none'), 'mine')).toBe('')
     writeFileSync(join(projects, '-tmp-v/mine.jsonl'), 'mine')
     expect(ownTranscript(projects, 'mine')).toBe('mine')
+})
+
+test('a look is asked for only once the branch, as it stands, is on GitHub', () => {
+    const root = mkdtempSync(join(tmpdir(), 'pushed-'))
+    const [origin, repo] = [join(root, 'origin.git'), join(root, 'repo')]
+    const git = (...a: string[]) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a])
+    spawnSync('git', ['init', '-q', '--bare', origin])
+    spawnSync('git', ['init', '-q', '-b', 'main', repo])
+    git('remote', 'add', 'origin', origin)
+    writeFileSync(join(repo, 'a'), 'one')
+    git('add', '-A')
+    git('commit', '-qm', ':sunrise:')
+    expect(notOnGitHub(repo)).toContain('not on a branch of its own')
+    git('switch', '-qc', 'look')
+    expect(notOnGitHub(repo)).toContain('no branch look')
+    git('push', '-q', 'origin', 'look')
+    expect(notOnGitHub(repo)).toBeNull()
+    writeFileSync(join(repo, 'a'), 'two')
+    expect(notOnGitHub(repo)).toContain('uncommitted')
+    git('commit', '-qam', 'two')
+    expect(notOnGitHub(repo)).toContain('an older look')
 })
