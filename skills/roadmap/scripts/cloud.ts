@@ -181,10 +181,16 @@ export const unnamed = (read: string[], said: string): string[] => {
     return read.filter(f => !names.includes(f))
 }
 
-/** This session's own transcript, or '' when the machine keeps none. Another session's, such as one a test run left, says nothing about this one. */
-export const ownTranscript = (projects: string, id: string | undefined): string => {
-    const file = id && existsSync(projects) ? [...new Bun.Glob(`*/${id}.jsonl`).scanSync({ cwd: projects })][0] : undefined
-    return file ? readFileSync(join(projects, file), 'utf8') : ''
+/** This session's own transcript, or '' when the machine keeps none. Another session's, such as one a test run left, says nothing
+ *  about this one. A program the session started can carry its id, so the folder counts too: it is named after where the session
+ *  started, which is `cwd` or a folder above it. */
+export const ownTranscript = (projects: string, id: string | undefined, cwd: string): string => {
+    if (!id) return ''
+    for (let dir = cwd; ; dir = dirname(dir)) {
+        const file = join(projects, dir.replace(/[^A-Za-z0-9]/g, '-'), `${id}.jsonl`)
+        if (existsSync(file)) return readFileSync(file, 'utf8')
+        if (dir === dirname(dir)) return ''
+    }
 }
 
 /** Whether this clone's branch changes anything the app draws, set by uiProblem. */
@@ -208,7 +214,7 @@ function uiProblem(): string | null {
     const all = [...drawnIn, ...stories]
     isDrawn = all.length > 0
     if (!isDrawn) return null
-    const transcript = ownTranscript(join(homedir(), '.claude/projects'), process.env.CLAUDE_CODE_SESSION_ID)
+    const transcript = ownTranscript(join(homedir(), '.claude/projects'), process.env.CLAUDE_CODE_SESSION_ID, cwd)
     const paths = design.read.map(f => (f.startsWith('/') ? f : join(cwd, f)))
     const gone = paths.filter(f => !existsSync(f))
     if (gone.length) fail(`${gone.join(' and ')} cannot be opened here: correct the path in the brief`)

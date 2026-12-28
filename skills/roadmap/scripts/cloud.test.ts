@@ -114,13 +114,19 @@ test('a workflow file changed here and not published is named, on the machine th
 
 test('only its own transcript counts for a session, not one a test run left', () => {
     const projects = mkdtempSync(join(tmpdir(), 'projects-'))
-    mkdirSync(join(projects, '-tmp-v'))
-    writeFileSync(join(projects, '-tmp-v/other.jsonl'), 'theirs')
-    expect(ownTranscript(projects, 'mine')).toBe('')
-    expect(ownTranscript(projects, undefined)).toBe('')
-    expect(ownTranscript(join(projects, 'none'), 'mine')).toBe('')
-    writeFileSync(join(projects, '-tmp-v/mine.jsonl'), 'mine')
-    expect(ownTranscript(projects, 'mine')).toBe('mine')
+    const keep = (folder: string, id: string, text: string) => (mkdirSync(join(projects, folder), { recursive: true }), writeFileSync(join(projects, folder, `${id}.jsonl`), text))
+    const own = (id: string | undefined, cwd = '/home/user/my.app') => ownTranscript(projects, id, cwd)
+    keep('-home-user-my-app', 'other', 'theirs')
+    expect(own('mine')).toBe('')
+    expect(own(undefined)).toBe('')
+    expect(ownTranscript(join(projects, 'none'), 'mine', '/home/user/my.app')).toBe('')
+    // a program the session started, in a folder of its own, under the session's id
+    keep('-tmp-try-vault', 'mine', 'a daemon')
+    keep('-home-user-my-app-vault', 'mine', 'a daemon')
+    expect(own('mine')).toBe('')
+    keep('-home-user', 'mine', 'mine')
+    expect(own('mine')).toBe('mine')
+    expect(own('mine', '/home/user')).toBe('mine')
 })
 
 test('a look is asked for only once the branch, as it stands, is on GitHub', () => {
