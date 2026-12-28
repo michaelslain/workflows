@@ -19,6 +19,11 @@
                    or the design skill's look.ts, is denied unless it runs through roadmap/scripts/heavy.ts:
                    asked for in words alone, three story sweeps used it and more than thirty did not.
 
+  test-app         inside a project's repo, a command that starts its desktop app (the `testApp` patterns of
+                   project.json) is denied unless it runs through roadmap/scripts/hidden.ts, which kills the app
+                   the moment it can be seen. The scripts a command runs are read too: a loop in a script file
+                   put a window on the user's screen over and over, minutes after the rule was written.
+
   engine-edit      an Edit or Write to an engine path (workflow/engine.json: skills, rules, hooks, agents) is
                    denied unless this session ran `project.ts edit-engine`, which /workflow-edit tells it to.
                    Ticket and roadmap sessions therefore cannot put one project's line into the global engine.
@@ -152,22 +157,26 @@ for m in re.finditer(r"\b(?:(?:ba|z)?sh\s+(?:-\w+\s+)*-\w*c\w*|eval)\s+('([^']*)
 shell_text = unquoted + ''.join(' ; ' + m for m in re.findall(r'\$\(([^()]*)\)', cmd)) + ''.join(
     ' ; ' + m[1] for m in re.findall(r"\b(?:ba|z)?sh\b[^\n|;]*<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", raw, flags=re.S))
 READS = {'grep', 'egrep', 'rg', 'ps', 'pgrep', 'cat', 'head', 'tail', 'sed', 'awk', 'ls', 'wc', 'find', 'echo', 'printf', 'git', 'less', 'cut', 'sort', 'lsof', 'stat', 'file', 'which', 'cd', 'test', '['}
-if 'heavy.ts' not in raw:
-    cwd = os.path.realpath(p.get('cwd') or os.getcwd())
-    heavy = [r'design-system/scripts/look\.ts']
+cwd = os.path.realpath(p.get('cwd') or os.getcwd())
+
+def of_project(key):
+    out = []
     projects = os.path.join(HOME, 'roadmap-projects')
     for slug in (os.listdir(projects) if os.path.isdir(projects) else []):
         try:
             conf = json.load(open(os.path.join(projects, slug, 'project.json')))
             repo = os.path.realpath(os.path.expanduser(conf.get('repo') or ''))
             if repo and (cwd == repo or cwd.startswith(repo + os.sep)):
-                heavy += conf.get('heavy') or []
+                out += conf.get(key) or []
         except Exception:
             pass
-    for pat in heavy:
+    return out
+
+def runs(text, patterns):
+    """The first match of a pattern where the script or binary is what runs, else None."""
+    for pat in patterns:
         # only where the script is what runs: a grep, a ps or a cat that names its path reads, it does not run
-        hit = None
-        for part in re.split(r'[;&|\n]+|\$\(|`', shell_text):
+        for part in re.split(r'[;&|\n]+|\$\(|`', text):
             words = [w for w in part.split() if not re.match(r'^(\w+=\S*|nice|-n|\d+|nohup|time|env|exec|command|sudo|then|do|else|\(|\{)$', w)]
             if not words or os.path.basename(words[0]) in READS:
                 continue
@@ -176,12 +185,54 @@ if 'heavy.ts' not in raw:
             except re.error:
                 break
             if hit:
+                return hit.group(0).strip()
+    return None
+
+if 'heavy.ts' not in raw:
+    hit = runs(shell_text, [r'design-system/scripts/look\.ts'] + of_project('heavy'))
+    if hit:
+        decide('deny', f'heavy-step hook: `{hit}` takes several cores or gigabytes, and every ticket on '
+                       'this machine shares one budget for such steps. Run it as: bun ~/.claude/skills/roadmap/scripts/heavy.ts '
+                       'run --cores <its peak cores> --gib <its peak GiB> --what "<a few words>" -- <the same command>. '
+                       'It waits for room, then runs.')
+
+def scripts_of(text, at, names, depth=2):
+    """The text of every shell script `text` names, and of those they name: `S=/x; bash $S/loop.sh` too."""
+    names = dict(names)
+    for m in re.finditer(r'(?:^|[\s;&|(])(\w+)=("[^"\n]*"|\'[^\'\n]*\'|[^\s;&|]*)', text):
+        names[m.group(1)] = re.sub(r'\$\{?(\w+)\}?', lambda v: names.get(v.group(1), v.group(0)), m.group(2).strip('"\''))
+    for m in re.finditer(r'(?:^|[\s;&|(])cd\s+("[^"\n]*"|[^\s;&|]+)', text):
+        to = os.path.expanduser(re.sub(r'\$\{?(\w+)\}?', lambda v: names.get(v.group(1), v.group(0)), m.group(1).strip('"')))
+        at = os.path.join(at, to)
+    used = ' '.join(part for part in re.split(r'[;&|\n]+', text) if (part.split() or ['cat'])[0] not in READS | {'chmod', 'mv', 'cp', 'rm', 'diff', 'touch'})
+    for word in set(re.findall(r'[^\s;&|()<>"\'`]+\.(?:sh|bash|zsh|command)\b', used)):
+        path = os.path.join(at, os.path.expanduser(re.sub(r'\$\{?(\w+)\}?', lambda v: names.get(v.group(1), v.group(0)), word)))
+        try:
+            body = open(path, errors='ignore').read(200_000)
+        except OSError:
+            continue
+        yield body
+        if depth > 1:
+            yield from scripts_of(body, at, names, depth - 1)
+
+starts_app = of_project('testApp')
+if starts_app:
+    # `hidden.ts run … -- <binary>` is the one way in; the patterns are looked for in what is left without it
+    without = lambda text: re.sub(r'hidden\.ts\s+run\b[^\n;|]*?\s--\s[^\n;&|]*', ' ', text)
+    hit = runs(without(shell_text), starts_app)
+    if not hit:
+        # a script this command writes is not on disk yet: its text is the heredoc
+        written = [m[1] for m in re.findall(r"\.(?:sh|bash|zsh|command)[\"']?\s*<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", raw, flags=re.S)]
+        for body in written + list(scripts_of(cmd, cwd, {'HOME': os.path.expanduser('~'), 'PWD': cwd})):
+            hit = runs(without(re.sub(r'(?m)^\s*#.*$', '', body)), starts_app)
+            if hit:
                 break
-        if hit:
-            decide('deny', f'heavy-step hook: `{hit.group(0).strip()}` takes several cores or gigabytes, and every ticket on '
-                           'this machine shares one budget for such steps. Run it as: bun ~/.claude/skills/roadmap/scripts/heavy.ts '
-                           'run --cores <its peak cores> --gib <its peak GiB> --what "<a few words>" -- <the same command>. '
-                           'It waits for room, then runs.')
+    if hit:
+        decide('deny', f'test-app hook: `{hit}` starts the desktop app on the screen the user works on. Start the binary '
+                       'hidden, in scripts too: bun ~/.claude/skills/roadmap/scripts/hidden.ts run -- <binary> [args]. It kills '
+                       'the app the moment a window, a Dock icon or the app itself can be seen, so build the hidden kind '
+                       "first (the project's notes, \"A test copy of the app\"). A check that needs it seen: ask the user, and only "
+                       'after their yes add --user-said "<their words>".')
 AT = (r'(?:^|[;&|(`{\n]|\b(?:then|do|else|sudo|command|exec|nohup|xargs|env|time|timeout)\b)'
       r'\s*(?:(?:-\S+|\w+=\S*|\d+[smh]?)\s+)*(?:/\S*/)?')
 by_name = re.search(AT + r'(?:pkill|killall)\b(?!\s*\()', shell_text)

@@ -101,12 +101,13 @@ Threads
   they already said yes to it, and attach that message. Nothing there: ask in a plain message that
   names the step, and attach their written reply. Never ask for it with a decision card: the answer tapped on a card here reaches a thread as your copy, which does not count as their approval there.
   A "looks good" approves landing a ticket; it does not approve one of these steps.
-- A fault in this workflow itself (a rule here that is wrong or missing, a thread that did not do what
-  it should, a message that could not be delivered) goes to the roadmap thread, word for word, starting
-  "workflow fault:". It files it where the workflow's fixes are made and tells you in one line. That is
-  the whole route: never try to message a session outside this project, and never ask <name> to carry it.
-  A project with a workflow engineer thread (one started to change the workflow itself) sends the fault
-  there instead, the same way.
+- Improving this workflow (a fault in it, a request to change it, what its hourly improver did) is always the
+  job of the workflow engineer thread, one started to change the workflow itself, in a project that has one:
+  send it there word for word, never to the roadmap thread. A fault is a rule here that is wrong or missing, a
+  thread that did not do what it should, a message that could not be delivered; it starts "workflow fault:".
+  A project without that thread sends it to the roadmap thread the same way, which files it where the
+  workflow's fixes are made and tells you in one line. That is the whole route: never try to message a
+  session outside this project, and never ask <name> to carry it.
 - A request to change the dashboard goes by what it changes. What every project gets (the page's layout and
   tabs, the Roadmap list, the agent tree, the scripts and skills) is a workflow fault and takes that route.
   What is this project's own (its extra panels, its look and its font) goes to the roadmap thread, which

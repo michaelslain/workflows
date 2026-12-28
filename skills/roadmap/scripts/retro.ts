@@ -10,6 +10,8 @@
 //   retro.ts ledger                 each change a past retro made, the number it named, and whether it moved;
 //                                   `revert <files>` for one that moved nothing after two later runs
 //   retro.ts deep                   `deep: due` when three runs in a row moved no median (the Fable review)
+//   retro.ts hourly                 what the watcher runs once an hour (improver.ts): starts the run when it is due, at
+//                                   most one deep run a week, and records the check for the dashboard's Scheduled panel
 //   retro.ts start [--deep]         start the run (hooks/workflow-retro-on-push.sh --start); refuses when not due
 //
 // A retro's change is one line in ~/.claude/workflow/retro-ledger.jsonl, written by the retro:
@@ -20,6 +22,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statS
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { workedIn } from './away.ts'
+import { isCheckDue, isOn, readCheck, running, saveCheck } from './improver.ts'
 
 const HOME = process.env.RETRO_HOME ?? join(homedir(), '.claude')
 const ROOT = join(HOME, 'workflow-retro')
@@ -232,6 +235,15 @@ export function deepDue(history: number[]): boolean {
     return last.slice(1).every((m, i) => m >= last[i])
 }
 const HISTORY = join(ROOT, 'medians.jsonl')
+// a deep run is on the largest model, so an hourly check starts one a week at most
+const LAST_DEEP = join(ROOT, 'last-deep')
+const DEEP_APART = 7 * 24 * 60 * MIN
+const deepIsDue = () => deepDue(history()) && !(existsSync(LAST_DEEP) && Date.now() - statSync(LAST_DEEP).mtimeMs < DEEP_APART)
+function launch(repo: string, deep: boolean): string {
+    if (deep) writeFileSync(LAST_DEEP, '')
+    const r = spawnSync(join(HOME, 'hooks/workflow-retro-on-push.sh'), ['--start', repo], { encoding: 'utf8', env: { ...process.env, ...(deep ? { RETRO_MODEL: 'claude-fable-5-2', RETRO_DEEP: '1' } : {}) } })
+    return (r.stderr || r.stdout).replace(/\x1b\[\d+m/g, '').trim()
+}
 const history = () => lines(HISTORY).flatMap(l => { try { const m = JSON.parse(l).medians?.['worked-default']; return typeof m === 'number' ? [m] : [] } catch { return [] } })
 
 if (import.meta.main) {
@@ -265,7 +277,7 @@ if (import.meta.main) {
         const l = await ledger()
         console.log(l.length ? l.join('\n') : 'ledger: empty')
     } else if (cmd === 'deep') {
-        console.log(deepDue(history()) ? 'deep: due (three runs in a row moved no median)' : 'deep: not due')
+        console.log(deepIsDue() ? 'deep: due (three runs in a row moved no median)' : 'deep: not due')
     } else if (cmd === 'start') {
         const deep = process.argv.includes('--deep')
         const d = await due()
@@ -274,10 +286,26 @@ if (import.meta.main) {
             process.exit(0)
         }
         const S = await import('./state.ts')
-        const r = spawnSync(join(HOME, 'hooks/workflow-retro-on-push.sh'), ['--start', S.REPO], { encoding: 'utf8', env: { ...process.env, ...(deep ? { RETRO_MODEL: 'claude-fable-5-2', RETRO_DEEP: '1' } : {}) } })
-        console.log((r.stderr || r.stdout).replace(/\x1b\[\d+m/g, '').trim())
+        console.log(launch(S.REPO, deep))
+    } else if (cmd === 'hourly') {
+        const S = await import('./state.ts')
+        const now = Date.now()
+        if (!isOn(S.REPO) || !isCheckDue(readCheck(S.REPO), now)) process.exit(0)
+        // a run copies its edits back over these folders and commits them: never over someone's half-made edit
+        const editing = spawnSync('git', ['-C', HOME, 'status', '--porcelain', '--', 'skills', 'rules', 'hooks', 'agents'], { encoding: 'utf8' }).stdout?.trim()
+        const d = await due()
+        const deep = deepIsDue()
+        if (S.readMq()?.paused) saveCheck(S.REPO, { at: now, why: 'the roadmap is paused' })
+        else if (running()) saveCheck(S.REPO, { at: now, why: 'a run was still going' })
+        else if (editing) saveCheck(S.REPO, { at: now, why: 'the workflow was being edited' })
+        else if (!d.due && !(deep && d.landed)) saveCheck(S.REPO, { at: now, why: `${d.landed} landed, ${d.need} needed; ${d.signals.length ? d.signals.join('; ') : 'no signal'}` })
+        else {
+            const said = launch(S.REPO, deep)
+            const run = said.match(/workflow-retro\/(20[\d-]+)/)?.[1]
+            saveCheck(S.REPO, run ? { at: now, run } : { at: now, why: said })
+        }
     } else {
-        console.error('retro.ts fit | due [--json] | inputs [--since <ms>] | ledger | deep | start [--deep]')
+        console.error('retro.ts fit | due [--json] | inputs [--since <ms>] | ledger | deep | hourly | start [--deep]')
         process.exit(1)
     }
 }

@@ -282,7 +282,7 @@ function check(p: Project): string[] {
 
 // what a config key means when a project.json leaves it out; sync writes these, load() applies the same
 const CONFIG_DEFAULTS: Record<string, unknown> = {
-    prefix: 'T', mode: 'local', cloud: null, tickets: 'local', cloudEnvironment: null, push: true, closeIssues: false, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [], heavy: [],
+    prefix: 'T', mode: 'local', cloud: null, tickets: 'local', cloudEnvironment: null, push: true, closeIssues: false, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [], heavy: [], testApp: [],
 }
 const sections = (md: string): string[] => [...md.matchAll(/^## (.+)$/gm)].map(m => m[1].trim())
 

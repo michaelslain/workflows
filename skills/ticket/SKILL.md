@@ -91,8 +91,11 @@ handed off and resumed in the other.
 - **An app a ticket or its agents start on the user's computer stays out of their way**: no window on
   their screen, no icon in the Dock or taskbar, never in front, not even for a second. A window placed
   off screen is not enough, since the app itself still shows and takes the focus. The notes say how the
-  project's app starts that way. A check that needs the real icon or the window seen asks the user
-  first, names what will appear and for how long, and waits for their yes.
+  project's app is built that way. Every start, in a script too, goes through
+  `bun ~/.claude/skills/roadmap/scripts/hidden.ts run -- <binary>`, which kills the app the moment it can be
+  seen and then refuses that build. One start that ends unseen comes before any loop. A check that needs
+  the real icon or the window seen asks the user first, names what will appear and for how long, and
+  waits for their yes: `hidden.ts run --user-said "<their words>" -- <binary>`.
 - **The user works on this computer while tickets run.** Every test run, typecheck, gate, server and
   browser sweep, here and in agents, starts under `nice -n 19`. Full suites and sweeps over many
   stories run one at a time, with `--concurrency` set to what `agents.ts --want <the script's own pick>`

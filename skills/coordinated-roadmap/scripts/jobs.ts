@@ -2,12 +2,13 @@
 // jobs: the project's jobs that repeat by themselves, for the dashboard's Scheduled panel. Read-only.
 //   jobs.ts [--project <slug>]     one line per job
 //
-// Three places hold them: the roadmap's daily reviews (the notes' `## Daily reviews`), its routines (routines.ts), and
+// Four places hold them: the hourly workflow improver (improver.ts), the roadmap's daily reviews (the notes' `## Daily reviews`), its routines (routines.ts), and
 // whatever else the project runs on a clock, which `jobs` in its coordinated.json names: a script in the overlay that
 // prints Job[] as JSON. One that fails says so in the panel, so a job never drops out of the list in silence.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { overlayFile, type Project } from '../../roadmap/scripts/project.ts'
+import { job as improver } from '../../roadmap/scripts/improver.ts'
 import { expected, isRunning, load, readState } from '../../roadmap/scripts/routines.ts'
 
 export type Job = {
@@ -41,7 +42,8 @@ export const inOrder = (jobs: Job[]) =>
     [...jobs].sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || Number(b.on) - Number(a.on) || (a.next ?? Infinity) - (b.next ?? Infinity) || a.title.localeCompare(b.title))
 
 export function readJobs(p: Project, now = Date.now()): Job[] {
-    const jobs: Job[] = []
+    const hourly = improver(p.repo, now)
+    const jobs: Job[] = hourly ? [hourly] : []
     const reviews = existsSync(p.notes) ? reviewsIn(readFileSync(p.notes, 'utf8')) : []
     if (reviews.length) {
         const file = join(p.repo, '.claude/coord/daily-reviews')

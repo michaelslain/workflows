@@ -8,12 +8,12 @@
 #   printf '%s\n' "$refs" | workflow-retro-on-push.sh "<repo>"   from a git pre-push hook: only notes the
 #       pushed commits in pending/<repo>. A push never starts a run.
 #   workflow-retro-on-push.sh --start "<repo>"                    starts a run over the noted commits. Called by
-#       `roadmap/scripts/retro.ts start`, which the roadmap session runs when its queue empties and
-#       `retro.ts due` says enough work landed and there is a reason to look.
+#       `roadmap/scripts/retro.ts hourly`, which the roadmap session's watcher runs once an hour, when
+#       `retro.ts due` says enough work landed and there is a reason to look; `retro.ts start` by hand.
 # stdin of the first: git's pre-push lines  <local ref> <local sha> <remote ref> <remote sha>
 #
 # Never blocks or fails a push, and every failure path exits 0.
-# Output per run: ~/.claude/workflow-retro/<stamp>/{manifest.md,numbers.md,inputs.md,digests/,report.md,claude.log}
+# Output per run: ~/.claude/workflow-retro/<stamp>/{manifest.md,numbers.md,inputs.md,digests/,report.md,claude.log,outcome}
 # (untracked: the ~/.claude .gitignore is an allow-list). Skip with WORKFLOW_RETRO=0; WORKFLOW_RETRO=dry
 # builds and prints the manifest in the foreground and launches nothing.
 # The run's edits are kept only when `project.ts leaks` and the roadmap scripts' tests pass on them;
@@ -115,6 +115,7 @@ if [ "${1:-}" = "--run" ]; then
     echo $$ >"$lock/pid"
     if ! build_manifest "$run"; then
         echo "no transcripts mention these commits" >"$run/report.md"
+        echo nothing >"$run/outcome"
         exit 0
     fi
     sync_opts=(-a --delete --exclude '*.bak-*' --exclude __pycache__ --exclude .DS_Store
@@ -227,8 +228,10 @@ PY
         fi
         cat "$run/commits" >>"$seen"
     fi
-    if [ $status -eq 0 ]; then msg="workflow retro done$changed: $run/report.md"; else msg="retro failed ($status): $run/claude.log"; fi
-    osascript -e "display notification \"$msg\" with title \"workflow retro\"" >/dev/null 2>&1
+    # read by roadmap/scripts/improver.ts, for the watcher's next words and the dashboard's Scheduled panel
+    if [ $status -ne 0 ]; then echo "failed: exit $status"
+    elif [ -n "$changed" ]; then echo "changed: $subject"
+    else echo nothing; fi >"$run/outcome"
     exit 0
 fi
 

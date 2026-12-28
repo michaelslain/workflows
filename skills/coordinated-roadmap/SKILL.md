@@ -30,7 +30,7 @@ The Roadmap, the merge queue and every script are the same ones, so the user can
 - **A project's own facts live in its overlay**, `~/.claude/roadmap-projects/<slug>/`: `project.json`, `project.md` (its last section, `## Only here`, holds rules and steps of this project alone, and wins over the engine's text), `coordinated.json` and `coordinated.md`.
 - **A change that would not be right in every project goes in the overlay.** `project.ts sync` brings an overlay up to the template, `project.ts leaks` fails when an engine file names something of one project, and a hook denies engine edits from a session that did not start from `/workflow-edit`.
 
-The roadmap thread runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` first, and clears `~/.claude/workflow/engine-requests.md` as `/roadmap`'s "Engine and overlay" says, whenever nothing is landing. It reads the file `sync`'s `machine rules:` line names, as `/roadmap` says; `none` means there is no such file to open. The coordinator runs in the cloud and reads neither the engine nor an overlay: everything it knows about the project arrives in the block the roadmap thread sends it.
+The roadmap thread runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` first, and clears `~/.claude/workflow/engine-requests.md` as `/roadmap`'s "Engine and overlay" says, whenever nothing is landing, unless the project has a workflow engineer thread, whose job that is. It reads the file `sync`'s `machine rules:` line names, as `/roadmap` says; `none` means there is no such file to open. The coordinator runs in the cloud and reads neither the engine nor an overlay: everything it knows about the project arrives in the block the roadmap thread sends it.
 
 ## Who does what
 
@@ -69,7 +69,8 @@ Reactions on the user's messages follow `~/.claude/skills/ticket/reference/claud
    `capacity.ts block-sent`.
    **A message from the coordinator that starts `workflow fault:`** is filed, not answered: append it as
    one line, `- <its words> (from: the coordinator of <slug>)`, to `~/.claude/workflow/engine-requests.md`,
-   and reply `filed`. `/roadmap`'s "Engine requests" takes it from there.
+   and reply `filed`. `/roadmap`'s "Engine requests" takes it from there. In a project with a workflow engineer
+   thread, send it to that session instead and reply `sent to the workflow engineer`.
 4. **Started to take over** (the prompt ends in `then take over`): `mq claim` succeeds over the old
    thread's handover. Read `.claude/roadmap-handover.md` in the main checkout, act on what it says is
    owed, then delete it.
@@ -188,7 +189,7 @@ The user's words settle it: work they say is on their computer, such as their va
    | `waits` | at once, before anything else in the turn: `tk waits T<n> --for "<for>"`, with its `looked`, `judge` and `link` lines as `--looked`, `--judge` and `--link`, its `kind` as `--question` or `--design`, and the thread's own address as a last `--link "<address> its thread"`. The user has been asked already, so this lists the ticket whatever else is missing; a `note:` says what is left. Then, when it has a `from` and a `shows` or `looked`: `<cloud> try` as below, and `tk waits` again with the link of what they look at added |
    | `working <minutes>` | `tk working T<n> --minutes <minutes> --left "<its line>"` |
    | `try` | `<cloud> try T<n> --from <branch>`, start its story server in that worktree as the project's notes say, check the link of each thing its `shows` line names, and send it back; `tk waits` again with that link |
-   | `built` | save the message to a file, then `<cloud> take T<n> --from <branch> --sha <sha> --report-file <file>`, and run the loop. It refuses a branch that moved: ask its thread for a new report |
+   | `built` | save the message to a file, then `<cloud> take T<n> --from <branch> --sha <sha> --report-file <file>`, and run the loop. It refuses a branch that moved: ask its thread for a new report. Its report says `not run here: <test files>` → before its landing starts, `<cloud> try` and run only those files in that folder; still red after one rerun → the loop's "Gate red", with no gate run |
    | `needs` | the file, sent with `SendUserFile` when it belongs to the item it names, and its place sent back; anything else, or a file that looks private or secret, is refused with one line |
    | `release` | `tk release T<n>` with its reason |
 

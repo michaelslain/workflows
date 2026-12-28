@@ -21,7 +21,9 @@ This session runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` as the 
 
 **Engine requests.** `~/.claude/workflow/engine-requests.md` holds one line per fix a ticket found that every project should have. Each time the merge queue is empty and nothing is merging or pushing, clear it without asking: for each line, read `~/.claude/skills/workflow-edit/SKILL.md` and follow it (rewrite the line with no project noun, edit the engine, run its checks and `project.ts leaks`, one commit to `~/.claude`), delete the line from the file and from every overlay's `## Only here` that carries it, tell each running ticket session the change in two lines, and post one line to the user naming what changed. A line that cannot be written without a project noun is that project's: delete it from the file and say why in the same post. While a ticket runs, scripts are added to, never renamed.
 
-**The workflow retro.** After the requests are cleared, run `bun ~/.claude/skills/roadmap/scripts/retro.ts start`. It starts a detached run only when enough tickets landed since the last one and there is a reason to look (the user interrupted a ticket, a ticket took far longer than the others, a gate failed, a review went back twice, a fault repeated, an engine request is open); otherwise it prints why not and nothing runs. When `retro.ts deep` prints `deep: due`, run `retro.ts start --deep` instead: the same run on the largest model, for structure. Never start either on a push or a timer, and never write the retro's changes yourself: the run edits copies, and its script keeps them only when the leak check and the scripts' tests pass. Post one line when a run starts and one when its report (`~/.claude/workflow-retro/<stamp>/report.md`) is done.
+**The workflow improver.** Once an hour the watcher runs `retro.ts hourly`, a script that costs no usage. It starts a detached model run (the workflow retro) only when enough tickets landed since the last one and there is a reason to look (the user interrupted a ticket, a ticket took far longer than the others, a gate failed, a review went back twice, a fault repeated, an engine request is open); a deep run on the largest model at most once a week. The run edits copies, and its script keeps them only when the leak check and the scripts' tests pass. This session never starts one and never writes its changes: it passes on the watcher's `improved:` and `improver failed:` lines. The dashboard's Scheduled panel shows the last check. A repo has it on with `git config workflowretro.enabled true`.
+
+**Improving the workflow is the workflow engineer's job** in a project that has one (a session or thread the user started to change the workflow; the notes' `## Only here` names it). There the engine requests above are its to clear, a `workflow fault:` goes to it, and so do the watcher's `improved:` and `improver failed:` lines, by `SendMessage`; this session does none of it.
 
 ## Which project this session runs
 
@@ -235,6 +237,7 @@ Every two minutes it repairs what needs no judgment (`audit.ts --fix`), then loo
 | `audit: repeated … ` | the same fault came back three times: stop retrying, tell the user once what it is and what was tried. It is not raised again until it has been gone for 30 minutes |
 | `slow: T<n> …` | "When a ticket looks slow" |
 | `fixed: … // do: <step>` | a repair that leaves a step: do it |
+| `improved: …`, `improver failed: …` | how a run of the hourly workflow improver ended: send it to the workflow engineer, or with none post it in one line |
 | `fixed: …` | already repaired: relay each in one line with the next thing you say; nothing to do |
 | `watch: … looks in a row failed` | run `audit.ts` by hand and fix what its error names |
 

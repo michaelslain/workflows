@@ -8,12 +8,15 @@
 //   slept 23:41 to 08:05 (8h 24m)        the computer slept and is properly awake again
 //   audit: <kind> … // do: <command>     a fault no script can repair, with the evidence and the fix
 //   slow: T<n> …                         a ticket whose time looks wrong
+//   improved: … / improver failed: …     how a run of the hourly workflow improver ended (improver.ts); waits like `fixed:`
 //   fixed: …                             what it repaired by itself since it started; relay each in one line
 // A `fixed:` line ends it only when it carries a `// do:` step for the session; other repairs wait for
 // the next reason to end, and are in .claude/coord/faults.jsonl meanwhile. It exits 1, with nothing to do, when the session that started
 // it is gone. Start it again after every exit.
+import { spawnSync } from 'node:child_process'
 import { readFileSync as readHelp } from 'node:fs'
 import { auditFix, auditNew } from './audit.ts'
+import { isCheckDue, isOn, news, readCheck } from './improver.ts'
 import { markWatcher } from './watcher.ts'
 import { newlySlow, slowTickets } from './slow.ts'
 import { readAgents, readMq, readTickets, REPO, typicalTimes } from './state.ts'
@@ -48,6 +51,8 @@ export function sleepWatch(start = Date.now(), gapMs = GAP_MS, settleMs = SETTLE
 }
 
 /** Slow tickets, read from the Roadmap. Not for a caller that has already read it. */
+// read once: a repo that turns the improver on restarts its watcher
+const improves = isOn(REPO)
 function slowLines(): string[] {
     const cols = readTickets()
     const mq = readMq()
@@ -61,7 +66,9 @@ export function look(slow: () => string[] = slowLines): { wake: string[]; fixed:
     const done = auditFix()
     // a repair that leaves the session a step to finish ends the watcher like a fault
     const todo = done.filter(l => l.includes(' // do: '))
-    return { wake: [...todo, ...auditNew(), ...slow()], fixed: done.filter(l => !todo.includes(l)) }
+    // the hourly workflow improver: a script decides whether a model has to look
+    if (improves && isCheckDue(readCheck(REPO), Date.now())) spawnSync('bun', [`${import.meta.dir}/retro.ts`, 'hourly'], { cwd: REPO, timeout: 60_000 })
+    return { wake: [...todo, ...auditNew(), ...slow()], fixed: [...done.filter(l => !todo.includes(l)), ...news(REPO)] }
 }
 
 async function main() {

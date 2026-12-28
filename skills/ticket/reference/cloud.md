@@ -48,11 +48,17 @@ from these, so each is sent when it becomes true, and nothing else is:
   those are. Neither offered → `general-purpose` with the model the stage file names, its brief starting
   `Read ~/.claude/agents/builder.md (or reviewer.md) and follow it.`
 - **Tests:** the quick checks the notes' Gates name, all of them whatever the diff touches; the change's own tests,
-  those of the files it touches and of the files that import one of those (`git grep` its name); a typecheck. Tests run with the temp folder behind a link, as a Mac's own is, since one
+  those of the files it touches and of the files that import one of those (`git grep` its name), and those that quote a message
+  it reworded; a typecheck. Tests run with the temp folder behind a link, as a Mac's own is, since one
   that compares paths passes here and fails at the landing otherwise: `mkdir -p /tmp/t-real && ln -sfn /tmp/t-real /tmp/t`
   once, then `TMPDIR=/tmp/t` in front of each test command. The project's full gate
   runs at the landing, on the machine or CI it is written for. A test that fails here is run on `origin/main` in
   this same container too: failing there as well, it is this container's, named in the report and left alone.
+- **What this container hides from a test.** It runs as root, which opens any file whatever its mode. A change to who may read or
+  write what, or to what happens when a file or folder cannot be opened → run its tests once more as an ordinary user before the
+  review: `su nobody -s /bin/sh -c '<command>'`, with a `HOME` and a `TMPDIR` that user owns. A test that skips itself here (only on
+  a Mac, not as root, a program that is missing) has not passed: read it against the change, its fixtures included, and end
+  `--verified` with `not run here: <test files>`. The roadmap thread runs those first.
 - **A test never starts the real app or agent a feature launches, puts a notification or window on the screen, or writes
   under the real home folder**: use a stub on its path and a temporary home. It stops every process it starts, in its cleanup, so also when it fails: `report` refuses while one
   runs on. What is not installed here may be on the user's computer, where the landing's tests would start it.

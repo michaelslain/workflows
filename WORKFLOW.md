@@ -50,7 +50,7 @@ A work laptop's file might read:
 - Never push to `main` and never merge a branch into it: a ticket's Finish ends with an open pull
   request, and a person merges it after review.
 - Every ticket's diff gets one human review before Finish; say in the thread that it is waiting.
-- Do not run the workflow retro (`retro.ts start`), and do not set `workflowretro.enabled` in a repo.
+- Do not set `workflowretro.enabled` in a repo: the workflow improver stays off here.
 - Models: Sonnet for builders, Opus for the session. Fable is not available here.
 - `gh` is not installed; use `git` and say when a step needs the web page.
 ```
@@ -138,8 +138,8 @@ Every change to the system starts with `/workflow-edit`, which holds the full ta
 | right for every project on every machine | the engine, edited from a session that ran `/workflow-edit` |
 | right for this machine only | `~/.claude/machine.md` |
 | right for one project only | that project's overlay: a config value, a section of its notes, or a line under `## Only here` |
-| a fix a ticket finds that every project should have | the ticket writes it to its overlay, where it holds at once, and adds one line to `~/.claude/workflow/engine-requests.md`; the roadmap session moves it into the engine when its queue is empty |
-| a pattern across many tickets | the workflow retro: the roadmap session starts it when enough tickets landed and something went wrong in them; each change it makes names the number it expects to move, and one that moves nothing is reverted |
+| a fix a ticket finds that every project should have | the ticket writes it to its overlay, where it holds at once, and adds one line to `~/.claude/workflow/engine-requests.md`; the project's workflow engineer, or the roadmap session where there is none, moves it into the engine |
+| a pattern across many tickets | the workflow improver: an hourly check by a script, no model, starts the workflow retro when enough tickets landed and something went wrong in them; each change it makes names the number it expects to move, and one that moves nothing is reverted |
 
 ## Shared and per machine
 
@@ -178,8 +178,7 @@ still run and nothing is refused. Two more are set per machine and per repo: `pr
 writes `~/.claude/.git/hooks/pre-commit` when it is missing, which runs the leak check on every
 commit to `~/.claude`; and a repo whose `core.hooksPath` is `~/.claude/hooks/git` runs its own hooks
 through `hooks/git/_dispatch`, which notes pushed commits for the workflow retro when the repo also sets
-`git config workflowretro.enabled true`. A machine that does not want the retro leaves that unset and
-writes one line in its `machine.md` telling the roadmap session not to run `retro.ts start`; nothing
-else depends on it.
+`git config workflowretro.enabled true`. That setting is also what turns the hourly improver on; a machine
+that does not want it leaves it unset, and nothing else depends on it.
 
 Source: `~/.claude/workflow/engine.json`, `~/.claude/skills/roadmap/scripts/project.ts`, `~/.claude/skills/workflow-edit/SKILL.md`
