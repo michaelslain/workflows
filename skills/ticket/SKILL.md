@@ -88,6 +88,11 @@ handed off and resumed in the other.
 - **A server an agent starts opens no browser tab** (`--no-open`, `BROWSER=none`). A job that runs
   past a few minutes is started detached with its pid and log in the run file, never as a
   background tool call, which a session restart kills unseen.
+- **An app a ticket or its agents start on the user's computer stays out of their way**: no window on
+  their screen, no icon in the Dock or taskbar, never in front, not even for a second. A window placed
+  off screen is not enough, since the app itself still shows and takes the focus. The notes say how the
+  project's app starts that way. A check that needs the real icon or the window seen asks the user
+  first, names what will appear and for how long, and waits for their yes.
 - **The user works on this computer while tickets run.** Every test run, typecheck, gate, server and
   browser sweep, here and in agents, starts under `nice -n 19`. Full suites and sweeps over many
   stories run one at a time, with `--concurrency` set to what `agents.ts --want <the script's own pick>`

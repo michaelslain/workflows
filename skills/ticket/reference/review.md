@@ -27,7 +27,8 @@ Claude looks; the user is never the first to see it.
 **A behaviour change is run, not typechecked:** drive the flow headless in the worktree's app, on
 input as hard as the goal's words and of the kind the feature reads, in every state the words
 cover. What only the packaged or desktop app has (a restart, a native dialog, a window state) is
-run there. A probe never puts a window on the user's screen and never raises a system prompt.
+run there. A probe never raises a system prompt, and an app it starts stays off the screen, out of the Dock and
+out of front (`ticket/SKILL.md`, "Rules for the whole run").
 
 **Then the verify skills.** Each is a short file that says how to check one kind of thing by using it. No session has them in
 its list of skills: a ticket reads the ones it needs, here.
