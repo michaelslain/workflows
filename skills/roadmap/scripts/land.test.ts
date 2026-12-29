@@ -98,6 +98,18 @@ test('a red gate leaves the main checkout as it was, and --resume lands it once 
     expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('two\n')
 }, 60_000)
 
+test('a red gate names the test that failed, and is cleared only for that file', () => {
+    const s = scratch('src/a.test.ts:\nsome error\nsrc/b.test.ts:\n(fail) b keeps its order [3.10ms]\nsrc/c.test.ts:\n 1 fail\nred')
+    s.branch('red', 'two\n')
+    expect(s.land('red').stdout).toContain('failed: src/b.test.ts (b keeps its order)')
+    const wrong = s.land('red', '--resume', '--gate-ok', 'a.test.ts passed alone')
+    expect(wrong.status).toBe(2)
+    expect(wrong.stdout).toContain('does not name src/b.test.ts')
+    expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('one\n')
+    expect(s.land('red', '--resume', '--gate-ok', 'b.test.ts passed alone').status).toBe(0)
+    expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('two\n')
+}, 60_000)
+
 test('a conflict is open in the landing folder only, and lands after it is resolved there', () => {
     const s = scratch()
     s.branch('ours', 'ours\n')

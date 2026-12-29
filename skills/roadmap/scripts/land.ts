@@ -12,7 +12,8 @@
 //                                                 A branch that does not merge cleanly on the ones before it is left in the queue.
 //                                                 --subject, repeated, names them in order
 //   bun land.ts <branch> --resume                 after a conflict resolved by hand: HEAD is the merge M
-//   bun land.ts <branch> --resume --gate-ok "<why>"  after a red gate whose failing file passed alone
+//   bun land.ts <branch> --resume --gate-ok "<why>"  after a red gate whose failing file passed alone; <why> names
+//                                                     every file its log says failed, or it is refused
 //
 // Every stop leaves the state reference/landing.md describes, and prints one `stop:` line saying what is left:
 //   conflict  the merge is open in the landing folder; resolve it there (reference/landing.md, Conflicts), then --resume
@@ -21,9 +22,10 @@
 //   refused   nothing changed
 // A landing ends with the `landed:` and `ticket:` lines of mq done, then `tell:` with the message to send.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { code, line, run as ciGate } from './cigate.ts'
+import { failedLine, failedTests, notNamed } from './gatefail.ts'
 import { holdLanding } from './heavy.ts'
 import { helpIfAsked } from './help.ts'
 import { findProject } from './project.ts'
@@ -194,6 +196,13 @@ const cleared = flag('gate-ok')
 const split = parts.length > 1 ? `; still red → mq requeue ${branch} --front, then land ${names.replaceAll(' + ', ', ')} one at a time to find the one that breaks` : ''
 let log = ''
 if (cleared !== undefined) {
+    // the newest gate of this landing, when it is the one being cleared
+    const prefix = `gate-${branch!.replace(/\//g, '-')}-`
+    const gates = existsSync(coord) ? readdirSync(coord).filter(f => f.startsWith(prefix) && /^\d+\.log$/.test(f.slice(prefix.length))) : []
+    const newest = gates.map(f => join(coord, f)).sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs).pop()
+    const text = newest ? readFileSync(newest, 'utf8') : ''
+    const missed = gate && [gate.pass].flat().some(p => (text.trimEnd().split('\n').pop() ?? '').includes(p)) ? [] : notNamed(failedTests(text), cleared)
+    if (missed.length) stop('red', `--gate-ok does not name ${missed.join(' or ')}, which failed in ${newest}. Rerun each failed file alone: all green → land.ts ${branch} --resume --gate-ok "${missed.join(' + ')} passed alone"${split}`)
     console.log(`gate:    not rerun (${cleared || 'cleared by hand'})`)
 } else {
     log = join(coord, `gate-${branch!.replace(/\//g, '-')}-${hhmmss()}.log`)
@@ -220,7 +229,11 @@ if (cleared !== undefined) {
     }
     // colour codes stripped; a cached green ("tree … already passed") counts like a fresh one
     const last = (readFileSync(log, 'utf8').trimEnd().split('\n').pop() ?? '').replace(/\x1b\[[0-9;]*m/g, '')
-    if (![gate!.pass].flat().some(p => last.includes(p))) stop('red', `the gate's last line is "${last.slice(0, 200)}" (log ${log}); rerun only the failing file once: green → land.ts ${branch} --resume --gate-ok "<file> passed alone"${split}`)
+    if (![gate!.pass].flat().some(p => last.includes(p))) {
+        const failed = failedTests(readFileSync(log, 'utf8'))
+        const said = failed.length ? `failed: ${failedLine(failed)}` : 'no failed test is named in the log'
+        stop('red', `the gate's last line is "${last.slice(0, 200)}" (log ${log}); ${said}; rerun only the failing file once: green → land.ts ${branch} --resume --gate-ok "<file> passed alone"${split}`)
+    }
     console.log(`gate:    ${last}`)
     }
 }
