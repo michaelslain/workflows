@@ -22,7 +22,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { workedIn } from './away.ts'
+import { merge, workedIn } from './away.ts'
 import { isCheckDue, isOn, readCheck, running, saveCheck } from './improver.ts'
 
 const HOME = process.env.RETRO_HOME ?? join(homedir(), '.claude')
@@ -119,7 +119,7 @@ async function landedSince(since: number): Promise<{ landed: Landed[]; all: { mo
     const cols = S.readTickets()
     const done = (cols?.flatMap(c => c.tickets) ?? []).filter(t => t.landedAt && t.started)
     // the same count as numbers.ts: a ticket that waited hours for an answer is not a slow one
-    const idle = (t: (typeof done)[number]) => S.idleSpans(t.branch, Date.parse(t.landedAt!), t.session)
+    const idle = (t: (typeof done)[number]) => merge([...S.idleSpans(t.branch, Date.parse(t.landedAt!), t.session), ...S.awayOf(t)])
     const minutes = (t: (typeof done)[number]) => Math.round(workedIn(Date.parse(t.started!), Date.parse(t.landedAt!), idle(t)) / MIN)
     const landed = done
         .filter(t => Date.parse(t.landedAt!) > since)

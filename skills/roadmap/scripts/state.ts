@@ -95,7 +95,7 @@ export function typicalTimes(landed: Ticket[]): Typical {
     for (const t of [...landed].sort((a, b) => (Date.parse(a.landedAt ?? '') || 0) - (Date.parse(b.landedAt ?? '') || 0)))
         if (t.started && t.branch) {
             const from = Date.parse(t.started)
-            const built = finishedAt(t.branch)
+            const built = builtAt(t)
             if (built > from) (by[bucket(t.mode)] ??= []).push(workedIn(from, built, idleSpans(t.branch, Date.now(), t.session)))
         }
     const out: Typical = {}
@@ -161,6 +161,35 @@ export function runFinished(branch: string): boolean {
 
 /** When the branch's run reached its Finish step, 0 when it has not. */
 export const finishedAt = (branch: string) => Number(runFile(branch).match(/^execute-finished: (\d+)/m)?.[1] ?? 0) * 1000
+
+let tips: Map<string, number> | null = null
+/** When each cloud ticket's reported tip was committed (.claude/coord/cloud, written by cloud.ts take). */
+function tipTimes(): Map<string, number> {
+    if (tips) return tips
+    tips = new Map()
+    const dir = join(REPO, '.claude/coord/cloud')
+    const tipOf = new Map<string, string>()
+    for (const f of existsSync(dir) ? readdirSync(dir).filter(x => /^[A-Z]+\d+\.json$/.test(x)) : [])
+        try {
+            const { tip } = JSON.parse(readFileSync(join(dir, f), 'utf8')) as { tip?: string }
+            if (tip) tipOf.set(f.slice(0, -5), tip)
+        } catch {
+            // a half-written file has no time to give
+        }
+    if (!tipOf.size) return tips
+    const r = spawnSync('git', ['-C', REPO, 'log', '--no-walk', '--ignore-missing', '--format=%H %ct', ...tipOf.values()], { encoding: 'utf8', timeout: 20000 })
+    const at = new Map((r.stdout ?? '').split('\n').filter(Boolean).map(l => l.split(' ') as [string, string]))
+    for (const [t, tip] of tipOf) if (at.has(tip)) tips.set(t, Number(at.get(tip)) * 1000)
+    return tips
+}
+
+/** When a landed ticket was built. A cloud ticket's report reaches this machine only once it is awake, so its last
+ *  commit counts where that is earlier. */
+export function builtAt(t: Ticket): number {
+    const reported = t.branch ? finishedAt(t.branch) : 0
+    const commit = isCloud(t.session) ? (tipTimes().get(t.ticket) ?? 0) : 0
+    return commit > Date.parse(t.started ?? '') ? Math.min(reported, commit) : reported
+}
 
 /** The times a run file says its ticket waited for the user: each `waited:` line (tk working), and a wait
  *  still open. */
@@ -238,12 +267,22 @@ export function lessWork(waits: Span[], work: Span[]): Span[] {
     return out
 }
 
+/** The computer's away time that kept a landed ticket from going on: all of it for one built here, and for a cloud
+ *  ticket only what came after it was built, when it waited for this machine to land it. */
+export function awayOf(t: Ticket): Span[] {
+    if (!isCloud(t.session)) return awaySpans()
+    return spansAfter(awaySpans(), builtAt(t))
+}
+
+export const spansAfter = (spans: Span[], from: number): Span[] =>
+    spans.flatMap(([s, e]) => (e > from ? [[Math.max(s, from), e] as Span] : []))
+
 /** When no work on this branch could happen: the computer away, or the ticket waiting for the user while
- *  its session did nothing. */
+ *  its session did nothing. A cloud ticket is built whether the computer is on or not. */
 export const idleSpans = (branch: string | undefined, now = Date.now(), session?: string) => {
     const waits = branch ? waitsIn(runFile(branch), now) : []
     const id = sid(session)
-    return merge([...awaySpans(), ...(waits.length && id ? lessWork(waits, turnSpans(id)) : waits)])
+    return merge([...(isCloud(session) ? [] : awaySpans()), ...(waits.length && id ? lessWork(waits, turnSpans(id)) : waits)])
 }
 
 /** What an in-progress ticket needs from the user now (tk waits), or null. */

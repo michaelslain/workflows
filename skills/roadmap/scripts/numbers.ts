@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { awaySpans, merge, workedIn } from './away.ts'
-import { PROJECT, REPO, bucket, lessWork, median, readTickets, sid, turnSpans, waitsIn, type Ticket } from './state.ts'
+import { PROJECT, REPO, awayOf, bucket, lessWork, median, readTickets, sid, turnSpans, waitsIn, type Ticket } from './state.ts'
 
 const MIN = 60_000
 const at = process.argv.indexOf('--since')
@@ -106,10 +106,10 @@ const released: Released[] = existsSync(releasedFile)
       })
     : []
 
-const away = awaySpans()
 const k = (n: number) => `${Math.round(n / 1000)}k`
 const rows = landed.map(t => {
     const from = Date.parse(t.started!), to = Date.parse(t.landedAt!)
+    const away = awayOf(t)
     const wid = sid(t.session)
     const waits = merge(wid ? lessWork(waitsIn(runFile(t), to), turnSpans(wid)) : waitsIn(runFile(t), to))
     // the claims before the one that landed: a dead session's time ends at its transcript's last write
@@ -130,7 +130,7 @@ const rows = landed.map(t => {
 })
 if (!rows.length) process.exit(0)
 
-const hoursOn = workedIn(since, Date.now(), away) / 3_600_000
+const hoursOn = workedIn(since, Date.now(), awaySpans()) / 3_600_000
 const out = [
     `## ${PROJECT.name}: ${rows.length} tickets landed since ${new Date(since).toISOString().slice(0, 16)}Z, ${(rows.length / Math.max(hoursOn, 0.1)).toFixed(1)} an hour the computer was on`,
     '',

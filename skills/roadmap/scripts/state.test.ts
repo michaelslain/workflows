@@ -27,3 +27,9 @@ test('a session that closed after reading an answer waits for the user again', (
     expect(onAnswer(t, [{ sessionId: 'bbbbbbbb-2' }], () => true)).toBe(false)
     expect(onAnswer(t, [{ sessionId: 'aaaaaaaa-1' }], () => false)).toBe(false)
 })
+
+test('time away counts against a cloud ticket only from when it was built', async () => {
+    const { idleSpans, spansAfter } = await import('./state.ts')
+    expect(spansAfter([[0, 10], [20, 40], [50, 60]], 30)).toEqual([[30, 40], [50, 60]])
+    expect(idleSpans(undefined, Date.now(), 'cloud [cmsg_a1]')).toEqual([])
+})
