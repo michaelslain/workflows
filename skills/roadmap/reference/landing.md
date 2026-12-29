@@ -41,6 +41,7 @@ result, and puts one commit per branch on main. Use it whenever two or more bran
 
 - **Up to four at a time.** A red gate costs a run for each branch in the group, and about one gate
   in eleven is red, which makes four the size with the least testing per branch.
+- **While a landing's gate runs, no ticket's heavy step starts** (`heavy.ts`); one already running goes on.
 - **What is tested is the last commit**, the one main ends at. The commits before it are not tested
   one by one.
 - **A branch that conflicts with the ones before it is left in the queue**, with a `group:` line, and

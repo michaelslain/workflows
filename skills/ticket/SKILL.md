@@ -103,7 +103,9 @@ handed off and resumed in the other.
 - **A heavy step takes its room from one budget the whole machine shares.** A sweep over many
   stories, an app build, or anything else that takes several cores or gigabytes at its peak runs as
   `bun ~/.claude/skills/roadmap/scripts/heavy.ts run --cores <n> --gib <n> --what "<words>" -- <command>`:
-  it waits until that much is free beside the heavy steps of every other ticket, then runs. Test runs
+  it waits until that much is free beside the heavy steps of every other ticket and until the landing
+  gate running when it asked has ended, then runs. The wait can be many minutes, so it runs in the
+  background. Test runs
   keep the project's own test lock instead.
 - **A process that takes gigabytes and outlives one command** (a local language model, a database
   loaded whole) is given room with `heavy.ts hold --alone --pid <pid> --cores <n> --gib <the memory it

@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
-import { cpus } from 'node:os'
-import { room, type Hold } from './heavy.ts'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { cpus, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { holdLanding, holds, room, type Hold } from './heavy.ts'
 
 const KEPT = cpus().length * 0.25
 
@@ -30,4 +32,20 @@ test('a step marked alone shares the machine with no other heavy step', () => {
     expect(room({ cores: 1, gib: 1 }, [{ ...hold(2, 8, 0), alone: true }], r, 10 * 60_000).ok).toBe(false)
     expect(room({ cores: 2, gib: 8, alone: true }, [hold(1, 1, 0)], r, 10 * 60_000).ok).toBe(false)
     expect(room({ cores: 2, gib: 8, alone: true }, [], r, 0).ok).toBe(true)
+})
+
+test("a step that asks while a landing's gate runs waits for that one, and not for a later one", () => {
+    const free = { freeCores: 100, freeGib: 100, pressure: 1 }
+    const gate = { ...hold(7, 7, 60_000), landing: true }
+    expect(room({ cores: 1, gib: 1 }, [gate], free, 90_000, 80_000).ok).toBe(false)
+    expect(room({ cores: 1, gib: 1 }, [gate], free, 90_000, 50_000).ok).toBe(true)
+})
+
+test('a landing takes its room at once and gives it back', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'heavy-'))
+    const giveBack = holdLanding('the landing gate of x', dir)
+    expect(holds(dir)).toMatchObject([{ pid: process.pid, landing: true }])
+    giveBack()
+    expect(holds(dir)).toEqual([])
+    rmSync(dir, { recursive: true })
 })

@@ -12,6 +12,9 @@
 //                         to end, and the others wait for it
 //   bun heavy.ts status   what holds room now, and what is free
 //
+// A landing's gate (land.ts) holds room too, and never waits for it: a step that asks while one runs starts
+// after it, since every finished ticket waits for the landing. A gate that starts later does not hold it back
+// again, so a busy queue never starves a step.
 // The first step is admitted unless it asks for more memory than is free while macOS reports memory pressure. The room is read from the machine (cores
 // idle over half a second, memory macOS can hand out, its own memory-pressure level), not from a chosen cap.
 // Every run is appended to log.jsonl with what it asked for, how long it waited and ran, so the figures a
@@ -22,7 +25,7 @@ import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
 import { freeMemory } from './machine.ts'
 
-export type Hold = { pid: number; cores: number; gib: number; what: string; at: number; alone?: boolean }
+export type Hold = { pid: number; cores: number; gib: number; what: string; at: number; alone?: boolean; landing?: boolean }
 export type Reading = { freeCores: number; freeGib: number; pressure: number }
 
 const DIR = process.env.HEAVY_DIR || join(homedir(), '.cache/roadmap-heavy')
@@ -30,8 +33,9 @@ const DIR = process.env.HEAVY_DIR || join(homedir(), '.cache/roadmap-heavy')
 const SETTLE_MS = 60_000
 const KEPT_FREE = 0.25
 
-/** Whether a step asking for `want` may start beside `holds`, given what the machine has free now. */
-export function room(want: { cores: number; gib: number; alone?: boolean }, holds: Hold[], r: Reading, now: number): { ok: boolean; why: string } {
+/** Whether a step asking for `want` may start beside `holds`, given what the machine has free now. `asked` is when it asked. */
+export function room(want: { cores: number; gib: number; alone?: boolean }, holds: Hold[], r: Reading, now: number, asked = now): { ok: boolean; why: string } {
+    if (holds.some(h => h.landing && h.at <= asked)) return { ok: false, why: "a landing's gate is running, a few minutes: every finished ticket waits for it" }
     if (!holds.length && r.pressure >= 2 && want.gib > r.freeGib) return { ok: false, why: `memory pressure is high and ${r.freeGib.toFixed(1)} GiB is free, ${want.gib} wanted` }
     if (!holds.length) return { ok: true, why: 'nothing else holds room' }
     const solo = holds.find(h => h.alone)
@@ -68,6 +72,16 @@ export function holds(dir = DIR): Hold[] {
             rmSync(join(dir, f), { force: true })
             return []
         })
+}
+
+/** Room for a landing's gate, taken at once and held by this process; the function returned gives it back. */
+export function holdLanding(what: string, dir = DIR): () => void {
+    const file = join(dir, `${process.pid}.json`)
+    mkdirSync(dir, { recursive: true })
+    // what a test run at full width takes: half the cores, about a gigabyte a worker
+    const n = Math.floor(cpus().length / 2)
+    writeFileSync(file, JSON.stringify({ pid: process.pid, cores: n, gib: n, what, at: Date.now(), landing: true } satisfies Hold))
+    return () => rmSync(file, { force: true })
 }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -127,7 +141,7 @@ if (import.meta.main) {
     const admit = async (pid: number) => {
         for (;;) {
             const got = await gate(async () => {
-                const v = room(want, holds(), await reading(), Date.now())
+                const v = room(want, holds(), await reading(), Date.now(), asked)
                 if (v.ok) writeFileSync(join(DIR, `${pid}.json`), JSON.stringify({ pid, ...want, what, at: Date.now() } satisfies Hold))
                 return v
             })

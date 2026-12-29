@@ -24,6 +24,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { code, line, run as ciGate } from './cigate.ts'
+import { holdLanding } from './heavy.ts'
 import { helpIfAsked } from './help.ts'
 import { findProject } from './project.ts'
 import { MARK, marked, stopAll } from './strays.ts'
@@ -207,7 +208,9 @@ if (cleared !== undefined) {
     const cmd = gate!.cmd.replaceAll('$M', M)
     console.log(`gate:    ${cmd} > ${log}`)
     const run = crypto.randomUUID()
+    const giveBack = holdLanding(`the landing gate of ${names}`)
     spawnSync('sh', ['-c', `${cmd} > '${log}' 2>&1`], { cwd: landing, stdio: 'ignore', env: { ...process.env, [MARK]: run } })
+    giveBack()
     // what the tests started and never stopped; one still there two seconds later is not just on its way out
     if (marked(run).length) Bun.sleepSync(2000)
     const left = marked(run)
