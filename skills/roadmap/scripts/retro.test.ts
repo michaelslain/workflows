@@ -35,6 +35,17 @@ test('a change is moved when its number went the way it said, and reverted after
     expect(verdict(e, undefined, 2)).toBe('revert')
 })
 
+test('a change that guards against a fault is never marked for reverting by a median', () => {
+    const e = { run: 'r', change: 'c', files: ['skills/a'], metric: 'worked-default', expect: 'down' as const, before: 34, guard: 'a lost note' }
+    expect([verdict(e, 96, 5), verdict(e, 10, 0)]).toEqual(['guard', 'guard'])
+})
+
+test('the wait from the finish report to main is a median of its own, over the tickets that have one', () => {
+    const t = (landing: number | null) => ({ mode: 'default', worked: 60, stages: [], landing })
+    expect(mediansOf([t(14), t(36), t(25), t(null)])).toEqual({ 'worked-default': 60, 'minutes-landing': 25 })
+    expect(mediansOf([t(14), t(36), t(null)])).toEqual({ 'worked-default': 60 })
+})
+
 test('medians need three tickets, and the deep review is due after three runs without a lower median', () => {
     const t = (worked: number) => ({ mode: 'default', worked, stages: [{ stage: 'build', minutes: worked / 2, tokens: 1000 }] })
     expect(mediansOf([t(10), t(20)])).toEqual({})

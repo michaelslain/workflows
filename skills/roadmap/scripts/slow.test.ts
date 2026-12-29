@@ -17,6 +17,16 @@ test('a ticket that has worked longer than three in four took is named once, and
     expect(keys(81, 80)).toEqual(['long 2'])
     expect(keys(125, null)).toEqual(['long 3'])
 })
-test('a missed estimate is named on its own', () => {
-    expect(keys(10, -3)).toEqual(['late -180'])
+test('a missed estimate is named only past the usual time, and once for each such stretch', () => {
+    expect([keys(10, -3), keys(40, -30)]).toEqual([[], []])
+    expect([keys(41, -3), keys(70, -20)]).toEqual([['long 1', 'late 1'], ['long 1', 'late 1']])
+    expect(keys(81, -1)).toEqual(['long 2', 'late 2'])
+})
+test('with nothing landed yet a missed estimate is named by itself', () => {
+    expect(slowOf(10 * MIN, -MIN, [], 0).map(s => s.key)).toEqual(['late 1'])
+})
+test('the usual time is that of the newest landed tickets', () => {
+    const past = [...Array(50).fill(5 * MIN), ...Array(20).fill(60 * MIN)]
+    expect(slowOf(50 * MIN, null, past, 0)).toEqual([])
+    expect(slowOf(61 * MIN, null, past, 0).map(s => s.key)).toEqual(['long 1'])
 })

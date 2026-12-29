@@ -127,7 +127,10 @@ tests on your edits and puts every file back when either fails.
 
 For each change, append one line to `workflow/retro-ledger.jsonl`:
 `{"run":"<the run stamp in the manifest>","change":"<what, in a few words>","files":["skills/…"],"metric":"<a name from the inputs' Medians>","expect":"down","before":<that median now>}`.
-A change you cannot tie to one of those numbers is not made; it goes under "Considered, not changed".
+A change that stops a fault seen once, and saves nothing in the tickets without it, also carries
+`"guard":"<the fault it stops>"`: no median judges it, so the report says each run which guards caught
+something, and one that never has goes under "Considered, not changed" as a candidate to remove.
+A change that is not a guard and that you cannot tie to one of those numbers is not made; it goes under "Considered, not changed".
 Clearing an open engine request is the exception: it needs no ledger line, and its line is deleted
 from `workflow/engine-requests.md`.
 

@@ -16,7 +16,8 @@
 //
 // A retro's change is one line in ~/.claude/workflow/retro-ledger.jsonl, written by the retro:
 //   {"run":"<stamp>","change":"<what>","files":["skills/…"],"metric":"<name>","expect":"down","before":<n>}
-// metric is one of the names `retro.ts inputs` prints under "Medians".
+// metric is one of the names `retro.ts inputs` prints under "Medians". A change that stops a fault that happened once,
+// and saves no time in the tickets without it, also carries "guard":"<the fault>": it is never marked `revert`.
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -111,7 +112,8 @@ export function fence(xs: number[]): number | null {
     return q(0.75) + 1.5 * (q(0.75) - q(0.25))
 }
 
-type Landed = { ticket: string; title: string; mode: string; worked: number; stages: StageTime[]; repeats: number; interrupts: number; session: string | null }
+/** `landing`: minutes from the ticket's last finish report to main, null when no report was recorded. It is part of `worked`. */
+type Landed = { ticket: string; title: string; mode: string; worked: number; stages: StageTime[]; landing?: number | null; repeats: number; interrupts: number; session: string | null }
 async function landedSince(since: number): Promise<{ landed: Landed[]; all: { mode: string; worked: number }[]; repo: string; failed: string[] }> {
     const S = await import('./state.ts')
     const cols = S.readTickets()
@@ -143,7 +145,10 @@ async function landedSince(since: number): Promise<{ landed: Landed[]; all: { mo
                 const had = by.get(s.stage) ?? { stage: s.stage, minutes: 0, tokens: 0 }
                 by.set(s.stage, { stage: s.stage, minutes: had.minutes + s.minutes, tokens: had.tokens + tokens[i] })
             })
-            return { ticket: t.ticket, title: t.title, mode: S.bucket(t.mode), worked: minutes(t), stages: [...by.values()], repeats: spans.filter(s => s.stage === 'repeat').length, interrupts, session: id }
+            const built = t.branch ? S.finishedAt(t.branch) : 0
+            const on = Date.parse(t.landedAt!)
+            const landing = built > Date.parse(t.started!) && built < on ? Math.round(workedIn(built, on, away) / MIN) : null
+            return { ticket: t.ticket, title: t.title, mode: S.bucket(t.mode), worked: minutes(t), stages: [...by.values()], landing, repeats: spans.filter(s => s.stage === 'repeat').length, interrupts, session: id }
         })
     return { landed, all: done.map(t => ({ mode: S.bucket(t.mode), worked: minutes(t) })), repo: S.REPO, failed: S.readMq()?.failed.map(f => f.branch) ?? [] }
 }
@@ -187,7 +192,7 @@ async function due() {
 }
 
 // ---- medians and the ledger
-export function mediansOf(landed: { mode: string; worked: number; stages: StageTime[] }[]): Record<string, number> {
+export function mediansOf(landed: { mode: string; worked: number; stages: StageTime[]; landing?: number | null }[]): Record<string, number> {
     const out: Record<string, number> = {}
     const put = (k: string, xs: number[]) => {
         const m = median(xs)
@@ -199,11 +204,14 @@ export function mediansOf(landed: { mode: string; worked: number; stages: StageT
         put(`minutes-${stage}`, of.map(s => s.minutes))
         put(`tokens-${stage}`, of.map(s => s.tokens))
     }
+    put('minutes-landing', landed.flatMap(t => (t.landing == null ? [] : [t.landing])))
     return out
 }
-export type Entry = { run: string; change: string; files: string[]; metric: string; expect: 'down' | 'up'; before: number }
-/** moved, not yet (fewer than two later runs, or no number), or revert. */
-export function verdict(e: Entry, now: number | undefined, laterRuns: number): 'moved' | 'wait' | 'revert' {
+export type Entry = { run: string; change: string; files: string[]; metric: string; expect: 'down' | 'up'; before: number; guard?: string }
+/** moved, not yet (fewer than two later runs, or no number), or revert. A guard is judged by what it catches: a
+ *  median over every ticket cannot show a fault that did not happen. */
+export function verdict(e: Entry, now: number | undefined, laterRuns: number): 'moved' | 'wait' | 'revert' | 'guard' {
+    if (e.guard) return 'guard'
     if (now !== undefined && (e.expect === 'down' ? now < e.before : now > e.before)) return 'moved'
     return laterRuns >= 2 ? 'revert' : 'wait'
 }
@@ -222,6 +230,10 @@ async function ledger(): Promise<string[]> {
     })
     const out: string[] = []
     for (const e of entries) {
+        if (e.guard) {
+            out.push(`guard: ${e.change} // stops: ${e.guard}; not judged by a median, say in the report when it caught something (run ${e.run})`)
+            continue
+        }
         const now = mediansOf((await landedSince(stamp(e.run))).landed)[e.metric]
         const v = verdict(e, now, runsAfter(e.run))
         out.push(`${v === 'revert' ? `revert ${e.files.join(' ')}` : v}: ${e.change} // ${e.metric} ${e.before} -> ${now ?? 'no number yet'} (expected ${e.expect}, run ${e.run})`)
@@ -267,7 +279,7 @@ if (import.meta.main) {
         const sig = signalsOf({ ...x, faults: faultsSince(x.repo, since), requests: requests() })
         out.push(...(sig.length ? sig.map(s => `- ${s}`) : ['none']), '', '## Per ticket, by stage (minutes worked // output tokens)', '')
         for (const t of x.landed)
-            out.push(`- ${t.ticket} ${t.title} (${t.mode}, ${t.worked} min${t.session ? `, session ${t.session}` : ''}): ${t.stages.length ? t.stages.map(s => `${s.stage} ${s.minutes} // ${Math.round(s.tokens / 1000)}k`).join(', ') : 'no stage lines'}`)
+            out.push(`- ${t.ticket} ${t.title} (${t.mode}, ${t.worked} min${t.session ? `, session ${t.session}` : ''}): ${t.stages.length ? t.stages.map(s => `${s.stage} ${s.minutes} // ${Math.round(s.tokens / 1000)}k`).join(', ') : 'no stage lines'}${t.landing == null ? '' : `; landing ${t.landing} of them, from its last finish report to main`}`)
         out.push('', '## Medians (the names a ledger line may use)', '', ...(Object.keys(meds).length ? Object.entries(meds).map(([k, v]) => `- ${k}: ${v}`) : ['none: fewer than three tickets with the number']))
         out.push('', '## Earlier changes and whether their number moved', '', ...(await ledger()).map(l => `- ${l}`), '', '## Engine requests', '', ...requests(), '', '## Faults the watcher logged', '')
         out.push(...faultsSince(x.repo, since).map(f => `- ${JSON.stringify(f)}`), '', `Design corrections: ${join(HOME, 'workflow/design-corrections.md')}`)

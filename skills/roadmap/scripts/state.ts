@@ -89,7 +89,8 @@ export const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor
 // work, and neither does time it waited for the user or the computer was asleep or offline (away.ts).
 export function typicalTimes(landed: Ticket[]): Typical {
     const by: Record<string, number[]> = {}
-    for (const t of landed)
+    // oldest landing first, so the newest are the last ones of `all`
+    for (const t of [...landed].sort((a, b) => (Date.parse(a.landedAt ?? '') || 0) - (Date.parse(b.landedAt ?? '') || 0)))
         if (t.started && t.branch) {
             const from = Date.parse(t.started)
             const built = finishedAt(t.branch)
@@ -157,7 +158,7 @@ export function runFinished(branch: string): boolean {
 }
 
 /** When the branch's run reached its Finish step, 0 when it has not. */
-const finishedAt = (branch: string) => Number(runFile(branch).match(/^execute-finished: (\d+)/m)?.[1] ?? 0) * 1000
+export const finishedAt = (branch: string) => Number(runFile(branch).match(/^execute-finished: (\d+)/m)?.[1] ?? 0) * 1000
 
 /** The times a run file says its ticket waited for the user: each `waited:` line (tk working), and a wait
  *  still open. */
