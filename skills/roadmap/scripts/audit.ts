@@ -17,6 +17,7 @@
 //                 before the user notices; a little load is fine and is not reported
 //   memory        macOS itself reports memory pressure (its own warn or critical level): names the largest
 //                 process, so a model or server that grew to many GB is caught before the user says so
+//   battery       the battery is at 10% or less, where macOS slows the machine: tests then run past their limits
 //   landed        the branch the queue shows as merging is already on main and its branch is gone
 // A ruling the user gave that was not applied cannot be read from files; the pause one is covered by
 // `resume`, which reads the pause line rather than a session's memory.
@@ -187,6 +188,8 @@ export function audit(now = Date.now()): string[] {
     } catch {}
     const mem = memoryPressure()
     if (mem) out.push(mem)
+    const power = lowBattery()
+    if (power) out.push(power)
     if (load > cores * LOAD_SHARE) {
         let owner = 'nothing'
         try {
@@ -218,6 +221,19 @@ export function memoryPressure(level = Number(spawnSync('sysctl', ['-n', 'kern.m
     const most = [...sums].sort((a, b) => b[1] - a[1])[0]
     const swap = (spawnSync('sysctl', ['-n', 'vm.swapusage'], { encoding: 'utf8' }).stdout ?? '').match(/used = ([\d.]+)M/)?.[1]
     return `audit: memory pressure ${level >= 4 ? 'critical' : 'high'}${swap ? `, swap ${(Number(swap) / 1024).toFixed(1)} GB used` : ''}; the largest process is ${top ? `${top.name} (pid ${top.pid}, ${top.gb.toFixed(1)} GB)` : 'unknown'}${most && top && most[0] !== top.name ? `, and all ${most[0]} processes hold ${most[1].toFixed(1)} GB` : ''} // do: if a ticket or agent started it, tell that session to stop it now; otherwise tell the user in one line what it is`
+}
+
+/** The line for a nearly empty battery, or null. 10% is where macOS itself warns. A charger that gives less than
+ *  its name says is held back by its cable, and a machine that uses as much as it gives never charges. */
+export function lowBattery(batt = spawnSync('pmset', ['-g', 'batt'], { encoding: 'utf8' }).stdout ?? '', adapter?: string): string | null {
+    const pct = Number(batt.match(/\t(\d+)%;/)?.[1] ?? NaN)
+    if (!(pct <= 10)) return null
+    const plugged = batt.includes("'AC Power'")
+    const from = plugged ? (adapter ?? spawnSync('ioreg', ['-rn', 'AppleSmartBattery'], { encoding: 'utf8' }).stdout ?? '').match(/"AdapterDetails" = \{.*/)?.[0] : undefined
+    const gives = Number(from?.match(/"Watts"=(\d+)/)?.[1] ?? 0)
+    const named = Number(from?.match(/"Name"="(\d+)W/)?.[1] ?? 0)
+    const cable = gives && named > gives ? `, its ${named} W charger giving ${gives} W, most likely the cable's limit` : ''
+    return `audit: battery at ${pct}%${plugged ? ` while plugged in${cable}` : ', not plugged in'}: the machine slows down and tests run past their limits // do: tell the user in one line, ${plugged ? 'and to use the cable that came with it or one marked 100 W' : 'and to plug it in'}; read no timed-out test as a fault until it is above that`
 }
 
 type Seen = Record<string, { at: number; n: number; muted?: boolean } | number>

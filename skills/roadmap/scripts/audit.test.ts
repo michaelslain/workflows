@@ -70,3 +70,12 @@ test('memory pressure with another process on top is the same fault', async () =
     expect(limited(['audit: memory pressure high, swap 9.0 GB used; the largest process is node (pid 1, 1.9 GB) // do: x'], seen, 1e9).length).toBe(1)
     expect(limited(['audit: memory pressure high, swap 7.1 GB used; the largest process is bun (pid 2, 2.4 GB), and all Chrome processes hold 5.9 GB // do: x'], seen, 1e9 + 60_000).length).toBe(0)
 })
+
+test('a nearly empty battery is reported, with the cable when the charger gives less than its name', async () => {
+    const { lowBattery } = await import('./audit.ts')
+    const at = (pct: number, from = 'AC Power') => `Now drawing from '${from}'\n -InternalBattery-0 (id=1)\t${pct}%; charging; 20:00 remaining present: true\n`
+    expect([lowBattery(at(11)), lowBattery('')]).toEqual([null, null])
+    expect(lowBattery(at(7), '"AdapterDetails" = {"Watts"=60,"Name"="96W USB-C Power Adapter"}')).toContain('its 96 W charger giving 60 W')
+    expect(lowBattery(at(7), '"AdapterDetails" = {"Watts"=96,"Name"="96W USB-C Power Adapter"}')).not.toContain('charger')
+    expect(lowBattery(at(7, 'Battery Power'))).toContain('plug it in')
+})

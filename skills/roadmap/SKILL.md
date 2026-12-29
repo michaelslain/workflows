@@ -368,6 +368,9 @@ it:
    it to stop them and rerun with a concurrency taken from free cores, as a tracked task.
 4. Reply with whose processes they are and that the session was told.
 
+An `audit: battery` line is its own cause: macOS slows a Mac whose battery is nearly empty, plugged in
+or not. Only the user can fix it, so tell them first.
+
 Never kill another session's processes, and never offer to: the user trusts the session to answer.
 
 ## Stopping a process
