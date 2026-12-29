@@ -70,6 +70,8 @@ Threads
   do this even with the call right, so start tickets one at a time and check each id before the next:
   one that comes back with an id another ticket's thread already has did not start, so tell the roadmap
   thread to put that ticket back in Ready.
+- A ticket sent with `model: <model>` starts on that model, by start_thread's own setting for it; one without starts on
+  the usual one. The user names another for a ticket: use it, and tell the roadmap thread.
 - A ticket sent marked `cloud` starts as an ordinary cloud thread: the same two calls with no device mode, and
   the prompt the roadmap thread wrote, word for word, with your attached ids filled in. Tell the roadmap thread
   "T<n> runs in cloud thread <thread id>" at once: it claims the ticket for it. That thread cannot reach the user's

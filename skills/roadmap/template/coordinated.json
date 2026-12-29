@@ -1,5 +1,6 @@
 {
     "maxTickets": null,
+    "smallModel": null,
     "dashboardPage": null,
     "jobs": null,
     "panels": null,

@@ -42,6 +42,8 @@ export type Ticket = {
     about?: string
     // why it has to be built on this machine, in a project whose tickets are built in the cloud (tk local)
     local?: string
+    // the model its session runs on, when not the project's usual one (tk model)
+    model?: string
 }
 // held: a STOP keeps it from merging, so endsAt is no promise
 export type Slot = { branch: string; from: string; ticket: string | null; priority: boolean; startedAt: number | null; endsAt: number; held?: boolean }

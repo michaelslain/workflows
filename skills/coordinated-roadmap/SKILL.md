@@ -178,7 +178,7 @@ The user's words settle it: work they say is on their computer, such as their va
    `SendUserFile` the brief it wrote and any file a `send:` line names, which puts them in the project's files. A `note:` that GitHub's main is behind → push
    first (the queue is empty, or its push follows); in a project whose `push` is false, never push for it: a ticket that
    needs those commits stays in Ready, and the coordinator is told it waits for the user's push. A `stale:` line → ask the session that owns workflow changes to
-   publish them, and send the coordinator the batch once it has, or after 10 minutes without an answer. Send the coordinator: `cloud T<n> <title>`, then the printed prompt
+   publish them, and send the coordinator the batch once it has, or after 10 minutes without an answer. Send the coordinator: `cloud T<n> <title>` with `, model: <model>` when `start` printed one, then the printed prompt
    with `<path>` replaced by the file's place in the project's files. The brief goes nowhere else: it is private.
 2. **`T<n> runs in cloud thread <id>`** from the coordinator → `<cloud> claim T<n> --thread <id>`.
 3. **A message that starts `cloud T<n>:`** is that thread's, sent here or passed on by the coordinator:
@@ -273,6 +273,8 @@ its data is once it goes 12 minutes without any. No step of the loop updates it 
 `~/.claude/roadmap-projects/<slug>/coordinated.json` holds `maxTickets` (a cap on tickets at once, or `null` for as many as the machine holds,
 by the measured limits: memory, cores, and the test lock's free time across the runs it lets share it, which the
 repo's lock declares as `DEFAULT_SLOTS` and the variable in its config's `testLock` overrides)
+`smallModel` (the model small fixes run on, such as `"sonnet"`; `null` for every ticket on the usual one. The sorter marks each
+ticket, `tk model T<n> sonnet|opus` changes one, and `start` prints `// model: <model>`, which goes to the coordinator with the ticket, a local one too)
 `paceUsage` (`true` to hold tickets to the weekly usage pace, see the roadmap thread's "Usage pace"),
 `dashboardPage` (the dashboard artifact's slug) and `panels`.
 

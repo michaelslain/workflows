@@ -55,6 +55,8 @@
 //   tk hold T<n> --reason "<why>"            → back burner: the user set it aside; a ticket in progress
 //                                            gives up its claim and keeps its branch and ticket file
 //   tk unhold T<n>                           → ready, from any of the three; tk next may hand it out again
+//   tk model T<n> sonnet|opus|--off         the model its session runs on, in a project whose coordinated.json names a
+//                                            `smallModel`; a re-sort keeps it
 //   tk local T<n> --why "<why>"              it is built on this machine even when the project's tickets are built
 //                                            in the cloud (private data, a program only here); --off undoes it
 //   tk eta T<n> --minutes <N> --left "<what>" the ticket's estimate of when it is built, in minutes of work
@@ -114,7 +116,7 @@
 //                                            file has one new item per line (empty or omitted: a re-sort).
 //                                            Answer: {"queued":[{"ticket":"T3"|null,"title","items":[..],
 //                                            "about","why","mode":"default"|"deep"|"deep inf","after":"T<n>"?,
-//                                            "local":"<why it needs this machine>"? (left out: the mark stays)}],
+//                                            "local":"<why it needs this machine>"?, "model":"sonnet" | "opus"? (left out: the mark stays)}],
 //                                            "conflicts":[{"ticket":"T<n>","ruling":"<memory>: <why>"}]?: those
 //                                            tickets go to question (tk ask)"already":[{"item","ticket":"T<n>"}]}.
 //                                            Refused whole (nothing written) when a new item is not in the
@@ -183,12 +185,14 @@ type Ticket = {
     reason?: string
     about?: string
     local?: string
+    model?: string
     [k: string]: unknown
 }
 
 // the size the sorter gave a ticket: default (a short plan), deep (a full plan, usually several builders), deep inf
 // (deep with one whole-branch review). A card with none is built in default mode.
 const MODES = ['default', 'deep', 'deep inf'] as const
+const TICKET_MODELS = ['sonnet', 'opus'] as const
 const modeOf = (t: Ticket): string => (MODES as readonly string[]).includes(t.mode ?? '') ? t.mode! : 'default'
 
 // die throws instead of exiting, so withLock's finally always releases the lock; main() turns it
@@ -739,7 +743,7 @@ async function main(): Promise<void> {
                             ? ` // ${t.branch ?? '?'} // ${t.session ?? '?'}`
                             : s === 'landed'
                               ? ` // ${t.landed ?? '?'}`
-                              : ` // ${modeOf(t)}${t.after ? ` // after ${t.after}` : ''}${t.reason ? ` // ${t.reason}` : ''}${t.local ? ` // on this machine: ${t.local}` : ''}`
+                              : ` // ${modeOf(t)}${t.after ? ` // after ${t.after}` : ''}${t.reason ? ` // ${t.reason}` : ''}${t.local ? ` // on this machine: ${t.local}` : ''}${t.model ? ` // model: ${t.model}` : ''}`
                     console.log(
                         `  ${isQueued ? `${t.order}. ` : ''}${t.ticket} ${t.title} (${itemTexts(t.items).length} items)${extra}`,
                     )
@@ -763,7 +767,7 @@ async function main(): Promise<void> {
         if (process.argv.includes('--json')) return void console.log(JSON.stringify(t, null, 2))
         console.log(`${t.ticket} ${t.title} // ${t.state ? `queued, ${stateText(t)}` : t.status} // ${modeOf(t)}`)
         if (t.about) console.log(`about: ${t.about}`)
-        for (const k of ['branch', 'session', 'after', 'landed', 'local', 'why'] as const) if (t[k]) console.log(`${k}: ${t[k]}`)
+        for (const k of ['branch', 'session', 'after', 'landed', 'local', 'model', 'why'] as const) if (t[k]) console.log(`${k}: ${t[k]}`)
         console.log('items (the numbers --keep-open, --dropped and drop --items take):')
         for (const l of numbered(t.items)) console.log(`  ${l}`)
     } else if (cmd === 'next') {
@@ -791,6 +795,16 @@ async function main(): Promise<void> {
         const bad = await linkProblem()
         if (bad) die(bad)
         console.log('ok')
+    } else if (cmd === 'model') {
+        const id = ticketId(process.argv[3])
+        const model = process.argv.includes('--off') ? null : process.argv[4]
+        if (model !== null && !(TICKET_MODELS as readonly string[]).includes(model ?? '')) die(`model needs one of ${TICKET_MODELS.join(', ')}, or --off`)
+        withLock(() => {
+            const t = find(read(), id)
+            if (t.status !== 'queued') die(`${id} is ${t.status}: its model is settled when it starts`)
+            set(id, { model: model ?? null })
+        })
+        console.log(model ? `${id} is built on ${model}` : `${id} is built on the project's usual model`)
     } else if (cmd === 'local') {
         const id = ticketId(process.argv[3])
         const off = process.argv.includes('--off')
@@ -1291,6 +1305,7 @@ async function main(): Promise<void> {
             mode?: string
             after?: string
             local?: string
+            model?: string | null
         }
         type Already = { item: string; ticket: string }
         const entries = answer.queued as Entry[]
@@ -1306,6 +1321,7 @@ async function main(): Promise<void> {
                 e.items.every(i => typeof i === 'string' && bare(i)) &&
                 (e.mode === undefined || (MODES as readonly string[]).includes(e.mode)) &&
                 (e.about === undefined || typeof e.about === 'string') &&
+                (e.model === undefined || e.model === null || (TICKET_MODELS as readonly string[]).includes(e.model)) &&
                 (e.local === undefined || e.local === null || typeof e.local === 'string') &&
                 (e.after === undefined || e.after === null || (typeof e.after === 'string' && isTicketId(e.after)))
             if (!ok) die(`malformed entry: ${JSON.stringify(e)}`)
@@ -1413,6 +1429,7 @@ async function main(): Promise<void> {
                     order: i + 1,
                     // only ever set here: an answer that leaves it out never sends private data to the cloud
                     ...(cleanReason(e.local) ? { local: cleanReason(e.local) } : {}),
+                    ...(e.model ? { model: e.model } : {}),
                 }
                 // `after` is replaced by the answer: set, cleared when the card had one, or left absent
                 if (old) return set(old.ticket, e.after ? { ...fields, after: e.after } : old.after ? { ...fields, after: null } : fields)

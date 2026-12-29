@@ -27,13 +27,13 @@
 //                                               before the post
 //   cloud.ts report T<n> --brief <the brief> [the flags of ui] [--not-done "2 3"] [--dropped "5: <their words>"]
 //               --review "<who read the last fixes>" [--unread-ok "<why what nobody read is harmless>"]
-//               [--verified "<what was tried and what it showed>"]
+//               [--verified "<what was tried and what it showed>"] [--findings <faults the reviews found and you fixed>]
 //                                           the message that says the ticket is built, for the roadmap thread;
 //                                               refuses UI that `ui` refuses, a last fix no reviewer read, and tests that left processes running
 //   cloud.ts chrome                             put a launcher for the container's Chromium where tools look for
 //                                               Chrome, and print its path for CHROME
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { homedir, platform } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { notesFor } from './idea.ts'
@@ -43,7 +43,7 @@ import { forBrief } from './verify.ts'
 import { changesMarkup, drawnBoxes, lookProblem, uiFiles, unread } from './uiChange.ts'
 
 type Ran = { ok: boolean; out: string; err: string }
-type Card = { ticket: string; title: string; status: string; items?: string; why?: string; mode?: string; branch?: string; session?: string; local?: string }
+type Card = { ticket: string; title: string; status: string; items?: string; why?: string; mode?: string; branch?: string; session?: string; local?: string; model?: string }
 
 const sh = (cmd: string, args: string[], cwd: string): Ran => {
     const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -314,6 +314,7 @@ function report(ticket: string): string {
         `Ticket:   ${[ticket, notDone ? `items ${notDone} not done` : 'all items done', dropped && `item ${dropped.replace(/^(\d+):\s*/, '$1 dropped by the user: "')}"`].filter(Boolean).join(', ')}`,
         `Review:   ${review}${unreadOk ? ` (harmless unread: ${unreadOk})` : ''}`,
         `Verified: ${flag('verified') ?? 'not said'}`,
+        ...(flag('findings') ? [`Findings: ${flag('findings')}`] : []),
         `Roadmap:${todo.length ? todo.join('\n          ') : 'none'}`,
     ].join('\n')
 }
@@ -442,6 +443,9 @@ async function onMachine(cmd: string, ticket: string): Promise<void> {
     writeFileSync(file, `Branch:   ${local} (from ${from} on origin)\nWorktree: ${wt ?? 'none here: it was built in the cloud'}\n${text}\nCleanup:  ${wt ? `worktree dir ${wt}` : 'nothing here'}\n`)
     mkdirSync(join(p.repo, '.claude/coord/cloud'), { recursive: true })
     writeFileSync(taken, `${JSON.stringify({ from, tip })}\n`)
+    // one line for each report: more than one is a ticket that was sent back. For comparing models and sizes
+    const findings = Number(text.match(/^Findings:\s*(\d+)/m)?.[1] ?? NaN)
+    appendFileSync(join(p.repo, '.claude/coord/cloud/built.jsonl'), `${JSON.stringify({ at: Date.now(), ticket, model: card.model ?? null, tip, findings: Number.isNaN(findings) ? null : findings })}\n`)
     must('tk.ts', 'built', ticket)
     console.log(must('mq.ts', 'add', '--branch', local, '--worktree', wt ?? 'none (built in the cloud)', '--from', `the coordinator, for ${ticket} in a cloud thread`, '--report-file', file, ...(args.includes('--priority') ? ['--priority'] : [])))
 }

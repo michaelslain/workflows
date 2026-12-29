@@ -101,6 +101,12 @@ export function mostSeen(log: string): number | null {
     return ok.length ? Math.max(...ok) : null
 }
 
+/** Whether small tickets run on a cheaper model here (roadmap-projects/<slug>/coordinated.json smallModel). */
+function smallModel(): string | null {
+    const f = overlayFile(PROJECT.slug, 'coordinated.json')
+    return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')).smallModel ?? null) : null
+}
+
 function maxTickets(): number | null {
     const f = overlayFile(PROJECT.slug, 'coordinated.json')
     return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')).maxTickets ?? null) : null
@@ -390,6 +396,8 @@ function plan() {
         // null: no limit, which json has no number for
         roomHere: Number.isFinite(roomHere) ? roomHere : null,
         local: Object.fromEntries(local),
+        // off in the project: no mark counts, so its tickets all run on the usual model again
+        models: smallModel() ? Object.fromEntries(queued.filter(t => t.model).map(t => [t.ticket, t.model!])) : ({} as Record<string, string>),
         usage: use && !usageLimit ? usageWhy(use) : null,
         slow: held ? [] : slowTickets(running, mq, agents, typicalTimes(cols[2].tickets), Date.now()),
         idleQueue: held || mq.merging || mq.push ? [] : mq.queued.map(q => q.branch),
@@ -530,7 +538,7 @@ export async function main(args: string[]) {
                 for (const l of r.limits) console.log(`  ${l.n === r.start && !arg ? '>' : ' '} room for ${l.n}: ${l.why}`)
                 for (const [t, at] of Object.entries(r.handed)) console.log(`  handed out ${Math.round((Date.now() - at) / 60000)}m ago, not claimed yet: ${t}`)
                 if (cmd === 'start' && r.inCloud && picks.some(t => !(t in r.local))) console.log('cloud: these are built in cloud threads: cloud.ts brief T<n> for each, then its prompt to the coordinator ("Tickets in the cloud")')
-                for (const t of picks) console.log((cmd === 'start' ? `/ticket ${t}  ${r.titles[t]}` : `  next: ${t} ${r.titles[t]}`) + (r.inCloud && t in r.local ? ` // on this machine, never in the cloud: ${r.local[t]}` : ''))
+                for (const t of picks) console.log((cmd === 'start' ? `/ticket ${t}  ${r.titles[t]}` : `  next: ${t} ${r.titles[t]}`) + (r.inCloud && t in r.local ? ` // on this machine, never in the cloud: ${r.local[t]}` : '') + (r.models[t] ? ` // model: ${r.models[t]}` : ''))
                 // a restart of the roadmap thread kills its background tasks, and a watcher that ended may never be started again
                 if (cmd !== 'watch' && !r.held && !watcherRuns(REPO)) console.log('watch: no watch.ts --coordinated is running; start it again in the background')
             }

@@ -159,13 +159,18 @@ session builds on one branch through /ticket. Current Roadmap (JSON): <tk list -
    A ticket that can only be built on this machine carries "local":"<why, a few words>": it reads private
    data that is not in the repo (chat logs, a cache, the user's own files, vault or skills), or needs a program, device or
    sign-in only this machine has, or the user said it is on their computer. One that merely names a file to send along does not.
+   <only when `smallModel` in the project's coordinated.json is set:> A default ticket without a `model` carries
+   "model":"sonnet" when every item is a small fix whose mistake is easy to see and to undo. It gets "model":"opus" when any
+   item is about privacy or who may read or write something, saved data (undo, moves, deletes, sync, file formats),
+   a security check, a look designed with the user, or a fault whose cause is unknown. In doubt: opus. A mark that is
+   there stays, and changes only from sonnet to opus, when a new item calls for it.
 4. Write the answer as JSON to <answer path>:
    {"queued":[{"ticket":"T3" or null for a new ticket,"title":"<lowercase, a few words>",
      "items":["<item text with its (from: …) source>", …],
      "about":"<what it changes for the user, plain words, under 60 characters, no file or command names>",
      "why":"<the ranking evidence, one line>",
      "mode":"default" | "deep" | "deep inf","after":"T<n>" (only when step 1 says so),
-     "local":"<why>" (only when step 3 says so)}, …],
+     "local":"<why>" (only when step 3 says so),"model":"sonnet" | "opus" (only when step 3 says so)}, …],
     "already":[{"item":"<item text>","ticket":"T5"}, …],
     "conflicts":[{"ticket":"T5","ruling":"<memory name>: <why, one line>"}, …]}
    It lists EVERY queued ticket, in priority order. A queued ticket you leave out is deleted, so

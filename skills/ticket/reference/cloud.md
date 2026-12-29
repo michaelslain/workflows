@@ -105,7 +105,7 @@ and `shows: <the same>`; it answers with a link to post.
    before the commit, by hand. A last fix to what is saved, moved or deleted, or to who may read or write it, is read
    by a reviewer first, however small: unread, the branch is sent back.
 2. `git push -u origin <branch>`: this branch only, never `main`, never a pull request.
-3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--read` and `--uses` when it changes UI, and `--review`, `--verified`, `--not-done` and `--dropped` as
+3. `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts report T<n> --brief <the brief>`, with `--read` and `--uses` when it changes UI, `--findings <how many faults the reviews found that you fixed, 0 included>`, and `--review`, `--verified`, `--not-done` and `--dropped` as
    `reference/finish.md` says. It refuses uncommitted or unpushed work, and a `--review` that names something unread without
    `--unread-ok "<why that changes nothing saved, moved or deleted, nor who may read or write it>"`. Conflicts with main are resolved here first:
    merge `origin/main` in, run the tests again, push, report again.
