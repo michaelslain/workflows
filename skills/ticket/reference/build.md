@@ -80,8 +80,8 @@ at most three `+` parts, no prefix, no trailer of any kind.
 - Send the gate's output to a log (`mkdir -p .claude/run && git commit … > .claude/run/gate.log
   2>&1`) with the call's longest timeout and nothing that kills it early: a killed commit commits
   nothing and can leave the index locked. Read failures from the log and rerun only that file.
-- A check that passes on rerun is a flake under load: name it in the report.
-- Still red → `~/.claude/rules/failed-gate-goes-to-opus.md`. The fixer is a `builder` on Opus at
+- Red → `~/.claude/rules/failed-gate-goes-to-opus.md`, whose step 1 says how a commit goes on after a
+  flake without a second full run. The fixer for what stays red is a `builder` on Opus at
   high effort with the log path.
 - `git log main..HEAD` lists only this ticket's commits. Others mean the base was collapsed by a
   landing: `git rebase --onto main <base>`, rerun the focused checks, write the new `base:`.

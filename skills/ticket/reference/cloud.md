@@ -56,7 +56,10 @@ from these, so each is sent when it becomes true, and nothing else is:
   this same container too: failing there as well, it is this container's, named in the report and left alone.
 - **What this container hides from a test.** It runs as root, which opens any file whatever its mode. A change to who may read or
   write what, or to what happens when a file or folder cannot be opened → run its tests once more as an ordinary user before the
-  review: `su nobody -s /bin/sh -c '<command>'`, with a `HOME` and a `TMPDIR` that user owns. A test that skips itself here (only on
+  review: `su nobody -s /bin/sh -c '<command>'`, with a `HOME` and a `TMPDIR` that user owns. Its clock is in UTC, as a test
+  runner's often is, while on a person's computer the programs a test starts use local time. A change that writes or compares dates → run its tests
+  once more in a zone where it is another day, `TZ` unset, then set the zone back: `[ $(date -u +%H) -lt 12 ] && z=GMT+12 || z=GMT-14;
+  ln -sfn /usr/share/zoneinfo/Etc/$z /etc/localtime`, and after the tests `ln -sfn /usr/share/zoneinfo/Etc/UTC /etc/localtime`. A test that skips itself here (only on
   a Mac, not as root, a program that is missing) has not passed: read it against the change, its fixtures included, and end
   `--verified` with `not run here: <test files>`. The roadmap thread runs those first.
 - **A test never starts the real app or agent a feature launches, puts a notification or window on the screen, or writes
