@@ -16,6 +16,9 @@
 //   handover --session-id ID       the roadmap session hands over: who answers "handing over" until the next claim
 //   who                            the roadmap session's current name, looked up by its session id: the
 //                                  SendMessage `to` (exit 1 when none is running)
+//   engineer [--session-id ID]     the workflow engineer's current name, looked up by its session id: the SendMessage
+//                                  `to` for a workflow fault or an `improved:` line, from any project (exit 1 when
+//                                  none is running); with an id, records that session as the engineer
 //   add --branch B --worktree P --from "NAME [REF]" --session-id ID --report-file F [--priority]
 //                                  queue a branch; --priority, or a branch that failed, goes to the front
 //   status [--branch B]            queue + ETAs (B: that branch's lines)
@@ -1009,6 +1012,22 @@ try {
             })
             break
         }
+        case 'engineer': {
+            const file = join(process.env.HOME ?? '', '.cache/roadmap-engineer.json')
+            const id = arg('session-id')
+            if (id) {
+                mkdirSync(dirname(file), { recursive: true })
+                writeFileSync(file, JSON.stringify({ sessionId: id }) + '\n')
+            }
+            const held: string | null = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).sessionId : null
+            const live = agents()
+            const me = live.find(a => a.sessionId === held)
+            if (!me) die('no workflow engineer is running here: in a Claude project send it to the coordinator, starting "workflow fault:"; elsewhere add it to ~/.claude/workflow/engine-requests.md')
+            console.log(`to:      ${me.name}`)
+            console.log(`session: ${held} (pid ${me.pid}, ${me.status})`)
+            if (live.filter(a => a.name === me.name).length > 1) console.log(`warning: more than one live session is named "${me.name}"; send to the ListAgents row whose cwd is ${me.cwd}`)
+            break
+        }
         case 'who': {
             const held = roadmapSession()
             if (held?.handover)
@@ -1035,7 +1054,7 @@ try {
             break
         default:
             die(
-                'commands: claim who sender add status unfinished show note start done notified roadmapped ticket fail requeue remove push-start push-end fixed push-decision pause allow resume override history',
+                'commands: claim who engineer sender add status unfinished show note start done notified roadmapped ticket fail requeue remove push-start push-end fixed push-decision pause allow resume override history',
             )
     }
 } catch (err) {

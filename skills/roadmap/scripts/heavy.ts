@@ -14,7 +14,8 @@
 //
 // A landing's gate (land.ts) holds room too, and never waits for it: a step that asks while one runs starts
 // after it, since every finished ticket waits for the landing. A gate that starts later does not hold it back
-// again, so a busy queue never starves a step.
+// again, so a busy queue never starves a step. While a person uses the machine or it is on its battery, heavy steps
+// run one at a time, and wait the same way for a test run that holds the project's test lock.
 // The first step is admitted unless it asks for more memory than is free while macOS reports memory pressure. The room is read from the machine (cores
 // idle over half a second, memory macOS can hand out, its own memory-pressure level), not from a chosen cap.
 // Every run is appended to log.jsonl with what it asked for, how long it waited and ran, so the figures a
@@ -23,10 +24,12 @@ import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
 import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
-import { freeMemory } from './machine.ts'
+import { alive } from './lock.ts'
+import { freeMemory, personHere } from './machine.ts'
+import { findProject } from './project.ts'
 
 export type Hold = { pid: number; cores: number; gib: number; what: string; at: number; alone?: boolean; landing?: boolean }
-export type Reading = { freeCores: number; freeGib: number; pressure: number }
+export type Reading = { freeCores: number; freeGib: number; pressure: number; person?: boolean; testsSince?: number | null }
 
 const DIR = process.env.HEAVY_DIR || join(homedir(), '.cache/roadmap-heavy')
 /** A step shows in the machine's readings only once it is running: until then its claim is taken off what is free. */
@@ -36,6 +39,8 @@ const KEPT_FREE = 0.25
 /** Whether a step asking for `want` may start beside `holds`, given what the machine has free now. `asked` is when it asked. */
 export function room(want: { cores: number; gib: number; alone?: boolean }, holds: Hold[], r: Reading, now: number, asked = now): { ok: boolean; why: string } {
     if (holds.some(h => h.landing && h.at <= asked)) return { ok: false, why: "a landing's gate is running, a few minutes: every finished ticket waits for it" }
+    if (r.person && r.testsSince && r.testsSince <= asked) return { ok: false, why: 'someone is using the machine and a test run is going' }
+    if (r.person && holds.length) return { ok: false, why: 'someone is using the machine: one heavy step at a time' }
     if (!holds.length && r.pressure >= 2 && want.gib > r.freeGib) return { ok: false, why: `memory pressure is high and ${r.freeGib.toFixed(1)} GiB is free, ${want.gib} wanted` }
     if (!holds.length) return { ok: true, why: 'nothing else holds room' }
     const solo = holds.find(h => h.alone)
@@ -51,14 +56,6 @@ export function room(want: { cores: number; gib: number; alone?: boolean }, hold
     return { ok: true, why: `${cores.toFixed(1)} cores and ${gib.toFixed(1)} GiB free` }
 }
 
-const alive = (pid: number) => {
-    try {
-        process.kill(pid, 0)
-        return true
-    } catch (e) {
-        return (e as NodeJS.ErrnoException).code === 'EPERM'
-    }
-}
 /** Every hold whose process still runs; the files of ended ones are removed. */
 export function holds(dir = DIR): Hold[] {
     if (!existsSync(dir)) return []
@@ -84,6 +81,16 @@ export function holdLanding(what: string, dir = DIR): () => void {
     return () => rmSync(file, { force: true })
 }
 
+/** When the test run holding this project's lock took it (epoch ms); null when none does. */
+function testsSince(): number | null {
+    try {
+        const owner = readFileSync(join(findProject()!.repo, '.claude/coord/test.lock/owner'), 'utf8')
+        return alive(Number(owner.match(/\bpid=(\d+)/)?.[1])) ? Number(owner.match(/\bat=(\d+)/)?.[1]) || null : null
+    } catch {
+        return null
+    }
+}
+
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 async function reading(): Promise<Reading> {
     const t = () => cpus().reduce((s, c) => ({ idle: s.idle + c.times.idle, all: s.all + c.times.idle + c.times.user + c.times.sys + c.times.nice + c.times.irq }), { idle: 0, all: 0 })
@@ -91,7 +98,7 @@ async function reading(): Promise<Reading> {
     await sleep(500)
     const b = t()
     const pressure = Number(spawnSync('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' }).stdout) || 1
-    return { freeCores: b.all > a.all ? ((b.idle - a.idle) / (b.all - a.all)) * cpus().length : 0, freeGib: freeMemory() / 1024 ** 3, pressure }
+    return { person: personHere(), testsSince: testsSince(), freeCores: b.all > a.all ? ((b.idle - a.idle) / (b.all - a.all)) * cpus().length : 0, freeGib: freeMemory() / 1024 ** 3, pressure }
 }
 
 /** One admission at a time, so two waiting steps never take the same room. */

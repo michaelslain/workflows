@@ -114,9 +114,15 @@ Each message starts `merge queue:`.
 | `<branch> landed on main as <sha>` | reply `♻️ landed <branch> as <sha>`: this session's work is done and it can be deleted |
 | `push finished` | nothing: a GitHub issue the branch fixed is answered and closed by the roadmap session |
 | `<branch> did not land: <failing tests>` | read the log path in the message, fix on this branch (merge main in first when the failure needs main's changes), rerun the failing files until they pass, commit, queue again |
-| `<branch> conflicts: <files>` | merge main into the branch here, resolve by reading both sides' intent, rerun the tests of the conflicted files, commit, queue again |
+| `<branch> conflicts: <files>` | join main (below), queue again |
 | `PAUSE` | stop at the next safe point, reply `⏸ paused by the roadmap session`, wait |
 | `RESUME` | continue where this session stopped |
+
+**Join main into a finished branch** without a full gate of its own: the landing runs every test on the
+branch merged with main as it is by then, and main moves again while a full run here waits its turn.
+`git merge --no-commit --no-ff main`, resolve by reading both sides' intent, typecheck, run the tests of
+the conflicted files, then commit with the piece gate the notes' Gates name (none named → `git commit`).
+Combined logic is read by a reviewer first (`~/.claude/skills/roadmap/reference/landing.md`, "Conflicts").
 
 ## Stopping without landing
 

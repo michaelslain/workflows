@@ -23,7 +23,7 @@ This session runs `bun ~/.claude/skills/roadmap/scripts/project.ts sync` as the 
 
 **The workflow improver.** Once an hour the watcher runs `retro.ts hourly`, a script that costs no usage. It starts a detached model run (the workflow retro) only when enough tickets landed since the last one and there is a reason to look (the user interrupted a ticket, a ticket took far longer than the others, a gate failed, a review went back twice, a fault repeated, an engine request is open); a deep run on the largest model at most once a week. The run edits copies, and its script keeps them only when the leak check and the scripts' tests pass. This session never starts one and never writes its changes: it passes on the watcher's `improved:` and `improver failed:` lines. The dashboard's Scheduled panel shows the last check. A repo has it on with `git config workflowretro.enabled true`.
 
-**Improving the workflow is the workflow engineer's job** in a project that has one (a session or thread the user started to change the workflow; the notes' `## Only here` names it). There the engine requests above are its to clear, a `workflow fault:` goes to it, and so do the watcher's `improved:` and `improver failed:` lines, by `SendMessage`; this session does none of it.
+**Improving the workflow is the workflow engineer's job** in a project that has one (a session or thread the user started to change the workflow; the notes' `## Only here` names it). There the engine requests above are its to clear, a `workflow fault:` goes to it, and so do the watcher's `improved:` and `improver failed:` lines, by `SendMessage` to the name `mq.ts engineer` prints, never a guessed one; it prints what to do when none is running. This session does none of it.
 
 ## Which project this session runs
 
@@ -193,7 +193,8 @@ exits, or a subagent reports. Never while paused.
      re-queues the branch when `mq add` marked it moved, otherwise run `mq requeue <branch> --front`).
      The next pick merges the newer tip.
    - **A conflict that cannot be resolved with confidence** → the same as a red gate, with
-     the conflicted files as the reason: `merge queue: <branch> conflicts: <files>`.
+     the conflicted files as the reason: `merge queue: <branch> conflicts: <files>. Join main with the piece
+     gate, not a full one (~/.claude/skills/ticket/reference/finish.md, step 5), then queue it again.`
    - **The sender session is gone** (`mq sender <branch>` says it is not running, or `SendMessage` fails) → reply
      `🛑 <branch> failed (<reason>) and its session <from> is gone; it waits in the queue as failed`,
      and continue the loop.

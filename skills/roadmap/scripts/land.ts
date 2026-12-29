@@ -209,7 +209,7 @@ if (cleared !== undefined) {
     console.log(`gate:    ${cmd} > ${log}`)
     const run = crypto.randomUUID()
     const giveBack = holdLanding(`the landing gate of ${names}`)
-    spawnSync('sh', ['-c', `${cmd} > '${log}' 2>&1`], { cwd: landing, stdio: 'ignore', env: { ...process.env, [MARK]: run } })
+    spawnSync('nice', ['-n', '10', 'sh', '-c', `${cmd} > '${log}' 2>&1`], { cwd: landing, stdio: 'ignore', env: { ...process.env, [MARK]: run } })
     giveBack()
     // what the tests started and never stopped; one still there two seconds later is not just on its way out
     if (marked(run).length) Bun.sleepSync(2000)

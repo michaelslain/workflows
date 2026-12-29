@@ -892,7 +892,9 @@ async function main(): Promise<void> {
                 : cmd === 'waits'
                 ? [`waits-for-user: ${since ?? now} ${what}`, `waits-set: ${now}`, ...(flagOf('looked') ? [`looked: ${now} ${cleanReason(flagOf('looked'))}`] : []), ...links.map(l => `try-link: ${l.url} ${l.words}`.trim()), ...(process.argv.includes('--design') ? [`design-shown: ${now} ${what}`] : [])]
                 : [...(cmd === 'working' ? [`working-again: ${now}`, ...waited] : []), `eta: ${done} ${new Date(done * 1000).toISOString()} ${what}`, `eta-set: ${now} ${done}`]
-        const drop = cmd === 'pause' ? /^paused: / : cmd === 'waits' ? /^(waits-for-user|waits-set|try-link|looked): / : cmd === 'eta' ? /^(eta|eta-set): / : /^(paused|waits-for-user|waits-set|try-link|working-again|eta|eta-set): /
+        // the same ask written again without its links, to put something else right, keeps the links it has
+        const isAgain = cmd === 'waits' && !tryLinks().length && was.match(/^waits-for-user: \d+ (.*)$/m)?.[1] === what
+        const drop = isAgain ? /^(waits-for-user|waits-set|looked): / : cmd === 'pause' ? /^paused: / : cmd === 'waits' ? /^(waits-for-user|waits-set|try-link|looked): / : cmd === 'eta' ? /^(eta|eta-set): / : /^(paused|waits-for-user|waits-set|try-link|working-again|eta|eta-set): /
         const old = was.split('\n').filter(l => !drop.test(l))
         while (old.length && !old.at(-1)) old.pop()
         writeFileSync(path, [...add, ...old].join('\n') + '\n')

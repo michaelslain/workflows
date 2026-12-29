@@ -49,3 +49,18 @@ test('a landing takes its room at once and gives it back', () => {
     expect(holds(dir)).toEqual([])
     rmSync(dir, { recursive: true })
 })
+
+test('while a person uses the machine a heavy step waits for the others and for the test run going when it asked', () => {
+    const r = { freeCores: 100, freeGib: 100, pressure: 1, person: true }
+    expect(room({ cores: 1, gib: 1 }, [], r, 90_000).ok).toBe(true)
+    expect(room({ cores: 1, gib: 1 }, [hold(1, 1, 0)], r, 10 * 60_000).ok).toBe(false)
+    expect(room({ cores: 1, gib: 1 }, [], { ...r, testsSince: 50_000 }, 90_000, 60_000).ok).toBe(false)
+    expect(room({ cores: 1, gib: 1 }, [], { ...r, testsSince: 70_000 }, 90_000, 60_000).ok).toBe(true)
+    expect(room({ cores: 1, gib: 1 }, [], { ...r, person: false, testsSince: 50_000 }, 90_000, 60_000).ok).toBe(true)
+})
+
+test('a person is there while keys or pointer moved in the last 10 minutes, or on battery', async () => {
+    const { personFrom } = await import('./machine.ts')
+    const idle = (min: number) => `"HIDIdleTime" = ${min * 60_000 * 1e6}`
+    expect([personFrom("'AC Power'", idle(1)), personFrom("'AC Power'", idle(11)), personFrom("'Battery Power'", idle(11)), personFrom('', '')]).toEqual([true, false, true, false])
+})

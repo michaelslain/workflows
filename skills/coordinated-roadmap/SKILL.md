@@ -70,7 +70,7 @@ Reactions on the user's messages follow `~/.claude/skills/ticket/reference/claud
    **A message from the coordinator that starts `workflow fault:`** is filed, not answered: append it as
    one line, `- <its words> (from: the coordinator of <slug>)`, to `~/.claude/workflow/engine-requests.md`,
    and reply `filed`. `/roadmap`'s "Engine requests" takes it from there. In a project with a workflow engineer
-   thread, send it to that session instead and reply `sent to the workflow engineer`.
+   thread, send it to that session instead, at the name `mq.ts engineer` prints, and reply `sent to the workflow engineer`.
 4. **Started to take over** (the prompt ends in `then take over`): `mq claim` succeeds over the old
    thread's handover. Read `.claude/roadmap-handover.md` in the main checkout, act on what it says is
    owed, then delete it.
