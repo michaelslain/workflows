@@ -1,3 +1,9 @@
+---
+paths:
+  - "**/*.html"
+  - "**/coordinated.json"
+---
+
 # Artifacts Work On A Phone
 
 _Every artifact page (a dashboard, a report, a project's own panel) works at phone width, and is looked at there before it is called done_

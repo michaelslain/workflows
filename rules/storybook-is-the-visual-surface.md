@@ -1,3 +1,9 @@
+---
+paths:
+  - "**/*.{tsx,jsx,css,scss,svelte,vue}"
+  - "**/.storybook/**"
+---
+
 # Storybook Is The Visual Surface
 
 _When a project has Storybook, it is THE way visual work gets verified, and Claude looks at it, never the user_

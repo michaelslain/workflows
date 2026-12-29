@@ -35,7 +35,7 @@ from these, so each is sent when it becomes true, and nothing else is:
 
 | when | first line, exactly | then |
 |---|---|---|
-| the plan exists, and when an estimate turns out far off | `cloud T<n>: eta <minutes of work left>` | what is left, one line |
+| the plan shows it will take over twice the brief's `Usual time` | `cloud T<n>: eta <minutes of work left>`; otherwise nothing, since each message wakes two threads and the dashboard already shows the usual time | what is left, one line |
 | a post is about to ask the user something | the output of `cloud.ts waits` (They try it), sent before the post | nothing |
 | they answered and there is work again | `cloud T<n>: working <minutes>` | what is left, one line |
 | everything is built, reviewed and pushed | the output of `cloud.ts report` (Finish) | nothing |

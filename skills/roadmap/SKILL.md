@@ -314,7 +314,8 @@ message, and this session claims, releases, drops, links and lands.
 - **This session adds a landed branch's follow-up work to the Roadmap**; a `/ticket` session never
   does. After `tk land`, gather the lines `tk land` printed for kept-open items and the report's
   `Roadmap:` lines (verbatim; `none` and `already T<n>: …` lines add nothing), and run `TICKET add` once with all of them
-  (Read `~/.claude/skills/roadmap/reference/tickets.md`; its sorter is one Opus agent). Run it in the
+  (Read `~/.claude/skills/roadmap/reference/tickets.md`; its sorter is one agent). Branches that landed in one group are
+  sorted in one run, and items that arrive while a sort runs wait for it and go together in the next. Run it in the
   background of the loop: the next merge does not wait for it. The landed reply gains
   `· <n> items to the Roadmap`. A report with no `Roadmap:` line comes from a session that predates
   it: read the `## Roadmap` section of every `.claude/plans/*-input.md` in the main checkout whose

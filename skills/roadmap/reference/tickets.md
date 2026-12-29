@@ -100,8 +100,8 @@ names, not a transcript of it, and take exactly the items they name.
    and adds no step, no approach and no order of work: how to build it is the ticket's Plan stage.
    An item that arrives already written this way (a branch's follow-up) is kept as it is. The
    sorter never rewords a line after this step.
-2. Dispatch ONE agent: `model: "opus"`,
-   `effort: "high"`, with the sorter prompt below, the new items, the output of `tk list --json`,
+2. Dispatch ONE agent, `effort: "high"`: `model: "sonnet"` for up to ten new items, `model: "opus"` for
+   more, for a re-sort of the whole queue, and for an answer `tk apply` refused twice. It gets the sorter prompt below, the new items, the output of `tk list --json`,
    and the notes' `## Ranking` and `## Sorter reads` sections pasted in. It stays an agent even
    when this session is Opus at high effort: measuring the ranking evidence can read a week of
    history and logs, which would otherwise fill the long-lived roadmap session's context, and the

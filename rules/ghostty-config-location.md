@@ -1,3 +1,9 @@
+---
+paths:
+  - "**/*ghostty*"
+  - "**/*ghostty*/**"
+---
+
 # Ghostty Config Location
 
 _Ghostty's config file lives in Application Support, not `~/.config/ghostty`_

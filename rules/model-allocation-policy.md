@@ -21,6 +21,7 @@ List price in/out per Mtok: Fable $10/$50, Opus $4/$20, Sonnet $2/$10, Haiku $1/
 - **Every `Agent` call and Workflow `agent()` names its `model`, and `effort` unless it is Haiku.** Never inherit by accident, above all from Fable. The `agent-model` hook denies an Agent call without one (except `fork`).
 - Survey/locate → haiku; survey that judges, implement, fix → sonnet medium (high if tricky); review of one group of steps → sonnet high; final or risky review → opus high; planning → opus medium, high for several subsystems; bounced bug → opus high → xhigh → fable high.
 - **Two custom worker types, `builder` and `reviewer`.** Both start blank, so the brief carries the role, the rules and the files ([[memories-dont-reach-subagents]]); the model and effort are chosen per dispatch from the table. No other custom type is added: a new kind of work is a new brief.
+- **Placing a few new items on a Roadmap** → sonnet high; re-sorting the whole queue → opus high.
 - **No Opus on breadth work:** parallel research and survey agents are Haiku or Sonnet.
 - **Escalate:** had all the context and got it wrong → a tier up. Skipped files, tests or checks → more effort or a tighter prompt.
 - **Reviewers** get fresh context and execution evidence (test output, numbers), not just the diff. Never Haiku for a verdict.

@@ -1,3 +1,12 @@
+---
+paths:
+  - "**/prisma/**"
+  - "**/*.prisma"
+  - "**/*.sql"
+  - "**/.env.example"
+  - "**/package.json"
+---
+
 # Prisma Postgres For Databases
 
 _Any project that needs a database uses Prisma as the ORM and Postgres as the engine: not sqlite, not raw SQL, not another ORM_

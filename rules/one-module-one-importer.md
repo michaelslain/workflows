@@ -1,3 +1,8 @@
+---
+paths:
+  - "**/*.{tsx,jsx,css,scss,svelte,vue}"
+---
+
 # One Module One Importer
 
 _A component's stylesheet is imported by exactly ONE component. A second importer means a missing component: extract it and import THAT, never the stylesheet_

@@ -87,7 +87,7 @@ export function remoteBranch(name: string | undefined): string {
 /** The items still open on a card, as its lines. */
 export const openItems = (items = ''): string[] => items.split('\n').filter(l => /^\s*- \[[ /]\] /.test(l))
 
-export function briefOf(p: Project, t: Card, notes: string, coordinated: string, main: string, roadmapThread: string, more: { title: string; text: string }[] = []): string {
+export function briefOf(p: Project, t: Card, notes: string, coordinated: string, main: string, roadmapThread: string, more: { title: string; text: string }[] = [], usualMinutes?: number): string {
     return [
         `# ${t.ticket}: ${t.title}`,
         '',
@@ -105,6 +105,7 @@ export function briefOf(p: Project, t: Card, notes: string, coordinated: string,
         '',
         `Roadmap thread: ${roadmapThread}`,
         `Main when this was written: ${main}`,
+        ...(usualMinutes ? [`Usual time: ${usualMinutes} minutes from start to built`] : []),
         '',
         '## The project',
         '',
@@ -332,7 +333,7 @@ function chrome(): string {
 }
 
 /** Everything below runs on this machine, in the main checkout of the project. */
-function onMachine(cmd: string, ticket: string): void {
+async function onMachine(cmd: string, ticket: string): Promise<void> {
     const p = project()
     const here = (script: string, ...a: string[]) => sh('bun', [join(import.meta.dir, script), ...a], p.repo)
     const must = (script: string, ...a: string[]) => {
@@ -369,7 +370,10 @@ function onMachine(cmd: string, ticket: string): void {
         // the index of what earlier sessions in this checkout saved: one line each
         const memory = join(homedir(), '.claude/projects', p.repo.replace(/[^A-Za-z0-9]/g, '-'), 'memory/MEMORY.md')
         if (existsSync(memory)) more.push({ title: 'What earlier sessions learned (one line each; the files behind the links are not here)', text: read(memory) })
-        writeFileSync(file, briefOf(p, card, here(notes), here(coordinated), git('rev-parse', '--short', 'FETCH_HEAD').out, thread, more))
+        // loaded here only: state.ts reads the project's config, which a cloud thread has none of
+        const { bucket, readTickets, typicalTimes } = await import('./state.ts')
+        const usual = typicalTimes(readTickets()?.[2]?.tickets ?? [])[bucket(card.mode)]?.ms
+        writeFileSync(file, briefOf(p, card, here(notes), here(coordinated), git('rev-parse', '--short', 'FETCH_HEAD').out, thread, more, usual && Math.round(usual / 60_000)))
         console.log(`brief:  ${file}`)
         console.log(`prompt: ${promptOf(ticket)}`)
         for (const f of localFiles(openItems(card.items).join('\n'))) console.log(`send:   ${f}, which an item names, with the brief`)
@@ -455,7 +459,7 @@ if (import.meta.main) {
         else if (!isTicketId(ticket ?? '')) fail(`"${ticket ?? ''}" is not a ticket id`)
         else if (cmd === 'waits') console.log(waits(ticket!))
         else if (cmd === 'report') console.log(report(ticket!))
-        else onMachine(cmd!, ticket!)
+        else await onMachine(cmd!, ticket!)
     } catch (e) {
         console.error(`cloud: ${(e as Error).message}`)
         process.exit(1)

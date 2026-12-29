@@ -1,3 +1,8 @@
+---
+paths:
+  - "**/*.{ts,tsx,js,jsx,mjs,css,scss,py,swift,rs}"
+---
+
 # Code Style And Project Structure
 
 _Formatting values, and how frontend apps get componentized: everything is a component down to text, PascalCase files with a colocated SCSS module, no `src/` wrapper_
