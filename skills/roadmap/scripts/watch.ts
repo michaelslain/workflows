@@ -19,7 +19,8 @@ import { auditFix, auditNew } from './audit.ts'
 import { isCheckDue, isOn, news, readCheck } from './improver.ts'
 import { markWatcher } from './watcher.ts'
 import { newlySlow, slowTickets } from './slow.ts'
-import { readAgents, readMq, readTickets, REPO, typicalTimes } from './state.ts'
+import { tidyHourly } from './temps.ts'
+import { PROJECT, readAgents, readMq, readTickets, REPO, typicalTimes } from './state.ts'
 
 const TICK_MS = Number(process.env.WATCH_TICK_MS ?? 5000)
 const CHECK_MS = Number(process.env.WATCH_CHECK_MS ?? 2 * 60_000)
@@ -68,6 +69,7 @@ export function look(slow: () => string[] = slowLines): { wake: string[]; fixed:
     const todo = done.filter(l => l.includes(' // do: '))
     // the hourly workflow improver: a script decides whether a model has to look
     if (improves && isCheckDue(readCheck(REPO), Date.now())) spawnSync('bun', [`${import.meta.dir}/retro.ts`, 'hourly'], { cwd: REPO, timeout: 60_000 })
+    tidyHourly(REPO, PROJECT.testTemp)
     return { wake: [...todo, ...auditNew(), ...slow()], fixed: [...done.filter(l => !todo.includes(l)), ...news(REPO)] }
 }
 

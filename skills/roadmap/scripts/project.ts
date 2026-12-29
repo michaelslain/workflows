@@ -117,6 +117,8 @@ export type Project = {
     // words that belong to this project alone (an env prefix, a script name, a port), which the leak
     // check refuses in the engine on top of the paths and commands above
     own: string[]
+    // how the names of the folders its tests make in the temp folder start; temps.ts removes old empty ones
+    testTemp: string[]
 }
 
 function designOf(file: string, repo: string, d?: Partial<Design> | null): Design | null {
@@ -171,6 +173,7 @@ function load(file: string): Project {
         notes: overlayFile(slug, 'project.md'),
         docs: docsOf(slug),
         own: raw.own ?? [],
+        testTemp: raw.testTemp ?? [],
         closeIssues: raw.closeIssues === true,
     }
 }
@@ -282,7 +285,7 @@ function check(p: Project): string[] {
 
 // what a config key means when a project.json leaves it out; sync writes these, load() applies the same
 const CONFIG_DEFAULTS: Record<string, unknown> = {
-    prefix: 'T', mode: 'local', cloud: null, tickets: 'local', cloudEnvironment: null, push: true, closeIssues: false, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [], heavy: [], testApp: [],
+    prefix: 'T', mode: 'local', cloud: null, tickets: 'local', cloudEnvironment: null, push: true, closeIssues: false, pushTestLabel: null, mergeGate: null, design: null, cli: ['bismuth'], testLock: null, own: [], heavy: [], testApp: [], testTemp: [],
 }
 const sections = (md: string): string[] => [...md.matchAll(/^## (.+)$/gm)].map(m => m[1].trim())
 

@@ -92,7 +92,8 @@ value from this repo. A change to the shared system itself goes through `/workfl
        "cli": ["bismuth"],
        "testLock": null,
        "heavy": [],
-       "testApp": []
+       "testApp": [],
+       "testTemp": []
    }
    ```
    `design` is `null` for a repo with no UI or no design skill. `read` is what a ticket's session reads
@@ -118,6 +119,8 @@ value from this repo. A change to the shared system itself goes through `/workfl
    sweep over every story, a production build): a hook refuses one that is not run through `heavy.ts`.
    `testApp` lists those that start the repo's own desktop app (the built binary, its dev command): a hook refuses
    one, also inside a shell script, that does not start it through `hidden.ts`, which kills the app once it can be seen.
+   `testTemp` lists how the names of the folders the repo's tests make in the temp folder start (names nothing
+   else uses): the watcher removes the empty ones once they are a week old.
    `own` lists words only this project has (an env-variable prefix, a gate's script name), which
    `project.ts leaks` then refuses in the engine.
    `mergeGate` lets `land.ts` land a branch in one command; leave it out when the merge verify has no
