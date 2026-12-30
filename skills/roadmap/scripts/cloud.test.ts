@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, notOnGitHub, openItems, ownTranscript, remoteBranch, reviewProblem, slugOf, unnamed, unpublished, withinBrief } from './cloud.ts'
+import { briefOf, claimOf, designIn, thereOf, followUps, localFiles, named, notOnGitHub, notRunProblem, openItems, ownTranscript, remoteBranch, reviewProblem, slugOf, stagesLine, stagesOf, unnamed, unpublished, withinBrief } from './cloud.ts'
 import { cloudBlockers, type Project } from './project.ts'
 import { unread } from './uiChange.ts'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -94,6 +94,19 @@ test('a report says who read the last fixes, and one left unread needs its reaso
         expect(reviewProblem(u, '--verified')).toContain('--unread-ok')
         expect(reviewProblem(u, 'a comment only')).toBeNull()
     }
+})
+
+test('a report names the test files that did not run in the container, or says none', () => {
+    for (const vague of [undefined, '', '--findings', 'all pass', 'not run here: macOS and Windows', 'not run here: Mac-only tests', 'Not run: macOS, a real agent', 'not run here: 1 test in core/test/mods that skips itself', 'not run here: as in the first report', 'not run here: none of the Mac ones']) expect(notRunProblem(vague)).toContain('not run here: <test files>')
+    for (const said of ['all pass; not run here: none', 'not run here: none.', 'ok. Not run here: core/test/shell.test.ts (15 sandbox tests), no real agent', 'not run here: tests/test_paths.py', 'not run here: pkg/files_test.go']) expect(notRunProblem(said)).toBeNull()
+})
+
+test('stage times travel in the report as the lines a run file holds', () => {
+    const kept = 'stage: 1798590000 plan\nstage: 1798591000 build\n'
+    expect(stagesLine('')).toEqual([])
+    expect(stagesOf(['cloud D1: built', ...stagesLine(kept), 'Roadmap:none'].join('\n'))).toEqual(kept.trim().split('\n'))
+    expect(stagesOf('cloud D1: built\nRoadmap:none')).toEqual([])
+    expect(stagesOf('Stages:   1798590000 plan, $(rm x), 12 build')).toEqual(['stage: 1798590000 plan'])
 })
 
 test('a workflow file changed here and not published is named, on the machine that publishes', () => {

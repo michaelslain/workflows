@@ -10,6 +10,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { awaySpans, merge, workedIn } from './away.ts'
+import { efficiency, efficiencyNow, readReadings } from '../../coordinated-roadmap/scripts/usage.ts'
 import { PROJECT, REPO, awayOf, bucket, lessWork, median, readTickets, sid, turnSpans, waitsIn, type Ticket } from './state.ts'
 
 const MIN = 60_000
@@ -130,10 +131,22 @@ const rows = landed.map(t => {
 })
 if (!rows.length) process.exit(0)
 
+// how much the usage bought: this period's when it used enough to tell, and the last seven days beside the seven before
+const landedAt = cols.flatMap(c => c.tickets).flatMap(t => (t.landedAt ? [Date.parse(t.landedAt)] : []))
+const readings = readReadings()
+const period = efficiency(landedAt, readings, since, Date.now())
+const week = efficiencyNow(landedAt, readings, Date.now())
+const usageLine =
+    [
+        period && `${period.perPoint} in this period (${period.landed} on ${period.points}%)`,
+        week && `${week.perPoint} over the last 7 days${week.before === null ? '' : `, ${week.before} over the 7 before`}`,
+    ].filter(Boolean).join('; ')
+
 const hoursOn = workedIn(since, Date.now(), awaySpans()) / 3_600_000
 const out = [
-    `## ${PROJECT.name}: ${rows.length} tickets landed since ${new Date(since).toISOString().slice(0, 16)}Z, ${(rows.length / Math.max(hoursOn, 0.1)).toFixed(1)} an hour the computer was on`,
+    `## ${PROJECT.name}: ${rows.length} tickets landed since ${new Date(since).toISOString().slice(0, 16)}Z${usageLine ? '' : `, ${(rows.length / Math.max(hoursOn, 0.1)).toFixed(1)} an hour the computer was on`}`,
     '',
+    ...(usageLine ? [`**Tickets landed per 1% of the week's usage: ${usageLine}.** The usage is everything the user does with Claude, not this Roadmap alone.`, ''] : []),
     'Minutes leave out time away and time waiting for the user. Tokens: new input (cache writes included) / cache reads / output.',
     '',
     '| ticket | mode | worked min | waited for user min | test runs | held min | waited in line min | code reviews | reviewer agents | tokens |',

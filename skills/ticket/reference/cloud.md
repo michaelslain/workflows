@@ -24,7 +24,9 @@ them. This session builds, tests what it can, pushes its branch and reports.
    (`/tmp/workflows/skills/design-system/SKILL.md`) among them. From then on that skill decides how the UI is designed.
    A thing the app already shows somewhere (a settings file, a list, a menu) is shown with that same component.
 6. The roadmap thread claims the ticket. `tk`, `mq`, `mk-worktree`, `finish.ts`, `land.ts` and `project.ts` need
-   the Roadmap and are never run here; a step that calls one is left out or is a message below.
+   the Roadmap and are never run here; a step that calls one is left out or is a message below. For `tk stage`, run
+   `bun /tmp/workflows/skills/roadmap/scripts/cloud.ts stage T<n> <stage>` from the clone's root as each stage starts, `repeat` when a
+   branch comes back: it sends nothing, and `report` carries the times.
 
 ## What tells the roadmap thread
 
@@ -60,8 +62,9 @@ from these, so each is sent when it becomes true, and nothing else is:
   runner's often is, while on a person's computer the programs a test starts use local time. A change that writes or compares dates → run its tests
   once more in a zone where it is another day, `TZ` unset, then set the zone back: `[ $(date -u +%H) -lt 12 ] && z=GMT+12 || z=GMT-14;
   ln -sfn /usr/share/zoneinfo/Etc/$z /etc/localtime`, and after the tests `ln -sfn /usr/share/zoneinfo/Etc/UTC /etc/localtime`. A test that skips itself here (only on
-  a Mac, not as root, a program that is missing) has not passed: read it against the change, its fixtures included, and end
-  `--verified` with `not run here: <test files>`. The roadmap thread runs those first.
+  a Mac, not as root, a program that is missing) or is in a slow suite the landing's gate leaves to the push has not passed. Find
+  those that check what this branch changes, also in files it did not edit, read each against the change, its fixtures included, and end
+  `--verified` with `not run here: <test files>`, or `none`; `report` refuses words such as "macOS". The roadmap thread runs those first.
 - **A test never starts the real app or agent a feature launches, puts a notification or window on the screen, or writes
   under the real home folder**: use a stub on its path and a temporary home. It stops every process it starts, in its cleanup, so also when it fails: `report` refuses while one
   runs on. What is not installed here may be on the user's computer, where the landing's tests would start it.

@@ -11,7 +11,7 @@ import { readAsks } from './asks.ts'
 import { busy, tree } from '../../roadmap/scripts/tree.ts'
 import { readFont, readPanels } from './panels.ts'
 import { readJobs } from './jobs.ts'
-import { pace, readReadings, usageStop } from './usage.ts'
+import { efficiencyNow, pace, readReadings, usageStop } from './usage.ts'
 import { join } from 'node:path'
 import { isCloud,
     PROJECT, allDone, askLinks, landedPerHour, linksFor, pausedUntil, progressOf, queueSlots, readAgents, readMachine, readMq, readTickets, short, splitQueued, startOf, turnTimes, typicalTimes, waitsOn,
@@ -83,6 +83,8 @@ const data = {
         .filter(t => t.landedAt && now - Date.parse(t.landedAt) < 24 * 60 * MIN)
         .sort((a, b) => Date.parse(b.landedAt!) - Date.parse(a.landedAt!))
         .map(t => ({ ...brief(t), at: Date.parse(t.landedAt!) })),
+    // the page shows tickets per 1% of the week's usage, and tickets an hour only where no usage is recorded
+    perPoint: efficiencyNow(landed.flatMap(t => (t.landedAt ? [Date.parse(t.landedAt)] : [])), readReadings(), now),
     perHour: landedPerHour(landed, now),
     turns: turnTimes([...running, ...landed], now),
     usage: (() => {

@@ -202,7 +202,8 @@ export function mediansOf(landed: { mode: string; worked: number; stages: StageT
     for (const stage of new Set(landed.flatMap(t => t.stages.map(s => s.stage)))) {
         const of = landed.flatMap(t => t.stages.filter(s => s.stage === stage))
         put(`minutes-${stage}`, of.map(s => s.minutes))
-        put(`tokens-${stage}`, of.map(s => s.tokens))
+        // a ticket built in the cloud has stage times and no transcript here: its tokens are unknown, not 0
+        put(`tokens-${stage}`, of.map(s => s.tokens).filter(n => n > 0))
     }
     put('minutes-landing', landed.flatMap(t => (t.landing == null ? [] : [t.landing])))
     return out

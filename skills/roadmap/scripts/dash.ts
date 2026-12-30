@@ -14,6 +14,7 @@
 import { spawnSync } from 'node:child_process'
 import { refreshAway } from './away.ts'
 import { busy, draw as drawTree, tree } from './tree.ts'
+import { efficiencyNow, readReadings } from '../../coordinated-roadmap/scripts/usage.ts'
 import {
     PROJECT, REPO, allDone, askLinks, landedPerHour, linksFor, pausedUntil, progressOf, queueSlots, readAgents, readMachine, readMq, readTickets, roadmapSessionId, sid, splitQueued, typicalTimes, waitsOn,
     type Agent, type Mq, type Ticket, type Typical,
@@ -56,8 +57,10 @@ function frame(cols: Ticket[][] | null, mq: Mq | null, agents: Agent[], typical:
 
     // tickets
     const [queued = [], running = [], landed = []] = cols ?? []
-    const rate = cols && landedPerHour(landed, now)
-    if (rate !== null) out[0] += dim(`   ${rate} landed an hour`)
+    const per = cols && efficiencyNow(landed.flatMap(t => (t.landedAt ? [Date.parse(t.landedAt)] : [])), readReadings(), now)
+    const rate = cols && !per ? landedPerHour(landed, now) : null
+    if (per) out[0] += dim(`   ${per.perPoint} tickets per 1% of usage${per.before === null ? '' : `, ${per.before} a week ago`}`)
+    else if (rate !== null) out[0] += dim(`   ${rate} landed an hour`)
     if (!cols) out.push(label('tickets') + red("can't read the Roadmap"))
     else {
         const { asks, backBurner, waiting, ready } = splitQueued(queued)

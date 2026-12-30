@@ -65,6 +65,40 @@ export function buildingNow(): number {
     return cols[1].tickets.filter(t => !t.branch || !(pausedUntil(t.branch) || waitsFor(t.branch) || runFinished(t.branch))).length
 }
 
+// a reading is a whole percent, so under this many points the rounding alone moves the figure by a tenth or more
+const MIN_POINTS = 10
+const WEEK_MS = 7 * 24 * H
+export type Efficiency = { perPoint: number; landed: number; points: number }
+
+/** Points of the weekly limit used up to `t`, counted on through the resets. */
+function usedUpTo(readings: Reading[], t: number): number {
+    let sum = 0
+    let last: Reading | null = null
+    for (const r of readings) {
+        if (r.at > t) break
+        if (last) sum += r.resetsAt === last.resetsAt ? Math.max(0, r.pct - last.pct) : r.pct
+        last = r
+    }
+    return sum
+}
+
+/** Tickets landed per 1% of the week's usage between two moments, two decimals. The limit is one for everything the
+ *  user does with Claude, their chats and other projects included. null when the readings do not reach back to
+ *  `from`, or too little was used to tell. */
+export function efficiency(landedAt: number[], readings: Reading[], from: number, to: number): Efficiency | null {
+    const sorted = [...readings].sort((a, b) => a.at - b.at)
+    if (!sorted.length || sorted[0].at > from) return null
+    const points = usedUpTo(sorted, to) - usedUpTo(sorted, from)
+    const landed = landedAt.filter(t => t > from && t <= to).length
+    return points < MIN_POINTS ? null : { perPoint: Math.round((100 * landed) / points) / 100, landed, points }
+}
+
+/** The last seven days and the seven days that ended a week ago: a week holds enough points for a steady figure. */
+export function efficiencyNow(landedAt: number[], readings: Reading[], now: number) {
+    const last = efficiency(landedAt, readings, now - WEEK_MS, now)
+    return last && { ...last, before: efficiency(landedAt, readings, now - 2 * WEEK_MS, now - WEEK_MS)?.perPoint ?? null }
+}
+
 export type Pace = {
     pct: number
     resetsAt: string

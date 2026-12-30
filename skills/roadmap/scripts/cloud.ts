@@ -27,9 +27,12 @@
 //                                               before the post
 //   cloud.ts report T<n> --brief <the brief> [the flags of ui] [--not-done "2 3"] [--dropped "5: <their words>"]
 //               --review "<who read the last fixes>" [--unread-ok "<why what nobody read is harmless>"]
-//               [--verified "<what was tried and what it showed>"] [--findings <faults the reviews found and you fixed>]
+//               --verified "<what was tried and what it showed>; not run here: <test files, or none>"
+//               [--findings <faults the reviews found and you fixed>]
 //                                           the message that says the ticket is built, for the roadmap thread;
-//                                               refuses UI that `ui` refuses, a last fix no reviewer read, and tests that left processes running
+//                                               refuses UI that `ui` refuses, a last fix no reviewer read, tests not run
+//                                               here that it does not name, and tests that left processes running
+//   cloud.ts stage T<n> <stage>                 a stage starts now: kept in the clone, sent with `report`
 //   cloud.ts chrome                             put a launcher for the container's Chromium where tools look for
 //                                               Chrome, and print its path for CHROME
 import { spawnSync } from 'node:child_process'
@@ -278,6 +281,32 @@ export function reviewProblem(review: string | undefined, unreadOk: string | und
     return '--review names something no reviewer read. When it changes what is saved, moved or deleted, or who may read or write it, have one reviewer read that diff, then report again. When it changes none of those, add --unread-ok "<why>"'
 }
 
+/** Why what `--verified` says about tests that did not run in the container keeps the branch from being reported, or
+ *  null. The landing machine runs the named files first; "macOS not run" names none, and a full gate or a push finds them. */
+export function notRunProblem(verified: string | undefined): string | null {
+    const said = verified?.match(/not run here:\s*([\s\S]+)$/i)?.[1] ?? ''
+    if (/^none\s*([.;]|$)/i.test(said) || /[\w@./-]*(test|spec)[\w./-]*\.\w+/i.test(said)) return null
+    return 'end --verified with "not run here: <test files>": each test file that checks something this branch changes and skips itself here, or is in a slow suite the landing\'s gate leaves to the push, also one the branch did not edit. The user\'s computer runs those before the landing. No such file: "not run here: none"'
+}
+
+const STAGES = ['start', 'checks', 'brainstorm', 'plan', 'build', 'review', 'repeat', 'finish']
+/** Where a cloud thread's clone keeps when each stage started, as the run file's own lines. */
+const stageFile = (dir: string) => join(dir, '.claude/stages.txt')
+function noteStage(stage: string): string {
+    if (!STAGES.includes(stage)) fail(`stage is one of ${STAGES.join(', ')}`)
+    mkdirSync(join(process.cwd(), '.claude'), { recursive: true })
+    appendFileSync(stageFile(process.cwd()), `stage: ${Math.floor(Date.now() / 1000)} ${stage}\n`)
+    return `stage: ${stage}`
+}
+/** The stage lines of a clone as one line of its report, or none. */
+export const stagesLine = (text: string): string[] => {
+    const marks = [...text.matchAll(/^stage: (\d+ \w+)$/gm)].map(m => m[1])
+    return marks.length ? [`Stages:   ${marks.join(', ')}`] : []
+}
+/** The stage lines a report carries, as the run file on this machine holds them. */
+export const stagesOf = (report: string): string[] =>
+    (report.match(/^\s*Stages:(.*)$/m)?.[1] ?? '').split(',').map(s => s.trim()).filter(s => /^\d{10} [a-z]+$/.test(s)).map(s => `stage: ${s}`)
+
 /** The temp folder reference/cloud.md has the tests use. */
 const TEST_TEMP = '/tmp/t-real'
 
@@ -299,6 +328,8 @@ function report(ticket: string): string {
     const [review, unreadOk] = [flag('review'), flag('unread-ok')]
     const unreviewed = reviewProblem(review, unreadOk)
     if (unreviewed) fail(unreviewed)
+    const notRun = notRunProblem(flag('verified'))
+    if (notRun) fail(notRun)
     // on the user's computer, where the landing's tests run, what a test never stops runs on for weeks
     const left = runningIn(TEST_TEMP)
     if (left.length) fail(`the tests left ${left.length} processes running: ${left.slice(0, 5).map(show).join(' | ')}. A test this branch adds or changes: make it stop what it starts, also when it fails. Another test: write it as a follow-up. Then kill ${left.map(p => p.pid).join(' ')} and report again`)
@@ -313,8 +344,9 @@ function report(ticket: string): string {
         `Merge:    ${dry.ok ? 'clean against main' : `conflicts with main in ${files.join(', ')}`} (${ahead} commits ahead)`,
         `Ticket:   ${[ticket, notDone ? `items ${notDone} not done` : 'all items done', dropped && `item ${dropped.replace(/^(\d+):\s*/, '$1 dropped by the user: "')}"`].filter(Boolean).join(', ')}`,
         `Review:   ${review}${unreadOk ? ` (harmless unread: ${unreadOk})` : ''}`,
-        `Verified: ${flag('verified') ?? 'not said'}`,
+        `Verified: ${flag('verified')}`,
         ...(flag('findings') ? [`Findings: ${flag('findings')}`] : []),
+        ...stagesLine(existsSync(stageFile(process.cwd())) ? readFileSync(stageFile(process.cwd()), 'utf8') : ''),
         `Roadmap:${todo.length ? todo.join('\n          ') : 'none'}`,
     ].join('\n')
 }
@@ -446,6 +478,14 @@ async function onMachine(cmd: string, ticket: string): Promise<void> {
     // one line for each report: more than one is a ticket that was sent back. For comparing models and sizes
     const findings = Number(text.match(/^Findings:\s*(\d+)/m)?.[1] ?? NaN)
     appendFileSync(join(p.repo, '.claude/coord/cloud/built.jsonl'), `${JSON.stringify({ at: Date.now(), ticket, model: card.model ?? null, tip, findings: Number.isNaN(findings) ? null : findings })}\n`)
+    // its stage times go where retro.ts reads a local ticket's, then `queued`, so the wait to land is no stage's work
+    const runFile = join(p.repo, '.claude/bust', `${local}.md`)
+    const had = existsSync(runFile) ? readFileSync(runFile, 'utf8') : ''
+    const stages = stagesOf(text).filter(l => !had.split('\n').includes(l))
+    if (stages.length) {
+        mkdirSync(dirname(runFile), { recursive: true })
+        appendFileSync(runFile, `${had && !had.endsWith('\n') ? '\n' : ''}${[...stages, `stage: ${Math.floor(Date.now() / 1000)} queued`].join('\n')}\n`)
+    }
     must('tk.ts', 'built', ticket)
     console.log(must('mq.ts', 'add', '--branch', local, '--worktree', wt ?? 'none (built in the cloud)', '--from', `the coordinator, for ${ticket} in a cloud thread`, '--report-file', file, ...(args.includes('--priority') ? ['--priority'] : [])))
 }
@@ -453,7 +493,7 @@ async function onMachine(cmd: string, ticket: string): Promise<void> {
 if (import.meta.main) {
     const [cmd, ticket] = args
     try {
-        if (!['brief', 'claim', 'take', 'try', 'clean', 'ui', 'waits', 'report', 'chrome'].includes(cmd ?? '')) fail('commands: brief, claim, take, try, clean (on this machine), ui, waits, report, chrome (in the cloud thread)')
+        if (!['brief', 'claim', 'take', 'try', 'clean', 'ui', 'waits', 'report', 'stage', 'chrome'].includes(cmd ?? '')) fail('commands: brief, claim, take, try, clean (on this machine), ui, waits, report, stage, chrome (in the cloud thread)')
         if (cmd === 'chrome') console.log(chrome())
         else if (cmd === 'ui') {
             const why = uiProblem()
@@ -463,6 +503,7 @@ if (import.meta.main) {
         else if (!isTicketId(ticket ?? '')) fail(`"${ticket ?? ''}" is not a ticket id`)
         else if (cmd === 'waits') console.log(waits(ticket!))
         else if (cmd === 'report') console.log(report(ticket!))
+        else if (cmd === 'stage') console.log(noteStage(args[2] ?? ''))
         else await onMachine(cmd!, ticket!)
     } catch (e) {
         console.error(`cloud: ${(e as Error).message}`)

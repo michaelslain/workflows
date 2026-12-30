@@ -66,14 +66,14 @@ body{container-type:inline-size}
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay"]}</script>
 </head><body><main>
 <header><div><h1 id="head">Loading the roadmap…</h1>
-<p id="sub"></p></div><p id="rate" title="Tickets landed in the last day, per hour the Mac was on" hidden></p><p id="turn" title="A turn is how long a ticket works before it comes back to you: from its start or your answer to its next wait or its landing. The last turn, and the average of the turns that ended in the last day, counting only time the Mac was on" hidden></p></header>
+<p id="sub"></p></div><p id="rate" hidden></p><p id="turn" title="A turn is how long a ticket works before it comes back to you: from its start or your answer to its next wait or its landing. The last turn, and the average of the turns that ended in the last day, counting only time the Mac was on" hidden></p></header>
 <p id="stale" hidden></p>
 <div id="pc" hidden></div>
 <p id="use" hidden></p>
 <div id="body"></div>
 </main><script>{
 const $=id=>document.getElementById(id), MIN=60000, STALE=12*MIN
-const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null){const p=String(text).split('**');if(p.length<3)e.textContent=text;else p.forEach((x,i)=>e.append(i%2?el('b','',x):x))}return e}
 const dur=ms=>{const m=Math.max(0,Math.round(ms/MIN));return m<60?m+'m':Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'}
 const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
 const plural=(n,w)=>n+' '+w+(n===1?'':'s')
@@ -121,7 +121,7 @@ function draw(){
   const d=doc.data,now=Date.now(),tryIt=d.building.filter(t=>t.kind==='built'),set=t=>t.kind==='paused'&&!LANDS.test(t.until||''),aside=d.building.filter(set),busy=d.building.filter(t=>t.kind!=='built'&&!set(t)).sort((a,b)=>(a.kind==='paused')-(b.kind==='paused')),asks=d.asks??[],outside=d.outside??[],you=tryIt.length+asks.length+outside.filter(a=>!a.held).length
   $('head').textContent=you?plural(you,'ticket')+' waiting for you':busy.length?plural(busy.length,'ticket')+' being built':'Nothing being built'
   $('sub').textContent=(d.done?'everything lands '+(d.done.late?'no sooner than ':'around ')+clock(d.done.at)+' // ':'')+d.ready.length+' ready'
-  const big=t=>{const b=el('b','',t);b.dataset.heading='';return b};$('rate').hidden=d.perHour==null;$('rate').replaceChildren(big(d.perHour),'tickets an hour');{const m=n=>n<60?n+' min':Math.floor(n/60)+'h '+n%60+'m',u=d.turns;$('turn').hidden=!u;if(u)$('turn').replaceChildren(big(m(u.last.minutes)),u.last.ticket+"'s last turn // average "+m(u.average))}
+  const big=t=>{const b=el('b','',t);b.dataset.heading='';return b};{const e=d.perPoint,r=$('rate');r.hidden=!e&&d.perHour==null;if(e){r.title='Tickets landed in the last 7 days per 1% of the weekly usage limit: '+e.landed+' on '+e.points+'%. A full week of usage at this rate lands about '+Math.round(e.perPoint*100)+'. The usage counts everything you do with Claude';r.replaceChildren(big(e.perPoint.toFixed(1)),'tickets per 1% of usage',...(e.before==null?[]:[el('br'),e.before.toFixed(1)+' a week ago']))}else{r.title='Tickets landed in the last day, per hour the Mac was on';r.replaceChildren(big(d.perHour),'tickets an hour')}}{const m=n=>n<60?n+' min':Math.floor(n/60)+'h '+n%60+'m',u=d.turns;$('turn').hidden=!u;if(u)$('turn').replaceChildren(big(m(u.last.minutes)),u.last.ticket+"'s last turn // average "+m(u.average))}
   const old=now-doc.at>STALE;$('stale').hidden=!old
   $('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
   const c=d.computer;$('pc').hidden=!c

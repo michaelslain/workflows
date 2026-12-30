@@ -50,6 +50,8 @@ test('medians need three tickets, and the deep review is due after three runs wi
     const t = (worked: number) => ({ mode: 'default', worked, stages: [{ stage: 'build', minutes: worked / 2, tokens: 1000 }] })
     expect(mediansOf([t(10), t(20)])).toEqual({})
     expect(mediansOf([t(10), t(20), t(30)])).toEqual({ 'worked-default': 20, 'minutes-build': 10, 'tokens-build': 1000 })
+    const cloud = { mode: 'default', worked: 40, stages: [{ stage: 'build', minutes: 20, tokens: 0 }] }
+    expect(mediansOf([t(10), t(20), t(30), cloud, cloud])['tokens-build']).toBe(1000)
     expect(deepDue([30, 30, 31, 31])).toBe(true)
     expect(deepDue([30, 30, 29, 30])).toBe(false)
     expect(deepDue([30, 31, 32])).toBe(false)
