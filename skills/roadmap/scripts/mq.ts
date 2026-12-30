@@ -609,6 +609,9 @@ function printStatus(q: Queue, branch?: string) {
             const done = timed && over > 0 ? `overdue by ~${fmtDur(over)}` : `done ${when(pl.merging.endsAt)}`
             lines.push(`merging: ${[pl.merging.e.branch, ...(pl.merging.e.with ?? [])].join(' + ')} (since ${fmtClock(pl.merging.e.startedAt!)}), ${done}`)
         }
+        // two or more that wait are one landing with one test run (the roadmap skill's loop, step 3)
+        const together = pl.queued.map(x => x.e.branch).filter(b => !inGroup(q, b) && allowed(q, b)).slice(0, 4)
+        if (together.length > 1 && !q.fixingMain) lines.push(`next:    one landing for ${together.length}, one test run: land.ts ${together.join(' ')}`)
         pl.queued.forEach((x, i) =>
             lines.push(
                 `#${i + (pl.merging ? 2 : 1)}:      ${x.e.branch}${x.e.priority ? ' (priority)' : ''} from ${x.e.from}, lands ${when(x.endsAt)}`,

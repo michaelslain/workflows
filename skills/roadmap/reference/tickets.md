@@ -102,6 +102,7 @@ names, not a transcript of it, and take exactly the items they name.
    sorter never rewords a line after this step.
 2. Dispatch ONE agent, `effort: "high"`: `model: "sonnet"` for up to ten new items, `model: "opus"` for
    more, for a re-sort of the whole queue, and for an answer `tk apply` refused twice. It gets the sorter prompt below, the new items, the output of `tk list --json`,
+   the `repeat:` lines of `tk check`,
    and the notes' `## Ranking` and `## Sorter reads` sections pasted in. It stays an agent even
    when this session is Opus at high effort: measuring the ranking evidence can read a week of
    history and logs, which would otherwise fill the long-lived roadmap session's context, and the
@@ -111,6 +112,11 @@ names, not a transcript of it, and take exactly the items they name.
    longer queued (a `/ticket` session claimed it meanwhile), a ticket is named twice, any item of any queued
    ticket is missing from the answer, or a new item is reworded, merged, dropped or placed twice.
    On a refusal, send it back to the sorter with a fresh `tk list --json` until the answer applies.
+   **Pairs under `same` are yours to settle**, not the sorter's: `apply` refuses until each one carries `merge`. Read both
+   items whole. They ask for the same thing → `"merge":"<one line that says both>"`, with every specific and source of
+   either; the kept item takes that line and the other is marked dropped on its ticket. They do not → `"merge":false`,
+   and the pair is never named again. A `repeat:` line `apply` prints at the end is a pair the sorter missed: the
+   next sort gets these lines and names it, so re-sort now only when one of the two is about to start.
 4. Reply with `tk list`'s queued tickets and what `apply` printed.
 
 **The sorter prompt** (fill in the project's name, the items, the list, the notes' Ranking and
@@ -132,7 +138,11 @@ session builds on one branch through /ticket. Current Roadmap (JSON): <tk list -
    Items that name the same idea, `(idea: <name>)`, are the parts of one thing: keep them in the order their text
    gives, one ticket a part or neighbours together, the later ones "after" the earlier.
    A new item that a queued or in-progress ticket already holds is not placed: list it under
-   "already" with that ticket. A queued ticket that touches the same part of the app as an
+   "already" with that ticket. Two open items that ask for the same thing are listed under "same", the fuller one as
+   "keep" and the other as "drop": two queued items, or a queued one ("drop") and one of an in-progress ticket ("keep").
+   Look for an item written again in other words or with more to it, and for one that says it replaces another. The
+   `repeat:` lines are pairs that share words: judge each by what it asks for. Related items that each need their own
+   work are not the same. Both items of a pair still stand in "queued". A queued ticket that touches the same part of the app as an
    in-progress ticket carries "after":"T<n>" for that ticket. Never reword, merge or drop an item.
 2. Rank all the queued tickets, whatever their `state`, highest priority first, by this project's ranking rule:
    <the notes' Ranking section>
@@ -172,6 +182,7 @@ session builds on one branch through /ticket. Current Roadmap (JSON): <tk list -
      "mode":"default" | "deep" | "deep inf","after":"T<n>" (only when step 1 says so),
      "local":"<why>" (only when step 3 says so),"model":"sonnet" | "opus" (only when step 3 says so)}, …],
     "already":[{"item":"<item text>","ticket":"T5"}, …],
+    "same":[{"keep":"<item text>","drop":"<item text>"}, …],
     "conflicts":[{"ticket":"T5","ruling":"<memory name>: <why, one line>"}, …]}
    It lists EVERY queued ticket, in priority order. A queued ticket you leave out is deleted, so
    leave one out only when all its items moved into other tickets. Keep every item's text exactly,
@@ -284,7 +295,8 @@ for it. `~/.claude/skills/ticket/SKILL.md` holds the client side in full.
   ranking rule, so the next re-sort puts the card where the rule ranks it. Its column is kept: a card dragged to `back burner` is paused, and one dragged to
   `ready` can start, unless its `after` ticket is still being built.
 - **Checks.** `tk check` (also printed by `tk list`) names impossible states: two cards with one
-  id, `in progress` with no session, `landed` with no sha, a queued ticket that still names a session, a column `tk` does not know, two `in progress` tickets on one branch. It also prints the `resort:` lines. With `--json`,
+  id, `in progress` with no session, `landed` with no sha, a queued ticket that still names a session, a column `tk` does not know, two `in progress` tickets on one branch. It also prints the `resort:` lines, and a `repeat:` line for two open items that say nearly
+  the same or one that says it replaces an item still open, which the next sort settles (`same`, above). With `--json`,
   `tk list` prints these lines to stderr so its stdout stays one JSON document.
   `tk` never repairs one on its own.
 - **Which project.** `scripts/project.ts` resolves it: `TK_PROJECT=<slug>`, else `TK_REPO`'s

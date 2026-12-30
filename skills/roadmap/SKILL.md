@@ -153,7 +153,9 @@ exits, or a subagent reports. Never while paused.
    `reference/landing.md`'s order rules (pairwise `git merge-tree` dry runs,
    refactors first, renames last, smallest first); with no overlap, the listed order. **Two or more
    queued → land them as a group**, up to four, in that order: one gate tests them together
-   (`reference/landing.md`, "A group"). Say the pick in one line and keep going.
+   (`reference/landing.md`, "A group"; `mq status` prints the command as `next:`). Told to land one at a time to
+   keep the computer quiet, still land the group: it is one test run. A branch that needs a check on this machine
+   first joins the next group. Say the pick in one line and keep going.
 4. **Land it with one command:** `bun ~/.claude/skills/roadmap/scripts/land.ts <branch> [<branch> …]
    [--subject "<one line for the whole branch>"]`, one `--subject` per branch in the same order, run
    in the background. It does this step and step 5's Landed
@@ -419,6 +421,10 @@ pushes go on meanwhile. Still red:
    The loop lands anything that queued meanwhile, then pushes, and that push runs the full suite on the fix.
 
 ## STOP
+
+**Asked in other words to stop or quiet the work on this computer**, with neither `STOP` nor the landings named: stop
+this machine's tickets (`tk pause T<n> --until "<what the user said lifts it>"`), sweeps, captures and story servers, and
+start none. Finished branches still land and main is still pushed, one test run at a time. Say so in one line, and that `STOP` holds those too.
 
 When the user writes `STOP` in this session, pause everything and save it:
 

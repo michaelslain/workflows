@@ -13,6 +13,8 @@
 //                                            `resort:` lines: queued order differs from the last sort,
 //                                            last sort older than 24 h (non-fatal, never change the exit code;
 //                                            tk list prints them too)
+//                                            and `repeat:` lines: two open items that say nearly the same,
+//                                            or one that says it replaces an item still open (non-fatal too)
 //   tk show T<n> [--json]                    one ticket, its items numbered (the --keep-open/--dropped numbers)
 //   tk next <N>                              one `/ticket T<n>` line each for the top N unclaimed tickets; a
 //                                            ticket whose `after` ticket is still in progress is skipped
@@ -119,6 +121,10 @@
 //                                            "local":"<why it needs this machine>"?, "model":"sonnet" | "opus"? (left out: the mark stays)}],
 //                                            "conflicts":[{"ticket":"T<n>","ruling":"<memory>: <why>"}]?: those
 //                                            tickets go to question (tk ask)"already":[{"item","ticket":"T<n>"}]}.
+//                                            "same":[{"keep":"<item>","drop":"<item>"}]?: two items that say the
+//                                            same; refused until each pair carries "merge":"<the one line that says
+//                                            both>" (the kept item takes it, the other is marked dropped) or
+//                                            "merge":false (not the same: never named again).
 //                                            Refused whole (nothing written) when a new item is not in the
 //                                            answer exactly once (queued items + already), any item appears
 //                                            twice, an `already` ticket is not queued or in progress, or an
@@ -134,6 +140,7 @@ import { helpIfAsked } from './help.ts'
 import { withFileLock } from './lock.ts'
 import { changesMarkup, drawnBoxes, lookProblem, uiFiles, unread } from './uiChange.ts'
 import { notesFor } from './idea.ts'
+import { alike, pairKey, replaced, type Item } from './repeats.ts'
 import { COLUMNS, isTicketId, project, QUEUED, ticketIdsIn, ticketNum, type Queued } from './project.ts'
 
 helpIfAsked(import.meta.path)
@@ -164,6 +171,8 @@ const COORD = join(REPO, '.claude/coord')
 const LOCK = join(COORD, 'roadmap.lock')
 const NEXT_ID = join(COORD, 'roadmap-next-id')
 const SORTED = join(COORD, 'roadmap-sorted.json')
+// pairs of items a sort named as the same and this session ruled are not, one pairKey each
+const DIFFER = join(COORD, 'roadmap-differ.json')
 const TICKETS = join(REPO, '.claude/tickets')
 const STAGES = ['start', 'checks', 'brainstorm', 'plan', 'build', 'review', 'repeat', 'finish']
 // the three stages; on the card, `queued` is one of the QUEUED columns (read() splits the two)
@@ -645,6 +654,32 @@ const sameSession = (a?: string, b?: string) => {
 /** Non-fatal `resort:` lines for tk check and tk list: the queued order against what the last
  *  `tk apply` wrote. Compared as a relative order, so a ticket that left the queue (start, drop) is
  *  not a difference but a release (back on top) or a drag in the app is. */
+const ruledApart = (): string[] => {
+    try {
+        return JSON.parse(readFileSync(DIFFER, 'utf8')) as string[]
+    } catch {
+        return []
+    }
+}
+
+/** Open items that say the same thing twice, or that say they replace one still open: a sort settles each pair. */
+function repeatLines(rows: Ticket[]): string[] {
+    const open: Item[] = rows
+        .filter(t => t.status !== 'landed')
+        .flatMap(t => numbered(t.items).flatMap((l, i) => (openTexts(`- ${l.replace(/^\d+\. /, '')}`)[0] ? [{ ticket: t.ticket, n: i + 1, text: l.replace(/^\d+\. \[.\] /, '') }] : [])))
+    const apart = new Set(ruledApart())
+    const short = (t: string) => (t.length > 90 ? `${t.slice(0, 90)}…` : t)
+    const at = (i: Item) => `${i.ticket} item ${i.n}`
+    const old = replaced(open).filter(r => !apart.has(pairKey(r.by.text, r.old.text)))
+    const named = new Set(old.map(r => pairKey(r.by.text, r.old.text)))
+    return [
+        ...old.map(r => `repeat: ${at(r.by)} says it replaces ${at(r.old)}, which is still open: ${short(r.old.text)}`),
+        ...alike(open, rows.flatMap(t => itemTexts(t.items)))
+            .filter(p => !apart.has(pairKey(p.a.text, p.b.text)) && !named.has(pairKey(p.a.text, p.b.text)))
+            .map(p => `repeat: ${at(p.a)} and ${at(p.b)} say nearly the same: ${short(p.a.text)} | ${short(p.b.text)}`),
+    ]
+}
+
 function resortLines(rows: Ticket[]): string[] {
     const queued = column(rows, 'queued').map(t => t.ticket)
     if (!queued.length) return []
@@ -760,7 +795,7 @@ async function main(): Promise<void> {
         const p = problems(rows)
         const note = process.argv.includes('--json') ? console.error : console.log
         for (const l of p) note(`check: ${l}`)
-        for (const l of resortLines(rows)) note(l) // non-fatal: the exit code stays on impossible states
+        for (const l of [...resortLines(rows), ...repeatLines(rows)]) note(l) // non-fatal: the exit code stays on impossible states
         process.exit(p.length ? 1 : 0)
     } else if (cmd === 'show') {
         const t = find(read(), ticketId(process.argv[3]))
@@ -1290,7 +1325,7 @@ async function main(): Promise<void> {
         // out was merged into another and is deleted.
         const file = process.argv[3]?.startsWith('--') ? undefined : process.argv[3]
         if (!file) die('apply <answer.json> [--new <items file>]')
-        let answer: { queued?: unknown; already?: unknown; conflicts?: unknown }
+        let answer: { queued?: unknown; already?: unknown; conflicts?: unknown; same?: unknown }
         try {
             answer = JSON.parse(readFileSync(file!, 'utf8'))
         } catch (e) {
@@ -1308,7 +1343,7 @@ async function main(): Promise<void> {
             model?: string | null
         }
         type Already = { item: string; ticket: string }
-        const entries = answer.queued as Entry[]
+        let entries = answer.queued as Entry[]
         if (!Array.isArray(entries) || !entries.length) die('answer has no "queued" list')
         for (const e of entries) {
             const ok =
@@ -1338,6 +1373,25 @@ async function main(): Promise<void> {
             !conflicts.every(c => c && isTicketId(c.ticket ?? '') && typeof c.ruling === 'string' && c.ruling.trim())
         )
             die('malformed "conflicts" list: each entry is {"ticket":"T<n>","ruling":"<memory>: <why>"}')
+        // pairs of items that say the same: the sorter names them, this session settles each one with `merge`
+        type Same = { keep: string; drop: string; merge?: string | false }
+        const same = ((answer.same ?? []) as Same[]).map(p => p && { ...p, keep: bare(String(p.keep ?? '')), drop: bare(String(p.drop ?? '')) })
+        if (!Array.isArray(answer.same ?? []) || !same.every(p => p && p.keep && p.drop && p.keep !== p.drop))
+            die('malformed "same" list: each entry is {"keep":"<item text>","drop":"<item text>"}, two different items')
+        const badMerge = same.filter(p => p.merge !== undefined && p.merge !== false && !(typeof p.merge === 'string' && bare(p.merge)))
+        if (badMerge.length) die('"merge" is the one line that says both items, or false when they are not the same')
+        const apart = new Set(ruledApart())
+        const unsettled = same.filter(p => p.merge === undefined && !apart.has(pairKey(p.keep, p.drop)))
+        if (unsettled.length)
+            die(
+                `${unsettled.length} pair(s) of items say the same. Read each, then add to it in the answer "merge":"<the one line that says both>", ` +
+                    `or "merge":false when they are not the same, and apply again:\n${unsettled.map(p => `  keep: ${p.keep}\n  drop: ${p.drop}`).join('\n')}`,
+            )
+        const merges = same.filter((p): p is Same & { merge: string } => typeof p.merge === 'string').map(p => ({ ...p, merge: bare(p.merge) }))
+        const inPairs = merges.flatMap(p => [p.keep, p.drop])
+        const twicePaired = inPairs.filter((x, i) => inPairs.indexOf(x) !== i)
+        if (twicePaired.length)
+            die(`merge one pair at a time; these items are in more than one: ${[...new Set(twicePaired)].join(' | ')}`)
         // the new items: one per line; empty or omitted means a re-sort with no new items
         let fresh: string[] = []
         if (process.argv.includes('--new')) {
@@ -1364,9 +1418,33 @@ async function main(): Promise<void> {
         const twiceItems = [...seen].filter(([, n]) => n > 1).map(([i]) => i)
         if (twiceItems.length) die(`the answer holds ${twiceItems.length} item(s) more than once: ${twiceItems.join(' | ')}`)
         const notes: string[] = []
+        const handedBack = entries.flatMap(e => e.items.map(bare))
         withLock(() => {
             const rows = read()
             const queued = new Map(column(rows, 'queued').map(t => [t.ticket, t]))
+            const runningOpen = new Set(column(rows, 'in progress').flatMap(t => openTexts(t.items)))
+            // merged pairs: the kept item takes the line that says both, the other stays on its ticket as dropped
+            const droppedFrom = new Map<Entry, string[]>()
+            for (const p of merges) {
+                const from = entries.find(e => e.items.some(i => bare(i) === p.drop))
+                if (!from) die(`"same" drops an item that is in no queued ticket of the answer: ${p.drop}`)
+                const to = entries.find(e => e.items.some(i => bare(i) === p.keep))
+                if (!to && !runningOpen.has(p.keep)) die(`"same" keeps an item that is in no queued or in-progress ticket: ${p.keep}`)
+                if (!to && p.merge !== p.keep)
+                    die(`a ticket in progress holds the kept item, which stays as it is; "merge" must be its exact text: ${p.keep}`)
+                if (p.merge !== p.keep && handedBack.filter(i => i !== p.drop).includes(p.merge)) die(`"merge" is another item of the answer: ${p.merge}`)
+                entries = entries.map(e => {
+                    if (e !== from && e !== to) return e
+                    const items = e.items.filter(i => bare(i) !== p.drop).map(i => (bare(i) === p.keep ? p.merge : i))
+                    const next = { ...e, items }
+                    const gone = [...(droppedFrom.get(e) ?? []), ...(e === from ? [`- [-] ${p.drop} (dropped ${today()}: merged into an item that says the same)`] : [])]
+                    droppedFrom.set(next, gone)
+                    return next
+                })
+                notes.push(`merged: ${p.drop}\n  into: ${p.merge}`)
+            }
+            // a ticket whose every item went into others is merged away like one the answer leaves out
+            entries = entries.filter(e => e.items.length)
             const named = entries.map(e => e.ticket).filter((x): x is string => !!x)
             const twice = named.filter((id, i) => named.indexOf(id) !== i)
             if (twice.length) die(`the answer names ${[...new Set(twice)].join(', ')} more than once`)
@@ -1392,7 +1470,7 @@ async function main(): Promise<void> {
                     `after names ${[...new Set(badAfter.map(e => e.after))].join(', ')}, not in progress now ` +
                         '(only an in-progress ticket can be waited for)',
                 )
-            const answered = new Set(entries.flatMap(e => e.items.map(bare)))
+            const answered = new Set(handedBack)
             const lost = [...queued.values()].flatMap(t =>
                 openTexts(t.items)
                     .filter(i => !answered.has(i))
@@ -1422,7 +1500,7 @@ async function main(): Promise<void> {
                 const closed = (old?.items ?? '').split('\n').filter(l => ITEM_RE.test(l) && !openTexts(l).length)
                 const fields = {
                     title: e.title.trim(),
-                    items: [checklist(e.items), ...closed].join('\n'),
+                    items: [checklist(e.items), ...closed, ...(droppedFrom.get(e) ?? [])].join('\n'),
                     why: e.why ?? '',
                     mode: e.mode ?? 'default',
                     about: (e.about ?? '').trim(),
@@ -1463,9 +1541,12 @@ async function main(): Promise<void> {
             }
             // what tk check compares the queued order against
             writeFileSync(SORTED, JSON.stringify({ at: new Date().toISOString(), order }) + '\n')
+            const ruled = same.filter(p => p.merge === false).map(p => pairKey(p.keep, p.drop))
+            if (ruled.length) writeFileSync(DIFFER, JSON.stringify([...new Set([...ruledApart(), ...ruled])]) + '\n')
         })
         for (const n of notes) console.log(n)
         for (const a of already) console.log(`already ${a.ticket}: ${bare(a.item)}`)
+        for (const l of repeatLines(read())) console.log(l)
         console.log(`queued column now has ${entries.length} tickets`)
     } else {
         // the usage is the header comment
