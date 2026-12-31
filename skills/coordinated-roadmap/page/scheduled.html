@@ -64,7 +64,7 @@ function draw(){
   const now=Date.now(),all=doc.data.jobs??[],on=all.filter(j=>j.on),off=all.length-on.length,going=on.filter(j=>j.state==='running').length,fresh=on.filter(j=>!j.last).length
   $('head').textContent=all.length?on.length+(on.length===1?' scheduled job':' scheduled jobs'):'No scheduled jobs'
   $('sub').textContent=all.length?[going&&going+' running now',fresh&&fresh+(fresh===1?' has':' have')+' not run yet',off&&off+' off'].filter(Boolean).join(', ')||'all of them have run':'Nothing in this project repeats by itself.'
-  const old=now-doc.at>STALE;$('stale').hidden=!old;$('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
+  const old=now-doc.at>STALE;$('stale').hidden=!old;$('stale').textContent='This is '+dur(now-doc.at)+' old. Later changes are not shown: the Mac was asleep or nothing ran.'
   $('table').hidden=!all.length;$('body').replaceChildren(...all.map(j=>row(j,now)))
 }
 const fail=m=>{if(!doc){$('head').textContent='No jobs to show yet';$('sub').textContent=m}}

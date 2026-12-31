@@ -111,7 +111,7 @@ function draw(){
   $('n').hidden=false;$('n').textContent=n;$('key').hidden=false
   $('head').textContent=(n===1?'agent':'agents')+(old?' running at the last update':' running at once')
   $('sub').textContent=live.length?'for '+plural(live.length,'ticket')+' in progress':'no ticket in progress'
-  $('stale').hidden=!old;$('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
+  $('stale').hidden=!old;$('stale').textContent='This is '+dur(now-doc.at)+' old. Later changes are not shown: the Mac was asleep or nothing ran.'
   const kids=[...live,...rest].map(s=>sessionOf(s,now,[]))
   const top=root?sessionOf(root,now,kids):box('off','Roadmap','',kids,false)
   // on a ruled sheet a box is eight squares by three, a square apart, two between the rows

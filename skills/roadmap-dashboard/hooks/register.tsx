@@ -1,7 +1,8 @@
 // The Roadmap dashboard in a panel beside the session that runs the Roadmap in the Claude app. It draws
 // `dash.ts --once`, the terminal dashboard's own frame, so the two never disagree, and sends the same
-// facts to the project's live pages (the dashboard, and the agent tree). It stays silent in
-// every other session, and in a terminal, where the user runs dash.ts in a split of their own.
+// facts to the project's live pages (the dashboard, and the agent tree). The app pauses an idle session, the
+// Roadmap's too, so any other session of the project sends the pages itself while that one does not. It
+// stays silent in a terminal, where the user runs dash.ts in a split of their own.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface as Engine, Register, Timer } from 'claude-code'
 
@@ -129,16 +130,72 @@ const send = async ($: Engine, { page, data, doc = DOC }: { page: string; data: 
 }
 
 // keeps the project's live pages current: each one's database holds the latest snapshot
-const publish = async ($: Engine) => {
-    const r = await within($.process.run(['/bin/zsh', '-lc', `bun "${SNAPSHOT}"`], { cwd: repo }), 'snapshot.ts')
+const publish = async ($: Engine, cwd = repo, isSender = true) => {
+    const r = await within($.process.run(['/bin/zsh', '-lc', `bun "${SNAPSHOT}"`], { cwd }), 'snapshot.ts')
     if (r.exitCode !== 0) throw new Error(`snapshot.ts failed: ${r.stderr}`)
     const { page, data, more = [] } = JSON.parse(r.stdout) as Page & { more?: Page[] }
-    // audit.ts reads this file's age: an old one means the page stopped getting new data
+    // this file's age says whether the roadmap session still sends, to audit.ts and to every other session
     if (page) {
         await send($, { page, data })
-        await $.process.run(['/usr/bin/touch', '.claude/coord/dashboard-sent'], { cwd: repo })
+        if (isSender) await $.process.run(['/usr/bin/touch', '.claude/coord/dashboard-sent'], { cwd })
     }
     for (const m of more) if (m.page) await send($, { page: m.page, data: m.data, doc: m.doc })
+}
+
+// a command that changes what the pages show
+const MARKS = /\b(tk|mq|asks|finish|cloud)\.ts\b/
+// prints the main checkout when it has pages and the roadmap session has stopped sending them; it touches
+// `dashboard-sent` on every tick. $1 is `now`, or empty for a turn of work, which sends only when no session did lately
+const UNSENT = `g=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && c="$(dirname "$g")/.claude/coord" &&
+[ -n "$(find "$c/dashboard-sent" -mmin +1 2>/dev/null)" ] && { [ "$1" = now ] || [ -z "$(find "$c/dashboard-filled" -mmin -5 2>/dev/null)" ]; } &&
+touch "$c/dashboard-filled" && dirname "$(dirname "$c")"; exit 0`
+let isFilling = false
+let isFillDue = false
+let looked = 0
+// a mark made just after the roadmap session's last tick is looked at again once that tick is old
+const AGAIN_MS = 150000
+let isAgain = false
+
+// sends the pages once from a session that does not run the Roadmap
+const fillIn = async ($: Engine, isMark: boolean, isLast = false): Promise<void> => {
+    if (isTicking() || (!isMark && Date.now() - looked < HEARTBEAT_MS)) return
+    // a mark made while a send is running is sent after it
+    if (isFilling) {
+        isFillDue ||= isMark
+        return
+    }
+    isFilling = true
+    looked = Date.now()
+    try {
+        if ((await $.session.surfaces()).includes('terminal')) return
+        const init = { cwd: await $.session.root(), env: await $.process.hookEnv() }
+        const main = (await within($.process.run(['/bin/sh', '-c', UNSENT, 'sh', isMark ? 'now' : ''], init), 'the page check')).stdout.trim()
+        if (!main) {
+            if (isMark && !isLast && !isAgain) {
+                isAgain = true
+                setTimeout(() => {
+                    isAgain = false
+                    void fillIn($, true, true)
+                }, AGAIN_MS)
+            }
+            return
+        }
+        // another session may have written the pages since this one did
+        sent.clear()
+        try {
+            await publish($, main, false)
+        } catch {
+            // two sessions sent at once: the later one reads the page again
+            await publish($, main, false)
+        }
+    } catch {
+        // the next mark or turn tries again
+    } finally {
+        isFilling = false
+    }
+    if (!isFillDue) return
+    isFillDue = false
+    return fillIn($, true)
 }
 
 let lastTick = 0
@@ -206,13 +263,17 @@ export const register: Register = on => {
     })
 
     on('turn.start', async ($, e, next) => {
-        if (e.agentId === undefined) await keepAlive($)
+        if (e.agentId === undefined) {
+            await keepAlive($)
+            void fillIn($, false)
+        }
         return next(e)
     })
 
     on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
         const ran = await next(e)
         if (/mq\.ts claim\b/.test(e.command)) await showIfRoadmap($)
+        void fillIn($, MARKS.test(e.command))
         return ran
     })
 

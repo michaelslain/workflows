@@ -264,12 +264,14 @@ finished agents counted, and is what the roadmap thread reads when the user asks
 The coordinator reports each ticket's thread ("T<n> runs in thread <id>"): run `tk.ts thread T<n>
 <id>`, and the tree names it on the ticket's line, so a ticket is steered by its thread, never by a guess.
 
-The `roadmap-dashboard` mod (`~/.claude/skills/roadmap-dashboard/`) loads by itself in every session and
-acts only in the one that claimed the roadmap role outside a terminal. There it draws the panel and
+The `roadmap-dashboard` mod (`~/.claude/skills/roadmap-dashboard/`) loads by itself in every session.
+In the one that claimed the roadmap role outside a terminal it draws the panel and
 sends `scripts/snapshot.ts`'s output to each page's database whenever it changes. When its timer
-is lost in the middle of a session, the thread's next turn starts it again. A send that failed leaves its reason in
-`.claude/coord/dashboard-fault`, which the watcher's `audit: dashboard` line repeats. The page says how old
-its data is once it goes 12 minutes without any. No step of the loop updates it by hand.
+is lost in the middle of a session, the thread's next turn starts it again. The app pauses an idle session, so while the
+roadmap thread sends nothing, any other session of the project that works on the Mac sends the pages itself: right after a `tk`, `mq`,
+`asks`, `finish` or `cloud` command, and at most every 5 minutes otherwise. A send that failed leaves its reason in
+`.claude/coord/dashboard-fault`, which the watcher's `audit: dashboard` line repeats. Once the page goes 12 minutes without
+new data, its title says the time the data is from, and a line under it how old that is. No step of the loop updates it by hand.
 
 ## Per project
 

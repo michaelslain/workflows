@@ -120,10 +120,11 @@ function draw(){
   if(!doc)return
   const d=doc.data,now=Date.now(),tryIt=d.building.filter(t=>t.kind==='built'),set=t=>t.kind==='paused'&&!LANDS.test(t.until||''),aside=d.building.filter(set),busy=d.building.filter(t=>t.kind!=='built'&&!set(t)).sort((a,b)=>(a.kind==='paused')-(b.kind==='paused')),asks=d.asks??[],outside=d.outside??[],you=tryIt.length+asks.length+outside.filter(a=>!a.held).length
   $('head').textContent=you?plural(you,'ticket')+' waiting for you':busy.length?plural(busy.length,'ticket')+' being built':'Nothing being built'
+  if(now-doc.at>STALE)$('head').textContent+=' at '+(now-doc.at>20*60*MIN?new Date(doc.at).toLocaleDateString([],{month:'short',day:'numeric'})+', ':'')+clock(doc.at)
   $('sub').textContent=(d.done?'everything lands '+(d.done.late?'no sooner than ':'around ')+clock(d.done.at)+' // ':'')+d.ready.length+' ready'
   const big=t=>{const b=el('b','',t);b.dataset.heading='';return b};{const e=d.perPoint,r=$('rate');r.hidden=!e&&d.perHour==null;if(e){r.title='Tickets landed in the last 7 days per 1% of the weekly usage limit: '+e.landed+' on '+e.points+'%. A full week of usage at this rate lands about '+Math.round(e.perPoint*100)+'. The usage counts everything you do with Claude';r.replaceChildren(big(e.perPoint.toFixed(1)),'tickets per 1% of usage',...(e.before==null?[]:[el('br'),e.before.toFixed(1)+' a week ago']))}else{r.title='Tickets landed in the last day, per hour the Mac was on';r.replaceChildren(big(d.perHour),'tickets an hour')}}{const m=n=>n<60?n+' min':Math.floor(n/60)+'h '+n%60+'m',u=d.turns;$('turn').hidden=!u;if(u)$('turn').replaceChildren(big(m(u.last.minutes)),u.last.ticket+"'s last turn // average "+m(u.average))}
   const old=now-doc.at>STALE;$('stale').hidden=!old
-  $('stale').textContent='Last updated '+dur(now-doc.at)+' ago. It updates while the roadmap thread runs on the Mac.'
+  $('stale').textContent='This is '+dur(now-doc.at)+' old. Later changes are not shown: the Mac was asleep or nothing ran.'
   const c=d.computer;$('pc').hidden=!c
   if(c)$('pc').replaceChildren(
     // cpu: amber with a quarter of the cores left, red at the share the roadmap calls busy (audit.ts)
