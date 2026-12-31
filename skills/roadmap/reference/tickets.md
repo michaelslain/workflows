@@ -174,7 +174,7 @@ session builds on one branch through /ticket. Current Roadmap (JSON): <tk list -
    spacing, alignment, a colour, an icon, a label, moving or swapping a control for one the app has. It gets "model":"opus"
    when any item is about privacy or who may read or write something, saved data (undo, moves, deletes, sync, file formats),
    a security check, a new look, screen or way to use something that the user picks from versions, a change to the whole
-   design system, styling inside the note editor, or a fault whose cause is unknown. In doubt: opus. A mark that is
+   design system, styling inside a third-party text editor, or a fault whose cause is unknown. In doubt: opus. A mark that is
    there stays, and changes only from sonnet to opus, when a new item calls for it.
 4. Write the answer as JSON to <answer path>:
    {"queued":[{"ticket":"T3" or null for a new ticket,"title":"<lowercase, a few words>",
