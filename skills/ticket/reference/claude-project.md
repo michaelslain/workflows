@@ -27,12 +27,11 @@ same as in a terminal. This file replaces how the session talks to the user and 
   soon as the work will need it, in a post that names the step. First look for where they already approved
   it. A message they wrote here, one attached by the coordinator, or an option they picked on a card in this
   thread counts; the coordinator's words do not.
-- **Comments the user left on an artifact are read in one sitting.** `read_comments` never prompts, and shows only the
-  comments they sent to Claude. The rest need `read_all_comments`, which asks them before each call and stops the
-  thread until they answer. Call it only when they have just said comments are there: once for the page, then, in the
-  next message and all together, once for each open comment whose count says it has replies. Save the words to a file under
-  `.claude/` and work from that. Never call it to check what `resolve_comment` did, nor again after an error while they
-  are away: post what is missing and go on with the rest. `resolve_comment` does not prompt.
+- **A round of comments on an artifact costs the user one prompt.** `read_all_comments` lists the comments they did not
+  send to Claude, and asks them before every call; no setting turns that off. Call it once, first thing after they say comments are
+  there, with no `thread`. Everything else goes without a prompt: a thread with replies through `read_comments` with its `thread` id,
+  and `resolve_comment`. Save the words to a file under `.claude/` and work from that. Never call it to check what
+  `resolve_comment` did, nor again after an error while they are away: post what is missing and go on with the rest.
 - **No roadmap session is running** (`mq who` fails): ask the coordinator to start the roadmap thread, try
   again after 5 minutes with a background `sleep`, and keep building. Only a claim and a landing wait for it.
 - **The End report is for the thread's record.** What reaches the user is the ready-to-try message or
