@@ -88,7 +88,7 @@ test('a mark set in any other session reaches the pages when the roadmap session
     await $.tool.call({ tool: 'Bash', command: 'bun tk.ts waits T1 --for "look"' } as never)
     await settled(() => wrote.length > 0)
     expect(JSON.stringify(wrote)).toContain('p1')
-    expect(opened.ran.some(r => r.includes('/usr/bin/touch'))).toBe(false)
+    expect(opened.ran.some(r => r.includes('dashboard-sent') && r.includes('/usr/bin/touch'))).toBe(false)
     // an ordinary command soon after sends nothing; the next mark does
     const before = shots()
     await $.tool.call({ tool: 'Bash', command: 'ls' } as never)

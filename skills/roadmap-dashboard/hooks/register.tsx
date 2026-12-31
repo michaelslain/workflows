@@ -148,7 +148,7 @@ const MARKS = /\b(tk|mq|asks|finish|cloud)\.ts\b/
 // `dashboard-sent` on every tick. $1 is `now`, or empty for a turn of work, which sends only when no session did lately
 const UNSENT = `g=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && c="$(dirname "$g")/.claude/coord" &&
 [ -n "$(find "$c/dashboard-sent" -mmin +1 2>/dev/null)" ] && { [ "$1" = now ] || [ -z "$(find "$c/dashboard-filled" -mmin -5 2>/dev/null)" ]; } &&
-touch "$c/dashboard-filled" && dirname "$(dirname "$c")"; exit 0`
+dirname "$(dirname "$c")"; exit 0`
 let isFilling = false
 let isFillDue = false
 let looked = 0
@@ -188,6 +188,8 @@ const fillIn = async ($: Engine, isMark: boolean, isLast = false): Promise<void>
             // two sessions sent at once: the later one reads the page again
             await publish($, main, false)
         }
+        // only a send that worked keeps the others quiet: a session started outside the app cannot reach the pages
+        await $.process.run(['/usr/bin/touch', '.claude/coord/dashboard-filled'], { cwd: main })
     } catch {
         // the next mark or turn tries again
     } finally {
