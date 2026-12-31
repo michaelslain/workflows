@@ -15,8 +15,8 @@ Claude looks; the user is never the first to see it.
 - Start the project's visual surface from this worktree, on a port of this ticket's block. A
   running one sees only the checkout it was started in.
 - Run the design skill's `look.ts` with this worktree's surface as `--head` and main's as `--base`
-  (`~/.claude/skills/design-system/reference/look.md`). It shoots every story the branch can
-  affect on both and names the frames that differ.
+  (`~/.claude/skills/design-system/reference/look.md`). It shoots the stories the branch can
+  affect on both and names the frames that differ. Many places changed by one shared fix → two of them, as that page says.
 - This session reads every changed and new frame, before and after and in the full window, and judges it as design against
   the plan's What-a-person-sees list: every line followed to its end, alignment, contrast, labels, spacing, hierarchy, clipped
   text, and at x3 where edges meet. No other model judges a frame. A count or a passing interaction

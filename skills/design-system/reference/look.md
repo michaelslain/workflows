@@ -22,7 +22,11 @@ bun ~/.claude/skills/design-system/scripts/look.ts --head http://localhost:<port
 | `new <id> // read <after> <wide>` | no such story on main | read both whole |
 | `failed <id>: <why>` | no frame | fix the story or the server; a failed frame is not a pass |
 | `unseen <file>` | a changed component with no story | add the story; until then say it was not looked at |
-| `wide <file>` | a stylesheet that can reach every story | run again with `--all`, or with the project's own list as `--stories` |
+| `wide <file>` | a stylesheet that can reach every story | run again with two stories as `--stories` (below); `--all` only for a new look |
+
+**One shared cause is looked at in two stories, not in every story it reaches.** A fix in one shared part (an icon box, a
+token, a row) goes in as `--stories <an ordinary use>,<the use most likely to differ>` in place of `--changed`, after one
+search for uses that override or copy the part, which are shot too. One of them wrong → find what differs, never widen to all.
 
 `--stories <id,id>` shoots a list; a project that has its own tool for "which stories does this
 diff reach" names it in its overlay notes, and its output goes here. With no `--base` every frame is
