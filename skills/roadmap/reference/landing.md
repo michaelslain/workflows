@@ -126,6 +126,7 @@ one Roadmap item for it unless one is there. `strays.ts` lists what agents' test
 
 ## Red gate (`stop: red`)
 
+A red run the computer slept through is void: `land.ts` waits until it is awake and runs the gate again itself, once.
 The line names each failed test and its file; an error elsewhere in the log is not the failure. Rerun only the failing file, alone, once, in the landing folder. Green → `land.ts <branch> --resume --gate-ok "<file>
 passed alone"`, naming every file that failed: it refuses a clearing that leaves one out. Still red → the sender fixes it (the loop's "Gate red"): its worktree and branch
 stay, `mq fail`, the message with the log path. The landing folder is left as it is.

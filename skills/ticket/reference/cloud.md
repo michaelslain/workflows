@@ -51,8 +51,9 @@ from these, so each is sent when it becomes true, and nothing else is:
   `Read ~/.claude/agents/builder.md (or reviewer.md) and follow it.`
 - **Tests:** the quick checks the notes' Gates name, all of them whatever the diff touches; the change's own tests,
   those of the files it touches and of the files that import one of those (`git grep` its name), and those that quote a message
-  it reworded; a typecheck. Tests run with the temp folder behind a link, as a Mac's own is, since one
-  that compares paths passes here and fails at the landing otherwise: `mkdir -p /tmp/t-real && ln -sfn /tmp/t-real /tmp/t`
+  it reworded; a typecheck. Tests run with the temp folder behind a link and as deep as a Mac's own, since one
+  that compares paths, or sits near a size limit, passes here and fails at the landing otherwise:
+  `R=/tmp/private/var/folders/00/000000000000000000000000000000/T/run-00; mkdir -p $R && ln -sfn $R /tmp/t`
   once, then `TMPDIR=/tmp/t` in front of each test command. The project's full gate
   runs at the landing, on the machine or CI it is written for. A test that fails here is run on `origin/main` in
   this same container too: failing there as well, it is this container's, named in the report and left alone.

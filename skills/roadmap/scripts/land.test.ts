@@ -98,6 +98,26 @@ test('a red gate leaves the main checkout as it was, and --resume lands it once 
     expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('two\n')
 }, 60_000)
 
+test('a red gate the computer slept through is run again by itself, and lands when that is green', () => {
+    // red the first time, green after; the kernel says "asleep since the last wake" once, right after the first run
+    const s = scratch('$(if [ -e ../ran ]; then echo exit 0; else touch ../ran; echo exit 1; fi)')
+    const ran = join(s.repo, '.claude/worktrees/ran')
+    const bin = mkdtempSync(join(tmpdir(), 'land-bin-'))
+    const kernel = (sleep: number, wake: number) => `echo '{ sec = ${sleep}, usec = 0 }'; echo '{ sec = ${wake}, usec = 0 }'`
+    writeFileSync(
+        join(bin, 'sysctl'),
+        `#!/bin/sh\ncase "$*" in *kern.sleeptime*) ;; *) exec /usr/sbin/sysctl "$@" ;; esac\nif [ -e '${ran}' ] && [ ! -e '${ran}-told' ]; then touch '${ran}-told'; ${kernel(2, 1)}; else ${kernel(1, 2)}; fi\n`,
+        { mode: 0o755 },
+    )
+    s.env.PATH = `${bin}:${process.env.PATH}`
+    s.branch('first', 'two\n')
+    const r = s.land('first')
+    expect(`${r.status} ${r.stdout}${r.stderr}`).toStartWith('0 ')
+    expect(r.stdout).toContain('gate:    void, the computer slept')
+    clean(s)
+    expect(readFileSync(join(s.repo, 'a.txt'), 'utf8')).toBe('two\n')
+}, 60_000)
+
 test('a red gate names the test that failed, and is cleared only for that file', () => {
     const s = scratch('src/a.test.ts:\nsome error\nsrc/b.test.ts:\n(fail) b keeps its order [3.10ms]\nsrc/c.test.ts:\n 1 fail\nred')
     s.branch('red', 'two\n')

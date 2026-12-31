@@ -480,7 +480,7 @@ runs this section too, and restarts every other watcher this session kept.
 
 1. Start `watch.ts` again in the background.
 2. This session's own work: "Lost context" below. A test run that spanned the sleep is void, neither a
-   pass nor a failure: run it again.
+   pass nor a failure: run it again. A landing's gate runs itself again (`land.ts`).
 3. `SendMessage` every live session that holds a ticket in progress (and any whose branch is in the queue):
    ```
    The computer slept from <from> to <to>. If that cut you off, continue where you stopped.

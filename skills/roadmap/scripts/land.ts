@@ -18,12 +18,14 @@
 // Every stop leaves the state reference/landing.md describes, and prints one `stop:` line saying what is left:
 //   conflict  the merge is open in the landing folder; resolve it there (reference/landing.md, Conflicts), then --resume
 //             A group's M holds every branch; --resume names its first one, or `mq requeue <first> --front` splits it up
-//   red       the landing folder is at M, main untouched; the roadmap SKILL's "Gate red" path takes it
+//   red       the landing folder is at M, main untouched; the roadmap SKILL's "Gate red" path takes it. A red gate the
+//             computer slept through is run again by itself, once
 //   refused   nothing changed
 // A landing ends with the `landed:` and `ticket:` lines of mq done, then `tell:` with the message to send.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { awakeMs } from './away.ts'
 import { code, line, run as ciGate } from './cigate.ts'
 import { failedLine, failedTests, notNamed } from './gatefail.ts'
 import { holdLanding } from './heavy.ts'
@@ -215,7 +217,18 @@ if (cleared !== undefined) {
         console.log(`gate:    ${line(v).slice(6)}`)
     } else {
     const cmd = gate!.cmd.replaceAll('$M', M)
+    const passes = (l: string) => [gate!.pass].flat().some(p => l.includes(p))
+    let last = ''
+    let slept = false
+    for (const again of [false, true]) {
+    if (again) {
+        console.log(`gate:    void, the computer slept while it ran (log ${log}); it runs again once the computer is awake`)
+        while (awakeMs() < 30_000) Bun.sleepSync(5000)
+        log = join(coord, `gate-${branch!.replace(/\//g, '-')}-${hhmmss()}.log`)
+        mq('note', branch!, '--m', M, '--log', log)
+    }
     console.log(`gate:    ${cmd} > ${log}`)
+    const began = Date.now()
     const run = crypto.randomUUID()
     const giveBack = holdLanding(`the landing gate of ${names}`)
     spawnSync('nice', ['-n', '10', 'sh', '-c', `${cmd} > '${log}' 2>&1`], { cwd: landing, stdio: 'ignore', env: { ...process.env, [MARK]: run } })
@@ -228,8 +241,13 @@ if (cleared !== undefined) {
         console.log(`strays:  the tests left ${left.length} processes running, stopped now: ${[...new Set(left.map(p => p.cmd.slice(0, 160)))].slice(0, 5).join(' | ')} // do: find the test that starts it (git grep the folder's name) and add one Roadmap item, unless one is there: that test stops what it starts`)
     }
     // colour codes stripped; a cached green ("tree … already passed") counts like a fresh one
-    const last = (readFileSync(log, 'utf8').trimEnd().split('\n').pop() ?? '').replace(/\x1b\[[0-9;]*m/g, '')
-    if (![gate!.pass].flat().some(p => last.includes(p))) {
+    last = (readFileSync(log, 'utf8').trimEnd().split('\n').pop() ?? '').replace(/\x1b\[[0-9;]*m/g, '')
+    // red, and the last full wake is later than the start: tests time out across a sleep, so it says nothing
+    slept = !passes(last) && awakeMs() < Date.now() - began
+    if (!slept) break
+    }
+    if (!passes(last)) {
+        if (slept) stop('red', `void: the computer slept during both runs (log ${log}). No test to rerun: once it stays open, land.ts ${branch} --resume`)
         const failed = failedTests(readFileSync(log, 'utf8'))
         const said = failed.length ? `failed: ${failedLine(failed)}` : 'no failed test is named in the log'
         stop('red', `the gate's last line is "${last.slice(0, 200)}" (log ${log}); ${said}; rerun only the failing file once: green → land.ts ${branch} --resume --gate-ok "<file> passed alone"${split}`)
