@@ -170,9 +170,11 @@ session builds on one branch through /ticket. Current Roadmap (JSON): <tk list -
    data that is not in the repo (chat logs, a cache, the user's own files, vault or skills), or needs a program, device or
    sign-in only this machine has, or the user said it is on their computer. One that merely names a file to send along does not.
    <only when `smallModel` in the project's coordinated.json is set:> A default ticket without a `model` carries
-   "model":"sonnet" when every item is a small fix whose mistake is easy to see and to undo. It gets "model":"opus" when any
-   item is about privacy or who may read or write something, saved data (undo, moves, deletes, sync, file formats),
-   a security check, a look designed with the user, or a fault whose cause is unknown. In doubt: opus. A mark that is
+   "model":"sonnet" when every item is a small fix whose mistake is easy to see and to undo, small design changes included:
+   spacing, alignment, a colour, an icon, a label, moving or swapping a control for one the app has. It gets "model":"opus"
+   when any item is about privacy or who may read or write something, saved data (undo, moves, deletes, sync, file formats),
+   a security check, a new look, screen or way to use something that the user picks from versions, a change to the whole
+   design system, styling inside the note editor, or a fault whose cause is unknown. In doubt: opus. A mark that is
    there stays, and changes only from sonnet to opus, when a new item calls for it.
 4. Write the answer as JSON to <answer path>:
    {"queued":[{"ticket":"T3" or null for a new ticket,"title":"<lowercase, a few words>",
